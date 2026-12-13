@@ -24,6 +24,9 @@ sealed class KeyKind {
     data class Char(val c: String) : KeyKind()     // inserts this (letters stored lowercase; ".com" types every character)
     object Shift : KeyKind(); object Backspace : KeyKind(); object Space : KeyKind(); object Return : KeyKind()
     object Globe : KeyKind(); object Language : KeyKind(); object Emoji : KeyKind()
+    object Clipboard : KeyKind()   // opens the clipboard history
+    object Paste : KeyKind()       // the chip with the newest copy
+    object Tools : KeyKind()       // the grid at the end of the suggestions: the tools come back
     data class Layer(val l: KeyboardView.Layer) : KeyKind()
 }
 
@@ -60,7 +63,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var shift: Shift = Shift.OFF
         set(v) { if (field != v) { field = v; invalidate() } }
     var dark = false
-        set(v) { if (field != v) { field = v; mark.dark = v; nudge.dark = v; mark.keyFill = keyColor; invalidate() } }
+        set(v) { if (field != v) { field = v; mark.dark = v; nudge.dark = v; mark.keyFill = fnColor; invalidate() } }
     var showsGlobe = false
         set(v) { if (field != v) { field = v; rebuild() } }
     var fieldType = Field.DEFAULT
@@ -109,13 +112,18 @@ class KeyboardView(ctx: Context) : View(ctx) {
     val feedback = KeyHaptics(ctx)
     /** A nudge's button (true) or its ✕ (false). */
     var onNudge: ((Nudges.Kind, Boolean) -> Unit)? = null
+    /** The newest copy while it is fresh: a chip in the top bar pastes it, as on Gboard. */
+    var recentClip: String? = null
+        set(v) { if (field != v) { field = v; rebuild() } }
+    /** The grid at the end of the suggestions was tapped: the top bar shows the tools until the next key. */
+    private var toolsForced = false
 
     companion object {
-        /** The strip is shown when suggestions or auto-correct are on; without it the keys start right away. */
-        var barOn = false
         const val BAR_H = 44f
         const val PILL_H = 38f
         const val LANG_TOP_W = 50f
+        /** The grid at the end of the suggestions (dp). */
+        const val GRID_W = 40f
         /** The corner element's opening plays at most once every 10 minutes (Tony). */
         var markIntroEvery = 600.0
         var tapModelOn = true   // tests: off measures the engine's pick alone
@@ -129,22 +137,21 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun metrics(compact: Boolean): Metrics {
             val keyH = if (tallKeys) 45f else 43f; val pitch = if (tallKeys) 56f else 54f
             searchTop?.let { t -> return if (compact) Metrics(t, 34f, 40f, 4f) else Metrics(t, keyH, pitch, 3f) }
-            val extra = diagH(compact) + (if (barOn) BAR_H else 0f)
+            // the top bar is always there: it holds the suggestions or the tools (VI/EN, clipboard, emoji, globe)
+            val extra = diagH(compact) + BAR_H
             if (compact) return Metrics(8f + extra, 34f, 40f, 4f)
             // Pro Max: rows 51.33 below the keyboard's top edge, 2.67 higher than with a 3 bottom (measured on iOS 26.5)
-            if (tallKeys) return Metrics(11f + extra - (if (barOn) 3.67f else 0f), keyH, pitch, 5.67f)
-            return Metrics(11f + extra - (if (barOn) 3f else 0f), keyH, pitch, 3f)
+            if (tallKeys) return Metrics(11f + extra - 3.67f, keyH, pitch, 5.67f)
+            return Metrics(11f + extra - 3f, keyH, pitch, 3f)
         }
         /** Keyboard height in dp. */
         fun keyboardHeight(compact: Boolean): Float { val m = metrics(compact); return m.top + 3 * m.pitch + m.keyH + m.bottom }
-        /** The height with the strip on, whatever the setting: the emoji keyboard's grid needs that room. */
-        fun keyboardHeightWithStrip(compact: Boolean): Float { val on = barOn; barOn = true; return try { keyboardHeight(compact) } finally { barOn = on } }
 
         val alternateTable: Map<String, List<String>> = mapOf(
             "a" to listOf("a", "ă", "â", "á", "à", "ả", "ã", "ạ"), "e" to listOf("e", "ê", "é", "è", "ẻ", "ẽ", "ẹ"),
             "o" to listOf("o", "ô", "ơ", "ó", "ò", "ỏ", "õ", "ọ"), "u" to listOf("u", "ư", "ú", "ù", "ủ", "ũ", "ụ"),
             "i" to listOf("i", "í", "ì", "ỉ", "ĩ", "ị"), "y" to listOf("y", "ý", "ỳ", "ỷ", "ỹ", "ỵ"), "d" to listOf("d", "đ"),
-            "." to listOf(".", "…"), "-" to listOf("-", "–", "—", "•"), "'" to listOf("'", "’", "‘", "`"), "\"" to listOf("\"", "“", "”", "„", "«", "»"),
+            "." to listOf(".", "?", "!", "…"), "," to listOf(",", ";", ":"), "-" to listOf("-", "–", "—", "•"), "'" to listOf("'", "’", "‘", "`"), "\"" to listOf("\"", "“", "”", "„", "«", "»"),
             "!" to listOf("!", "¡"), "?" to listOf("?", "¿"), "$" to listOf("$", "₫", "€", "£", "¥", "₩", "¢"), "0" to listOf("0", "°"), "&" to listOf("&", "§"),
             "/" to listOf("/", "\\"), "%" to listOf("%", "‰"), ".com" to listOf(".com", ".vn", ".net", ".org", ".edu", ".io"),
         )
@@ -156,8 +163,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val compact get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && resources.configuration.smallestScreenWidthDp < 600
     private val compactWidth get() = resources.configuration.screenWidthDp < 600
-    /** The VI/EN element sits in the strip's corner (Tony picked the pill); the bottom row is the fallback without a strip. */
-    private val langTop get() = barOn && searchTop == null && layer != Layer.NUMPAD
+    /** The top bar: VI/EN in its corner (Tony picked the pill), then the suggestions or the tools. Not on the number
+     *  pad, nor under the emoji search (VI/EN then sits in the bottom row). */
+    private val barVisible get() = searchTop == null && layer != Layer.NUMPAD
+    private fun isTool(k: KeyKind) = k == KeyKind.Clipboard || k == KeyKind.Emoji || k == KeyKind.Globe || k == KeyKind.Paste
+    /** The tools show when the bar has no words (or the grid brought them back) and no nudge. */
+    private val toolsShown get() = barVisible && !nudge.visible && (suggestions.isEmpty() || toolsForced)
+    private val gridShown get() = barVisible && suggestions.isNotEmpty() && !toolsForced
+    private fun hidden(k: Key) = (isTool(k.kind) && !toolsShown) || (k.kind == KeyKind.Tools && !gridShown)
     val mark = LangMark(this, d)
     val nudge = NudgeView(this, ctx, d)
 
@@ -188,7 +201,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val semibold: Typeface = if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private var lastX = 0f
 
-    init { mark.keyFill = keyColor; rebuild() }
+    init { mark.keyFill = fnColor; rebuild() }
 
     private fun icon(id: Int): Drawable = icons.getOrPut(id) { ContextCompat.getDrawable(context, id)!!.mutate() }
 
@@ -196,21 +209,18 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun rowKinds(): List<List<KeyKind>> {
         fun chars(s: String) = s.map { KeyKind.Char(it.toString()) as KeyKind }
-        // the system's email and web search layouts have no emoji key: room for @ . and the space bar
-        val special = layer == Layer.LETTERS && (fieldType == Field.EMAIL || fieldType == Field.URL)
-        val bottom = ArrayList<KeyKind>()
-        bottom.add(if (layer == Layer.LETTERS) KeyKind.Layer(Layer.NUMBERS) else KeyKind.Layer(Layer.LETTERS))
-        if (!special) bottom.add(KeyKind.Emoji)
-        if (showsGlobe) bottom.add(KeyKind.Globe)
-        bottom.add(KeyKind.Language)
-        when {   // like the system keyboard's email and URL layouts
-            layer == Layer.LETTERS && fieldType == Field.EMAIL -> bottom.addAll(listOf(KeyKind.Space, KeyKind.Char("@"), KeyKind.Char(".")))
-            // Android's address bars (Chrome's too) are web-address fields that also take searches: iOS's web search
-            // layout, with the space bar and a . key, not its URL layout (. / .com, no space bar)
-            layer == Layer.LETTERS && fieldType == Field.URL -> bottom.addAll(listOf(KeyKind.Space, KeyKind.Char(".")))
-            else -> bottom.add(KeyKind.Space)
+        // like Gboard and Raycast: punctuation on each side of the space bar (emoji, globe and VI/EN are in the top bar).
+        // Email fields get @, web fields (Android's address bars also take searches) get /.
+        val left = when {
+            layer == Layer.LETTERS && fieldType == Field.EMAIL -> "@"
+            layer == Layer.LETTERS && fieldType == Field.URL -> "/"
+            else -> ","
         }
-        bottom.add(KeyKind.Return)
+        val bottom = listOfNotNull(
+            if (layer == Layer.LETTERS) KeyKind.Layer(Layer.NUMBERS) else KeyKind.Layer(Layer.LETTERS),
+            if (barVisible) null else KeyKind.Language,
+            KeyKind.Char(left), KeyKind.Space, KeyKind.Char("."), KeyKind.Return,
+        )
         return when (layer) {
             Layer.NUMPAD -> {
                 val left: KeyKind? = when (fieldType) { Field.DECIMAL_PAD -> KeyKind.Char(decimalSeparator); Field.PHONE_PAD -> KeyKind.Char("+"); else -> null }
@@ -222,15 +232,22 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
+    /** The top bar's keys: VI/EN in the corner, the tools (a chip with the newest copy, clipboard, emoji, globe), and
+     *  the grid that brings the tools back while words show. */
+    private fun topKinds(): List<KeyKind> = if (!barVisible) emptyList() else
+        listOfNotNull(KeyKind.Language, if (recentClip != null) KeyKind.Paste else null, KeyKind.Clipboard, KeyKind.Emoji,
+            if (showsGlobe) KeyKind.Globe else null, KeyKind.Tools)
+
     private fun rebuild() {
-        keys = rowKinds().flatten().map { Key(it) }
+        keys = (rowKinds().flatten() + topKinds()).map { Key(it) }
         touchKey = null; popupKey = null; alternatesFor = null
         layoutKeys()
         invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys() }
-    fun relayout() { layoutKeys(); invalidate() }
+    /** The rows depend on the emoji search (searchTop) too. */
+    fun relayout() = rebuild()
 
     /** Positions in dp, like the iOS points they were measured in. */
     private fun layoutKeys() {
@@ -276,24 +293,30 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     }
                     frames.add(rect(W - side - fn, fn))
                 }
-                else -> {
-                    val small = lerp(43.33f, 48f); val ret = lerp(93f, 102.33f)   // 123, emoji; return
+                else -> {   // 123 , space . return: the space bar takes what the others leave
+                    val small = lerp(43.33f, 48f); val ret = lerp(93f, 102.33f)
                     var x = side
-                    val fixed = row.count { it !is KeyKind.Char && it != KeyKind.Space && it != KeyKind.Return }
-                    val charKeys = row.count { it is KeyKind.Char }
-                    val hasSpace = KeyKind.Space in row
-                    // without a space bar (URL fields) the extra keys share the room; with one they are small
-                    val charW = if (hasSpace) small else (W - 2 * side - ret - fixed * (small + gap) - charKeys * gap) / max(1, charKeys)
-                    for (kind in row) when {
-                        kind == KeyKind.Space -> { val w = W - side - ret - gap - x - charKeys * (small + gap); frames.add(rect(x, w)); x += w + gap }
-                        kind == KeyKind.Return -> frames.add(rect(W - side - ret, ret))
-                        // up in the strip's corner: the bottom row gets its room; inset the side margin from the top and the
-                        // left, so it's concentric with the keyboard's corner
-                        kind == KeyKind.Language && langTop -> frames.add(RectF(side, dh + side, side + LANG_TOP_W, dh + side + PILL_H))
-                        kind is KeyKind.Char -> { frames.add(rect(x, charW)); x += charW + gap }
+                    val afterSpace = row.count { it is KeyKind.Char } - row.takeWhile { it != KeyKind.Space }.count { it is KeyKind.Char }
+                    for (kind in row) when (kind) {
+                        KeyKind.Space -> { val w = W - side - ret - gap - x - afterSpace * (small + gap); frames.add(rect(x, w)); x += w + gap }
+                        KeyKind.Return -> frames.add(rect(W - side - ret, ret))
                         else -> { frames.add(rect(x, small)); x += small + gap }
                     }
                 }
+            }
+        }
+        // the top bar: VI/EN inset the side margin from the top and the left, so it's concentric with the keyboard's
+        // corner; the tools share the rest as pills (the chip with a copy twice as wide), the grid sits at the end
+        val tops = topKinds()
+        if (tops.isNotEmpty()) {
+            val y = dh + side; val toolsX = side + LANG_TOP_W + 8
+            val shares = tops.sumOf { k -> if (k == KeyKind.Paste) 2.0 else if (isTool(k)) 1.0 else 0.0 }.toFloat()
+            val unit = (W - side - toolsX - (tops.count { isTool(it) } - 1) * gap) / shares
+            var x = toolsX
+            for (k in tops) when {
+                k == KeyKind.Language -> frames.add(RectF(side, y, side + LANG_TOP_W, y + PILL_H))
+                k == KeyKind.Tools -> frames.add(RectF(W - side - GRID_W, y, W - side, y + PILL_H))
+                else -> { val w = unit * (if (k == KeyKind.Paste) 2 else 1); frames.add(RectF(x, y, x + w, y + PILL_H)); x += w + gap }
             }
         }
         letterKeys.clear()
@@ -315,19 +338,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var tapKeys: List<Pair<KeyKind, RectF>> = emptyList()
 
     val sideInset get() = 6.67f * d
-    private val barVisible get() = barOn && searchTop == null && layer != Layer.NUMPAD
-    /** The strip: right of the corner element, centred on it (px). */
+    /** The strip: right of the corner element, centred on it, and left of the grid while words show (px). */
     private fun barRect(): RectF {
         val dh = diagH(compact); val side = 6.67f
-        val barX = side + (if (langTop) LANG_TOP_W + 8 else 0f)
-        val barY = if (langTop) dh + side + PILL_H / 2 - (BAR_H - 4) / 2 else dh + 2
-        return RectF(barX * d, barY * d, width - side * d, (barY + BAR_H - 4) * d)
+        val barX = side + LANG_TOP_W + 8
+        val barY = dh + side + PILL_H / 2 - (BAR_H - 4) / 2
+        val right = side + (if (gridShown) GRID_W + 4 else 0f)
+        return RectF(barX * d, barY * d, width - right * d, (barY + BAR_H - 4) * d)
     }
 
     /** The keyboard is up: the mark plays its opening, at most once every 10 minutes (Tony: opening the keyboard many
      *  times in a row, switching apps, must not replay it). Saved, since Android may end the keyboard's process. */
     fun playMarkIntro() {
-        if (!langTop) return
+        if (!barVisible) return
         val p = Settings.prefs(context); val now = System.currentTimeMillis()
         if (now - p.getLong("markIntroLastMs", 0L) < markIntroEvery * 1000) return
         p.edit().putLong("markIntroLastMs", now).apply()
@@ -341,21 +364,34 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     val nudgeShown get() = nudge.visible
 
+    /** Tests (debug builds): every shown key's name and centre on the screen, in px. */
+    fun keyMap(): String {
+        val at = IntArray(2); getLocationOnScreen(at)
+        return keys.filterNot { hidden(it) }.joinToString(";") { k ->
+            val name = when (val kind = k.kind) { is KeyKind.Char -> kind.c; is KeyKind.Layer -> "layer"; else -> kind.javaClass.simpleName.lowercase() }
+            "$name=${(at[0] + k.frame.centerX()).toInt()},${(at[1] + k.frame.centerY()).toInt()}"
+        }
+    }
+
     // MARK: drawing
 
-    /** The system keys, measured on iOS 26.5 over the keyboard's glass: light (253,255,255) on (217,221,233), dark
-     *  ≈ 16.5% white on (23,24,31); Android has no glass, so the same colours, solid. */
-    val background get() = if (dark) Color.rgb(23, 24, 31) else Color.rgb(217, 221, 233)
+    /** Raycast-style: near-black (dark) or soft grey (light) behind the keys. The same colour is drawn under the
+     *  system navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
+    val background get() = if (dark) Color.rgb(12, 12, 14) else Color.rgb(236, 237, 241)
     private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
-    private val keyColor get() = if (dark) Color.rgb(61, 62, 68) else Color.rgb(253, 255, 255)
-    private val pressedColor get() = if (dark) Color.rgb(97, 98, 103) else Color.rgb(238, 240, 245)
-    private val raisedColor get() = if (dark) Color.rgb(107, 107, 107) else Color.WHITE   // popups, the strip's highlighted cell
+    private val keyColor get() = if (dark) Color.rgb(38, 38, 42) else Color.WHITE
+    /** Shift, delete, 123, , . return, and the top bar's pills: quieter than the letters. */
+    private val fnColor get() = if (dark) Color.rgb(26, 26, 29) else Color.rgb(219, 221, 227)
+    private val fnText get() = if (dark) Color.rgb(170, 170, 176) else Color.rgb(60, 60, 67)
+    private val pressedColor get() = if (dark) Color.rgb(66, 66, 72) else Color.rgb(200, 203, 211)
+    private val raisedColor get() = if (dark) Color.rgb(58, 58, 63) else Color.WHITE   // popups, the strip's highlighted cell
     private val fg get() = if (dark) Color.WHITE else Color.BLACK
     private val secondary get() = if (dark) Color.argb(153, 255, 255, 255) else Color.argb(153, 60, 60, 67)
+    private fun isLetterKey(k: KeyKind) = k is KeyKind.Char && k.c.length == 1 && k.c[0].isLetterOrDigit()
 
     override fun onDraw(c: Canvas) {
         val W = width.toFloat()
-        mark.keyFill = keyColor
+        mark.keyFill = fnColor
         if (barVisible) drawBar(c)
         diagnostics?.let { if (searchTop == null) {
             text.color = secondary; text.typeface = Typeface.MONOSPACE; text.textSize = 11 * d
@@ -364,20 +400,29 @@ class KeyboardView(ctx: Context) : View(ctx) {
         } }
         val r = 8.5f * d
         for (k in keys) {
-            if (k.kind == KeyKind.Language && langTop) {   // the corner element draws it (it dims on touch); the key stays a tap area
+            if (hidden(k)) continue
+            if (k.kind == KeyKind.Language && barVisible) {   // the corner element draws it (it dims on touch); the key stays a tap area
                 mark.draw(c, k.frame.left, k.frame.top, k.frame.height())
                 continue
             }
-            var bg = keyColor; var tint = fg
-            if (k.kind == KeyKind.Return && returnIsBlue) { bg = Color.rgb(0, 122, 255); tint = Color.WHITE }
+            val top = isTool(k.kind) || k.kind == KeyKind.Tools
+            val letter = layer == Layer.NUMPAD || isLetterKey(k.kind) || k.kind == KeyKind.Space || (layer != Layer.LETTERS && k.kind is KeyKind.Char)
+            var bg = if (letter) keyColor else fnColor; var tint = if (letter) fg else fnText
+            if (k.kind == KeyKind.Return && returnIsBlue) { bg = brand; tint = Color.WHITE }
             if (k.kind == KeyKind.Return && returnIsDone) { bg = if (dark) Color.rgb(48, 209, 88) else Color.rgb(52, 199, 89); tint = Color.WHITE }
             if (k.kind == KeyKind.Language) tint = brand
-            if (cursorMode) bg = if (dark) Color.rgb(82, 82, 82) else Color.rgb(237, 237, 237)
+            if (k.kind == KeyKind.Tools) { bg = Color.TRANSPARENT; tint = fg }
+            if (cursorMode && !top) bg = if (dark) Color.rgb(30, 30, 33) else Color.rgb(228, 229, 233)
             if (k.pressed) bg = pressedColor
-            // the 1 dp shadow under each key (black at 0.10: the keys are light, like iOS 26)
-            fill.color = Color.argb(26, 0, 0, 0)
-            tmp.set(k.frame); tmp.offset(0f, d); c.drawRoundRect(tmp, r, r, fill)
-            fill.color = bg; c.drawRoundRect(k.frame, r, r, fill)
+            val rr = if (top) k.frame.height() / 2 else r   // the top bar's tools are pills
+            if (dark) {   // a hairline of light on the top edge, like Raycast's keys
+                fill.color = Color.argb(if (letter) 22 else 12, 255, 255, 255)
+                tmp.set(k.frame); tmp.offset(0f, -0.75f * d); if (bg != Color.TRANSPARENT) c.drawRoundRect(tmp, rr, rr, fill)
+            } else if (bg != Color.TRANSPARENT) {   // the 1 dp shadow under each key (black at 0.10)
+                fill.color = Color.argb(26, 0, 0, 0)
+                tmp.set(k.frame); tmp.offset(0f, d); c.drawRoundRect(tmp, rr, rr, fill)
+            }
+            fill.color = bg; c.drawRoundRect(k.frame, rr, rr, fill)
             drawLabel(c, k, tint)
         }
         popupKey?.let { drawPopup(c, it) }
@@ -393,6 +438,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Globe -> null to R.drawable.ic_globe
         KeyKind.Emoji -> null to R.drawable.ic_emoji
         KeyKind.Language -> languageShort to null
+        KeyKind.Clipboard -> null to R.drawable.ic_clipboard
+        KeyKind.Tools -> null to R.drawable.ic_grid
+        KeyKind.Paste -> (recentClip ?: "") to null
         is KeyKind.Layer -> (when (kind.l) { Layer.LETTERS -> "ABC"; Layer.NUMBERS, Layer.NUMPAD -> "123"; Layer.SYMBOLS -> "#+=" }) to null
     }
 
@@ -401,7 +449,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (cursorMode && k.kind is KeyKind.Char) t = ""   // the system keyboard blanks the keys in cursor mode
         if (ic != null) {
             val dr = icon(ic); dr.setTint(tint)
-            val sz = (19 * d * 1.25f).toInt()
+            val sz = (19 * d * (if (isTool(k.kind) || k.kind == KeyKind.Tools) 1.1f else 1.25f)).toInt()
             val cx = k.frame.centerX().toInt(); val cy = k.frame.centerY().toInt()
             dr.setBounds(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2); dr.draw(c)
             return
@@ -413,6 +461,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
             KeyKind.Space -> { text.typeface = Typeface.DEFAULT; text.textSize = 15 * d
                 val maxW = k.frame.width() - 8 * d; while (text.measureText(t) > maxW && text.textSize > 9 * d) text.textSize -= d }
             KeyKind.Language -> { text.typeface = semibold; text.textSize = 16 * d }
+            KeyKind.Paste -> {   // one line of the copy, shortened to the chip
+                text.typeface = Typeface.DEFAULT; text.textSize = 14 * d; text.color = fg
+                var line = t.replace(Regex("\\s+"), " ").trim()
+                val maxW = k.frame.width() - 20 * d
+                if (text.measureText(line) > maxW) { while (line.isNotEmpty() && text.measureText("$line…") > maxW) line = line.dropLast(1); line += "…" }
+                t = line
+            }
             KeyKind.Return -> { text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); text.textSize = 16 * d }
             else -> { text.typeface = Typeface.DEFAULT; text.textSize = 16 * d }
         }
@@ -423,6 +478,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun drawBar(c: Canvas) {
         val b = barRect()
         if (nudge.visible && suggestions.isEmpty()) { tmp.set(b); tmp.inset(2 * d, 2 * d); nudge.draw(c, tmp); return }
+        if (toolsShown) return   // the tools are keys: drawn with the others
         val w = b.width() / 3
         val items = suggestions
         for (i in 0 until 3) {
@@ -496,11 +552,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
     // MARK: touches
 
     private fun capAt(x: Float, y: Float): Key? {
-        for (k in keys) { tmp.set(k.frame); tmp.inset(-3 * d, -5.5f * d); if (tmp.contains(x, y)) return k }
+        for (k in keys) { if (hidden(k)) continue; tmp.set(k.frame); tmp.inset(-3 * d, -5.5f * d); if (tmp.contains(x, y)) return k }
         // the strip is not a key: a tap on an empty strip must never type the letter below
         if (barVisible && y < barRect().bottom) return null
         var best: Key? = null; var bestD = Float.MAX_VALUE
         for (k in keys) {
+            if (hidden(k) || isTool(k.kind) || k.kind == KeyKind.Tools || (k.kind == KeyKind.Language && barVisible)) continue
             tmp.set(k.frame); tmp.inset(-3 * d, -5.5f * d)
             val dx = max(max(tmp.left - x, 0f), x - tmp.right); val dy = max(max(tmp.top - y, 0f), y - tmp.bottom)
             val dist = dx * dx + dy * dy
@@ -542,7 +599,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     private fun press(k: Key, late: Boolean = false) {
         k.pressed = true
-        if (k.kind == KeyKind.Language && langTop) mark.pressed()
+        if (k.kind == KeyKind.Language && barVisible) mark.pressed()
         if (late) { Diag.late++; return }
         if (haptics) tick() else feedback.click()
     }
@@ -569,7 +626,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         Diag.touches++
         Diag.touchStart = SystemClock.uptimeMillis()
         Diag.delayMs = max(Diag.delayMs, (Diag.touchStart - eventTime).toDouble())
-        if (barVisible && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
+        if (barVisible && !toolsShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
             if (nudge.interactive && suggestions.isEmpty()) {
                 barTarget = when { nudge.closeRect.contains(x, y) -> -2; nudge.buttonRect.contains(x, y) -> -3; else -> -1 }
                 if (barTarget == -3) nudge.press(true)
@@ -659,7 +716,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
             alternatesFor = null
         } else when (val kind = k.kind) {
             KeyKind.Backspace, KeyKind.Shift, is KeyKind.Layer -> {}   // handled on touch-down
+            KeyKind.Tools -> { toolsForced = true; invalidate() }
             else -> {
+                toolsForced = false
                 lastTapPoint = touchStartX / d to touchStartY / d
                 listener?.keyboardDidTap(kind)
                 if (wasSlide && kind is KeyKind.Char) listener?.keyboardDidTap(KeyKind.Layer(Layer.LETTERS))

@@ -1,0 +1,137 @@
+package app.vikey.ime
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import app.vikey.R
+
+/**
+ * The clipboard history panel, in place of the keys (like Gboard's): pinned copies first, then the others, newest
+ * first, two to a row. A tap pastes; a long press shows Pin and Delete on that card. The header shows how much of the
+ * 10 MB the history uses.
+ */
+@SuppressLint("ViewConstructor")
+class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayout(ctx) {
+    interface Listener {
+        fun clipPaste(text: String)
+        fun clipPin(text: String, pinned: Boolean)
+        fun clipDelete(text: String)
+        fun clipClose()
+    }
+
+    companion object {
+        /** Cards drawn at most: the history can hold many thousand small copies. */
+        const val SHOWN = 200
+    }
+
+    var listener: Listener? = null
+    var dark = false
+    var panelColor = Color.BLACK
+    private val d = resources.displayMetrics.density
+    private val title = TextView(ctx)
+    private val usage = TextView(ctx)
+    private val back = ImageView(ctx)
+    private val list = LinearLayout(ctx).apply { orientation = VERTICAL }
+    private val scroll = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(list) }
+    private var openCard: String? = null
+    private var shown: List<ClipboardHistory.Entry> = emptyList()
+    private var bytes = 0L
+
+    private val fg get() = if (dark) Color.WHITE else Color.BLACK
+    private val secondary get() = if (dark) Color.rgb(150, 150, 158) else Color.rgb(110, 110, 118)
+    private val card get() = if (dark) Color.rgb(38, 38, 42) else Color.WHITE
+    private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
+
+    init {
+        orientation = VERTICAL
+        val header = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding((6 * d).toInt(), 0, (12 * d).toInt(), 0) }
+        back.setImageResource(R.drawable.ic_chevron_left)
+        back.setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
+        back.setOnClickListener { listener?.clipClose() }
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); title.typeface = Typeface.DEFAULT_BOLD
+        usage.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        header.addView(back, LayoutParams((40 * d).toInt(), (40 * d).toInt()))
+        header.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(usage)
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, (48 * d).toInt()))
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        list.setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (6 * d).toInt())
+    }
+
+    fun show(entries: List<ClipboardHistory.Entry>, bytes: Long) {
+        shown = entries; this.bytes = bytes
+        if (openCard != null && entries.none { it.text == openCard }) openCard = null
+        render()
+    }
+
+    fun reset() { openCard = null; scroll.scrollTo(0, 0) }
+
+    private fun render() {
+        setBackgroundColor(panelColor)
+        title.setTextColor(fg); title.text = str(R.string.clip_title)
+        usage.setTextColor(secondary)
+        usage.text = str(R.string.clip_usage).format(shown.size, "%.1f MB".format(bytes / 1048576.0), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0))
+        back.setColorFilter(fg)
+        list.removeAllViews()
+        if (shown.isEmpty()) {
+            list.addView(TextView(context).apply {
+                text = str(R.string.clip_empty); setTextColor(secondary); gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, (48 * d).toInt(), 0, 0)
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            return
+        }
+        val ordered = (shown.filter { it.pinned } + shown.filter { !it.pinned }).take(SHOWN)
+        for (row in ordered.chunked(2)) {
+            val line = LinearLayout(context).apply { orientation = HORIZONTAL }
+            for (e in row) line.addView(cardView(e), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt()) })
+            if (row.size == 1) line.addView(View(context), LayoutParams(0, 1, 1f).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) })
+            list.addView(line)
+        }
+    }
+
+    private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius * d }
+
+    private fun cardView(e: ClipboardHistory.Entry): View {
+        val box = LinearLayout(context).apply {
+            orientation = VERTICAL; background = rounded(card, 12f)
+            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            minimumHeight = (64 * d).toInt()
+        }
+        val top = FrameLayout(context)
+        top.addView(TextView(context).apply {
+            text = e.text.take(400); setTextColor(fg); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 3; ellipsize = TextUtils.TruncateAt.END
+            if (e.pinned) setPadding(0, 0, (18 * d).toInt(), 0)
+        })
+        if (e.pinned) top.addView(ImageView(context).apply { setImageResource(R.drawable.ic_pin); setColorFilter(brand) },
+            FrameLayout.LayoutParams((14 * d).toInt(), (14 * d).toInt(), Gravity.END or Gravity.TOP))
+        box.addView(top)
+        if (openCard == e.text) {
+            val actions = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(0, (8 * d).toInt(), 0, 0) }
+            fun action(label: String, color: Int, f: () -> Unit) = TextView(context).apply {
+                text = label; setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER; background = rounded(if (dark) Color.rgb(26, 26, 29) else Color.rgb(236, 237, 241), 8f)
+                setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt()); setOnClickListener { openCard = null; f() }
+            }
+            actions.addView(action(str(if (e.pinned) R.string.clip_unpin else R.string.clip_pin), brand) { listener?.clipPin(e.text, !e.pinned) },
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (6 * d).toInt() })
+            actions.addView(action(str(R.string.clip_delete), Color.rgb(235, 87, 87)) { listener?.clipDelete(e.text) },
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            box.addView(actions)
+        }
+        box.setOnClickListener { if (openCard != null) { openCard = null; render() } else listener?.clipPaste(e.text) }
+        box.setOnLongClickListener { openCard = if (openCard == e.text) null else e.text; render(); true }
+        return box
+    }
+}
