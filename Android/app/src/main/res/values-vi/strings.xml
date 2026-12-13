@@ -7,6 +7,12 @@
     <string name="ret_send">Gửi</string>
     <string name="ret_done">Xong</string>
     <string name="ret_next">Tiếp</string>
+    <string name="clip_title">Bộ nhớ tạm</string>
+    <string name="clip_usage">%1$d · %2$s / %3$s</string>
+    <string name="clip_empty">Chữ bạn sao chép sẽ hiện ở đây và được giữ đến khi lịch sử vượt 10 MB.</string>
+    <string name="clip_pin">Ghim</string>
+    <string name="clip_unpin">Bỏ ghim</string>
+    <string name="clip_delete">Xoá</string>
 
     <string name="add_keyboard">Thêm bàn phím Vikey trong Cài đặt</string>
     <string name="add_keyboard_footer">Chạm vào dòng trên, rồi bật Vikey.</string>

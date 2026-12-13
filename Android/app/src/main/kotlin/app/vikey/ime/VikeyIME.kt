@@ -28,7 +28,7 @@ import kotlin.math.min
  * The Vikey keyboard: keys go through the same engine and driver as the Mac app (Engine/Driver),
  * and its edits are applied to the text field. Port of iOS/Keyboard/KeyboardViewController.swift.
  */
-class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.Listener {
+class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.Listener, ClipboardView.Listener {
     private lateinit var driver: Driver
     private lateinit var root: FrameLayout
     private lateinit var keyboard: KeyboardView
@@ -61,6 +61,16 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private val ic: InputConnection? get() = currentInputConnection
     /** When the strip's nudges show (Nudges.kt). */
     private lateinit var nudges: Nudges
+    /** Clipboard history (ClipboardHistory.kt): kept in filesDir, written on its own thread. */
+    private var clips = ClipboardHistory()
+    private val clipFile by lazy { java.io.File(filesDir, "clipboard-history.bin") }
+    private val clipWriter = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var clipsLoaded = false
+    private var clipView: ClipboardView? = null
+    private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager }
+    /** The newest copy and when it came: a chip in the top bar pastes it for a while, as on Gboard. */
+    private var freshClip: Pair<String, Long>? = null
+    private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClip(fresh = true) }
 
     /** The keyboard speaks the phone's language, not the app's per-app language (Android 13+), like the iOS keyboard
      *  extension, which a per-app language never reaches (otherwise it would depend on whether this process restarted). */
@@ -80,8 +90,86 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         SuggestLM.install(this)
         Thread { EmojiIndex.get(this) }.start()   // the emoji keyboard opens instantly
         loadTextReplacements()
+        clipWriter.execute {   // up to 10 MB: read off the main thread
+            val loaded = ClipboardHistory().also { it.load(clipFile) }
+            handler.post {
+                // copies made while it loaded go on top of the saved ones
+                val early = clips.entries.reversed()
+                for (e in early) loaded.add(e.text, e.time)
+                clips = loaded; clipsLoaded = true
+                if (early.isNotEmpty()) saveClips()
+                showClips()
+                if (clips.entries.isEmpty()) captureClip(fresh = false)   // the first time: what is on the clipboard now
+            }
+        }
+        clipboard.addPrimaryClipChangedListener(clipListener)
     }
-    override fun onDestroy() { if (BuildConfig.DEBUG) unregisterReceiver(debugReceiver); driver.close(); super.onDestroy() }
+    override fun onDestroy() {
+        if (BuildConfig.DEBUG) unregisterReceiver(debugReceiver)
+        clipboard.removePrimaryClipChangedListener(clipListener)
+        clipWriter.shutdown()
+        driver.close(); super.onDestroy()
+    }
+
+    // MARK: clipboard history
+
+    /** The clipboard's text into the history. Android lets only the current keyboard (and the app in front) read it.
+     *  Skipped: copies Android marks as sensitive (passwords, Android 13+). `fresh`: a copy just made, so the chip shows. */
+    private fun captureClip(fresh: Boolean) {
+        val clip = try { clipboard.primaryClip } catch (_: Exception) { null } ?: return
+        if (Build.VERSION.SDK_INT >= 24 && clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
+        val text = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text?.toString() }.joinToString("\n")
+        if (text.isBlank()) return
+        val t = System.currentTimeMillis()
+        if (clips.add(text, t)) { if (clipsLoaded) saveClips(); showClips() }
+        if (fresh) { freshClip = text to t; updateRecentClip() }
+    }
+
+    private fun saveClips() { val list = clips.entries; clipWriter.execute { try { clips.save(list, clipFile) } catch (_: Exception) {} } }
+    private fun showClips() { clipView?.show(clips.entries, clips.bytes) }
+
+    /** The chip shows the newest copy for 2 minutes, until it is pasted or the keyboard is in a password field. */
+    private val recentClipExpiry = Runnable { updateRecentClip() }
+    private fun updateRecentClip() {
+        if (!::keyboard.isInitialized) return
+        val c = freshClip
+        val age = if (c == null) Long.MAX_VALUE else System.currentTimeMillis() - c.second
+        val fresh = age < 120_000 && !isPasswordField
+        keyboard.recentClip = if (fresh) c!!.first else null
+        handler.removeCallbacks(recentClipExpiry)
+        if (fresh) handler.postDelayed(recentClipExpiry, 120_000 - age + 50)
+    }
+
+    private fun pasteText(text: String) {
+        ic?.commitText(text, 1)
+        driver.resetContext(); clearWord(); afterEdit(0, text)
+    }
+
+    private fun showClipboard() {
+        clearWord(); driver.resetContext()
+        val v = clipView ?: ClipboardView(this) { str(it) }.also { v ->
+            v.listener = this
+            root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
+            clipView = v
+        }
+        v.dark = keyboard.dark; v.panelColor = keyboard.background
+        v.layoutParams = v.layoutParams.apply { height = heightPx() }
+        v.reset(); showClips()
+        keyboard.visibility = View.INVISIBLE
+        v.visibility = View.VISIBLE
+    }
+
+    override fun clipClose() {
+        clipView?.visibility = View.GONE
+        keyboard.visibility = View.VISIBLE
+        updateAutoShift(lastContext ?: "")
+    }
+    override fun clipPaste(text: String) { pasteText(text); clipClose() }
+    override fun clipPin(text: String, pinned: Boolean) { clips.setPinned(text, pinned); saveClips(); showClips() }
+    override fun clipDelete(text: String) {
+        clips.remove(text); saveClips(); showClips()
+        if (freshClip?.first == text) { freshClip = null; updateRecentClip() }
+    }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -141,6 +229,23 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                     android.util.Log.i("VikeyTest", "nn native-vs-kotlin \"$ctx\" maxdiff=$diff sameTop3=${top(a) == top(b)}")
                 }
             }
+            // the clipboard history's limit: "clipfill" copies of "clipsize" bytes each, added straight to the history
+            // the clipboard history's limit: "clipfill" copies of "clipsize" ASCII bytes each, numbered on from the last
+            // test copy, added straight to the history; "clipreset" removes the test copies
+            fun testNo(e: ClipboardHistory.Entry) = if (e.text.startsWith("Test copy ")) e.text.removePrefix("Test copy ").substringBefore(' ').toIntOrNull() else null
+            if (i.getBooleanExtra("clipreset", false)) { for (e in clips.entries.filter { testNo(it) != null }) clips.remove(e.text); saveClips(); showClips() }
+            if (i.hasExtra("clipfill")) {
+                val n = i.getIntExtra("clipfill", 0); val size = i.getIntExtra("clipsize", 100_000)
+                val first = (clips.entries.mapNotNull { testNo(it) }.maxOrNull() ?: 0) + 1; val start = System.currentTimeMillis()
+                for (k in 0 until n) { val head = "Test copy ${first + k} - "; clips.add(head + "x".repeat(maxOf(0, size - head.length)), start + k) }
+                saveClips(); showClips()
+            }
+            if (i.getBooleanExtra("keys", false) && ::keyboard.isInitialized) android.util.Log.i("VikeyTest", "keys ${keyboard.keyMap()}")
+            if (i.getBooleanExtra("clipreport", false)) {
+                val nos = clips.entries.mapNotNull { testNo(it) }
+                val others = clips.entries.filter { testNo(it) == null }.joinToString(" | ") { (if (it.pinned) "[pinned] " else "") + it.text.trim() }
+                android.util.Log.i("VikeyTest", "clips count=${clips.entries.size} bytes=${clips.bytes} max=${ClipboardHistory.MAX_BYTES} testCopies=${nos.size} (${nos.minOrNull()}..${nos.maxOrNull()}) others=$others")
+            }
             if (i.getBooleanExtra("report", false)) android.util.Log.i("VikeyTest", "strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { (if (it.highlighted) "*" else "") + it.text } else ""} ready=${SuggestLM.readyEN},${SuggestLM.readyVI} lang=${driver.language}")
         }
     }
@@ -168,7 +273,10 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.onNudge = { k, acted -> if (acted) { nudges.acted(k); openNudge() } else nudges.closed(k) }
         root.setBackgroundColor(keyboard.background)   // the system keyboard's background
         root.addView(keyboard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
-        emojiView = null
+        emojiView = null; clipView = null
+        // draw under the navigation bar: the keyboard's colour goes down to the screen's edge, so the bar below the keys
+        // (Samsung's keyboard and hide buttons, the gesture handle) sits on the same colour, not on black
+        window.window?.let { androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it, false) }
         return root
     }
 
@@ -184,6 +292,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun applyHeight() {
         keyboard.layoutParams = keyboard.layoutParams.apply { height = heightPx() }
         emojiView?.let { if (browsingEmoji) it.layoutParams = it.layoutParams.apply { height = emojiHeightPx() } }
+        clipView?.let { it.layoutParams = it.layoutParams.apply { height = heightPx() } }
         keyboard.relayout(); root.requestLayout()
     }
 
@@ -192,10 +301,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.resetTouches()   // a touch cut off when the keyboard last went away must not hold on to a key
         if (!shown) keyboard.animatesLanguage = false   // the corner takes the saved language without unfurling it
         emojiView?.let { if (it.visibility == View.VISIBLE) emojiClose() }
+        clipView?.let { if (it.visibility == View.VISIBLE) clipClose() }
         if (KeyboardView.searchTop != null && emojiView?.searching != true) { KeyboardView.searchTop = null; applyHeight() }
         loadSettings()
         startField(info)
         refresh()
+        updateRecentClip()
         if (!restarting) loadTextReplacements()   // the user may have edited the personal dictionary
         if (Diag.on) startStallWatch()
         if (Diag.on) KBLog.add("open: haptics=${keyboard.haptics} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
@@ -261,7 +372,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         haptics = b(Settings.HAPTICS)
         suggestionsOn = b(Settings.SUGGESTIONS)
         autoCorrectOn = b(Settings.AUTO_CORRECT)
-        KeyboardView.barOn = suggestionsOn || autoCorrectOn
         Diag.on = b(Settings.DIAGNOSTICS)
         keyboard.diagnostics = if (Diag.on) str(R.string.diag_hint) else null
         keyboard.haptics = haptics
@@ -355,6 +465,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun refresh() {
         keyboard.dark = isDark
         root.setBackgroundColor(keyboard.background)
+        window.window?.let { w ->
+            @Suppress("DEPRECATION") w.navigationBarColor = keyboard.background   // before Android 15, or where the window isn't edge to edge
+            if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
+            androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).isAppearanceLightNavigationBars = !keyboard.dark
+        }
+        clipView?.let { it.dark = keyboard.dark; it.panelColor = keyboard.background }
         emojiView?.let { it.setBackgroundColor(keyboard.background) }
         keyboard.languageTitle = if (driver.language == 1) "Tiếng Việt" else "English"
         keyboard.languageShort = if (driver.language == 1) "VI" else "EN"
@@ -477,6 +593,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
             KeyKind.Globe -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false) else keyboardGlobeHold()
             KeyKind.Emoji -> showEmoji()
+            KeyKind.Clipboard -> showClipboard()
+            KeyKind.Paste -> freshClip?.let { pasteText(it.first); freshClip = null; updateRecentClip() }
+            KeyKind.Tools -> {}   // the view shows the tools
         }
     }
 
@@ -691,8 +810,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
      *  pendingFix), for a word ended before its strip came: the strip itself is about to give way to next words. */
     private fun updateSuggestions(correctionOnly: Boolean = false) {
         suggestionsDirty = false
-        if (KeyboardView.barOn && correctsHere && !correctionOnly && showNextWords()) return
-        if (!KeyboardView.barOn || !correctsHere || wordPrefix.isEmpty() || shownWord.isEmpty()) {
+        val stripOn = suggestionsOn || autoCorrectOn
+        if (stripOn && correctsHere && !correctionOnly && showNextWords()) return
+        if (!stripOn || !correctsHere || wordPrefix.isEmpty() || shownWord.isEmpty()) {
             if (candidates.isNotEmpty() || keyboard.suggestions.isNotEmpty()) { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = emptyList() }
             return
         }
@@ -966,8 +1086,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     /** Browsing the emoji (not searching): the grid is taller than the letters, like the system emoji keyboard. */
     private val browsingEmoji get() = emojiView.let { it != null && it.visibility == View.VISIBLE && !it.searching }
-    /** The letters' height with the strip, whatever the strip setting (the grid's five rows need it), plus the extra. */
-    private fun emojiHeightPx() = ((KeyboardView.keyboardHeightWithStrip(compact) + EmojiKeyboardView.extraHeight(resources)) * resources.displayMetrics.density).toInt()
+    /** The letters' height (the top bar is always there), plus the extra. */
+    private fun emojiHeightPx() = ((KeyboardView.keyboardHeight(compact) + EmojiKeyboardView.extraHeight(resources)) * resources.displayMetrics.density).toInt()
 
     private fun showEmoji() {
         clearWord()

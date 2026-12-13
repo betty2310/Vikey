@@ -16,7 +16,7 @@ def layout(bar_on=True, globe=True):
     d = DENS; Wd = W / d
     def lerp(a, b): return a + (Wd - 402) * (b - a) / 38
     side = 6.67; gap = 6; key = (Wd - 2 * side - 9 * gap) / 10
-    top = (11 + 44 - 3) if bar_on else 11; pitch = 54; keyH = 43
+    top = 11 + 44 - 3; pitch = 54; keyH = 43   # the top bar is always there
     rows = {}
     def y(r): return (top + r * pitch + keyH / 2) * d
     def pt(x, r): return (x * d, y(r))
@@ -27,13 +27,15 @@ def layout(bar_on=True, globe=True):
     rows["\x10shift"] = pt(side + fn / 2, 2); rows["\b"] = pt(Wd - side - fn / 2, 2)
     x0 = side + (key + gap) * 1.5
     for i, c in enumerate("zxcvbnm"): rows[c] = pt(x0 + i * (key + gap) + key / 2, 2)
+    # bottom row: 123 , space . return (emoji, globe and VI/EN are in the top bar, which is always there)
     small = lerp(43.33, 48); ret = lerp(93, 102.33)
-    names = ["\x10layer", "\x10emoji"] + (["\x10globe"] if globe else [])
-    if not bar_on: names.append("\x01")
-    x = side
-    for n in names: rows[n] = pt(x + small / 2, 3); x += small + gap
-    if bar_on: rows["\x01"] = ((side + 25) * d, (side + 19) * d)   # the corner element (LANG_TOP_W 50, PILL_H 38)
-    rows[" "] = pt((x + Wd - side - ret - gap) / 2, 3); rows["\n"] = pt(Wd - side - ret / 2, 3)
+    rows["\x10layer"] = pt(side + small / 2, 3); rows[","] = pt(side + small + gap + small / 2, 3)
+    x = side + 2 * (small + gap); space_w = Wd - side - ret - gap - x - (small + gap)
+    rows[" "] = pt(x + space_w / 2, 3); rows["."] = pt(x + space_w + gap + small / 2, 3); rows["\n"] = pt(Wd - side - ret / 2, 3)
+    rows["\x01"] = ((side + 25) * d, (side + 19) * d)   # the corner element (LANG_TOP_W 50, PILL_H 38)
+    # the top bar's tools when it shows no words: clipboard, emoji, globe share the room right of the corner
+    tx = side + 50 + 8; n = 3 if globe else 2; tw = (Wd - side - tx - (n - 1) * gap) / n
+    for i, name in enumerate(["\x10clipboard", "\x10emoji"] + (["\x10globe"] if globe else [])): rows[name] = ((tx + i * (tw + gap) + tw / 2) * d, (side + 19) * d)
     # number layer: row0 digits, row2 .,?!' five wide keys between the function keys
     for i, c in enumerate("1234567890"): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("-/:;()$&@\""): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 1)
@@ -43,7 +45,7 @@ def layout(bar_on=True, globe=True):
     for i, c in enumerate("[]{}#%^*+="): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("_\\|~<>€£¥•"): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 1)
     # the strip's three cells (right of the corner element, centred on it)
-    bx = side + 50 + 8; bw = (Wd - side - bx) / 3; by = side + 19
+    bx = side + 50 + 8; bw = (Wd - side - 44 - bx) / 3; by = side + 19   # the grid (40 + 4) sits right of the words
     for i in range(3): rows["\x10cell%d" % i] = ((bx + bw * (i + 0.5)) * d, by * d)
     return rows
 # long-press alternates (KeyboardView.alternateTable): accented letter -> (base key, index)

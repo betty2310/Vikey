@@ -109,3 +109,15 @@ Apple's lists, the nudges' rules).
   keyboard state reviewed in VI/EN, light/dark.
 - 2026-10-29: keyboard, emoji keyboard, app (onboarding, settings, acknowledgements) done; live test 14/14 on the
   emulator; release build signed and tested. Not yet tried on a physical phone.
+
+## Clipboard history and the top bar (betty2310 fork, 2026-12-13)
+
+Breaks iOS parity on purpose, for Android users who expect Gboard's tools.
+
+| Area | Android |
+|---|---|
+| Top bar | always there, one row: VI/EN in the corner, then the words while typing, else the tools (a chip with the newest copy for 2 minutes, clipboard, emoji, globe). The grid at the end of the words brings the tools back until the next key |
+| Bottom row | 123 `,` space `.` return; email fields `@` instead of `,`, web fields `/`. Hold `.` for `? ! …`, hold `,` for `; :`. VI/EN goes back to the bottom row only under the emoji search |
+| Clipboard history | `ClipboardHistory.kt` + `ClipboardView.kt`: every text copied while Vikey is the keyboard, newest first, no time limit; over 10 MB (UTF-8) the oldest unpinned copies go first. Kept in `filesDir/clipboard-history.bin` (written through a temp file on its own thread); copies Android marks sensitive are skipped. Tap pastes, long press pins or deletes. No new permission |
+| Theme | Raycast-like: near-black (12,12,14) or light grey (236,237,241), quieter function keys and pills. The input window draws edge to edge with the same colour under the navigation bar, so the bar below the keys matches |
+| Debug hooks | `--ei clipfill N --ei clipsize BYTES`, `--ez clipreport true`, `--ez keys true` (key centres on screen) |
