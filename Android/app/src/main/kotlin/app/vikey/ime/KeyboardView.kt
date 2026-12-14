@@ -32,7 +32,7 @@ sealed class KeyKind {
 
 /** One cell of the suggestion strip: a word for the one being typed, or a next word after a space. */
 data class Suggestion(val text: String, val quoted: Boolean = false, val highlighted: Boolean = false, val kind: Kind = Kind.WORD) {
-    enum class Kind { WORD, NEXT }
+    enum class Kind { WORD, NEXT, EMAIL }   // EMAIL: a saved address (EmailBook), held to forget it
 }
 
 /**
@@ -55,6 +55,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun keyboardCursorModeEnded()
         fun keyboardPickSuggestion(index: Int)
         fun keyboardGlobeHold()
+        fun keyboardHoldSuggestion(index: Int)
     }
 
     var listener: Listener? = null
@@ -371,7 +372,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         return keys.filterNot { hidden(it) }.joinToString(";") { k ->
             val name = when (val kind = k.kind) { is KeyKind.Char -> kind.c; is KeyKind.Layer -> "layer"; else -> kind.javaClass.simpleName.lowercase() }
             "$name=${(at[0] + k.frame.centerX()).toInt()},${(at[1] + k.frame.centerY()).toInt()}"
-        }
+        } + (if (!gridShown) "" else { val b = barRect(); val w = b.width() / columns
+            (0 until minOf(columns, suggestions.size)).joinToString("") { ";cell$it=${(at[0] + b.left + w * (it + 0.5f)).toInt()},${(at[1] + b.centerY()).toInt()}" } })
     }
 
     // MARK: drawing
@@ -478,19 +480,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val b = barRect()
         if (nudge.visible && suggestions.isEmpty()) { tmp.set(b); tmp.inset(2 * d, 2 * d); nudge.draw(c, tmp); return }
         if (toolsShown) return   // the tools are keys: drawn with the others
-        val w = b.width() / 3
+        val n = columns; val w = b.width() / n
         val items = suggestions
-        for (i in 0 until 3) {
+        for (i in 0 until n) {
             val it = items.getOrNull(i) ?: continue
             tmp.set(b.left + i * w + 2 * d, b.top + 2 * d, b.left + (i + 1) * w - 2 * d, b.bottom - 2 * d)
             if (it.highlighted) { fill.color = raisedColor; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
-            text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 17 * d
+            text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
             var s = if (it.quoted) "“${it.text}”" else it.text
             while (text.measureText(s) > tmp.width() - 8 * d && s.length > 3) s = s.substring(0, s.length / 2 - 1) + "…" + s.substring(s.length / 2 + 1)
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
         fill.color = (fg and 0xFFFFFF) or (0x2E shl 24)   // 0.18, no line next to a highlighted cell, like the system strip
-        for (i in 0 until 2) {
+        for (i in 0 until n - 1) {
             val hidden = items.size < 2 || (items.getOrNull(i)?.highlighted == true) || (items.getOrNull(i + 1)?.highlighted == true)
             if (!hidden) c.drawRect(b.left + (i + 1) * w - 0.5f * d, b.top + b.height() * 0.28f, b.left + (i + 1) * w + 0.5f * d, b.top + b.height() * 0.72f, fill)
         }
@@ -630,7 +632,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 barTarget = when { nudge.closeRect.contains(x, y) -> -2; nudge.buttonRect.contains(x, y) -> -3; else -> -1 }
                 if (barTarget == -3) nudge.press(true)
                 if (barTarget != -1) barPointer = id
-            } else if (suggestions.isNotEmpty()) { val i = barCell(x); if (i < suggestions.size) { barPointer = id; barTarget = i } }
+            } else if (suggestions.isNotEmpty()) {
+                val i = barCell(x)
+                if (i < suggestions.size) {
+                    barPointer = id; barTarget = i
+                    if (suggestions[i].kind == Suggestion.Kind.EMAIL) {   // held: forget the address, and the lift picks nothing
+                        val r = Runnable { if (barTarget == i) { cancelBar(); listener?.keyboardHoldSuggestion(i); if (haptics) tick() } }
+                        barHold = r; handler.postDelayed(r, 600)
+                    }
+                }
+            }
             return
         }
         // a new touch while another is down: the earlier key is typed now (fast two-thumb typing). First, as it may
@@ -660,8 +671,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private var barPointer = -1; private var barTarget = -1   // a cell, or -2 the nudge's ✕, -3 its button
-    private fun barCell(x: Float): Int { val b = barRect(); return ((x - b.left) / (b.width() / 3)).toInt().coerceIn(0, 2) }
-    private fun cancelBar() { barPointer = -1; barTarget = -1; nudge.press(false) }
+    /** Three cells for words; addresses are long, so they get one or two wide cells. */
+    private val columns get() = if (suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL) suggestions.size.coerceIn(1, 2) else 3
+    private fun barCell(x: Float): Int { val b = barRect(); val n = columns; return ((x - b.left) / (b.width() / n)).toInt().coerceIn(0, n - 1) }
+    private var barHold: Runnable? = null
+    private fun cancelBar() { barPointer = -1; barTarget = -1; nudge.press(false); barHold?.let { handler.removeCallbacks(it) }; barHold = null }
     /** Lift on the strip: pick the cell the finger went down on if it is still over it (sliding off cancels). */
     private fun barUp(x: Float, y: Float) {
         val i = barTarget; cancelBar()
