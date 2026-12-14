@@ -77,8 +77,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** Emoji search: Return is a green checkmark ("done searching"), like the system keyboard (Tony). */
     var returnIsDone = false
         set(v) { if (field != v) { field = v; invalidate() } }
-    var languageTitle = "Tiếng Việt"
-        set(v) { if (field != v) { field = v; invalidate() } }
     var languageShort = "VI"
         set(v) { if (field != v) { field = v; mark.setLanguage(v == "VI", animatesLanguage); invalidate() } }
     /** Off while the keyboard comes up (the saved language is set, not switched to), on once it's shown. */
@@ -294,12 +292,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     frames.add(rect(W - side - fn, fn))
                 }
                 else -> {   // 123 , space . return: the space bar takes what the others leave
-                    val small = lerp(43.33f, 48f); val ret = lerp(93f, 102.33f)
+                    // 123 and return share one width, so the space bar sits in the middle under the thumbs (betty2310:
+                    // a wide return alone pushed it to the left, away from a right thumb), as on Gboard
+                    val small = lerp(43.33f, 48f); val edge = (small + lerp(93f, 102.33f)) / 2
                     var x = side
                     val afterSpace = row.count { it is KeyKind.Char } - row.takeWhile { it != KeyKind.Space }.count { it is KeyKind.Char }
                     for (kind in row) when (kind) {
-                        KeyKind.Space -> { val w = W - side - ret - gap - x - afterSpace * (small + gap); frames.add(rect(x, w)); x += w + gap }
-                        KeyKind.Return -> frames.add(rect(W - side - ret, ret))
+                        KeyKind.Space -> { val w = W - side - edge - gap - x - afterSpace * (small + gap); frames.add(rect(x, w)); x += w + gap }
+                        KeyKind.Return -> frames.add(rect(W - side - edge, edge))
+                        is KeyKind.Layer -> { frames.add(rect(x, edge)); x += edge + gap }
                         else -> { frames.add(rect(x, small)); x += small + gap }
                     }
                 }
@@ -433,7 +434,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         is KeyKind.Char -> (if (shift != Shift.OFF && layer == Layer.LETTERS && kind.c.length == 1) kind.c.uppercase() else kind.c) to null
         KeyKind.Shift -> null to (if (shift == Shift.LOCKED) R.drawable.ic_capslock else if (shift == Shift.ON) R.drawable.ic_shift_fill else R.drawable.ic_shift)
         KeyKind.Backspace -> null to R.drawable.ic_delete
-        KeyKind.Space -> (if (cursorMode) "" else languageTitle) to null
+        KeyKind.Space -> null to null   // blank, like Raycast and Gboard: the top bar's VI/EN shows the language
         KeyKind.Return -> if (returnIsDone) null to R.drawable.ic_check else if (returnTitle == null) null to R.drawable.ic_return else returnTitle to null
         KeyKind.Globe -> null to R.drawable.ic_globe
         KeyKind.Emoji -> null to R.drawable.ic_emoji
@@ -458,8 +459,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         text.color = tint
         when (val kind = k.kind) {
             is KeyKind.Char -> { text.typeface = Typeface.DEFAULT; text.textSize = (if (kind.c.length > 1) 16f else if (layer == Layer.NUMPAD) 26f else if (layer == Layer.LETTERS) 23f else 22f) * d }
-            KeyKind.Space -> { text.typeface = Typeface.DEFAULT; text.textSize = 15 * d
-                val maxW = k.frame.width() - 8 * d; while (text.measureText(t) > maxW && text.textSize > 9 * d) text.textSize -= d }
             KeyKind.Language -> { text.typeface = semibold; text.textSize = 16 * d }
             KeyKind.Paste -> {   // one line of the copy, shortened to the chip
                 text.typeface = Typeface.DEFAULT; text.textSize = 14 * d; text.color = fg
