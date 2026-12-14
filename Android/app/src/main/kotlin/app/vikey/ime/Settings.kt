@@ -21,6 +21,8 @@ object Settings {
     const val LANGUAGE = "Language"
     const val DID_ONBOARD = "didOnboard"
     const val EMOJI_TONE = "emojiTone"
+    /** The saved email addresses (EmailBook): address, uses, last use, one per line. */
+    const val EMAILS = "EmailBook"
     /** The app's hidden menu: "review:<time>" shows the review nudge the next time the keyboard opens. */
     const val DEBUG_NUDGE = "DebugNudge"
 

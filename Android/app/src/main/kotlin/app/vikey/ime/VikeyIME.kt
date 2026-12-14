@@ -71,6 +71,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     /** The newest copy and when it came: a chip in the top bar pastes it for a while, as on Gboard. */
     private var freshClip: Pair<String, Long>? = null
     private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClip(fresh = true) }
+    /** The user's email addresses (EmailBook.kt), learned from email fields, offered in the top bar. */
+    private lateinit var emails: EmailBook
+    private var emailsLearned = false   // this field's addresses are counted once
 
     /** The keyboard speaks the phone's language, not the app's per-app language (Android 13+), like the iOS keyboard
      *  extension, which a per-app language never reaches (otherwise it would depend on whether this process restarted). */
@@ -86,6 +89,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (BuildConfig.DEBUG) registerReceiver(debugReceiver, android.content.IntentFilter("app.vikey.DEBUG"), RECEIVER_EXPORTED)
         driver.language = Settings.prefs(this).getInt(Settings.LANGUAGE, 1)
         nudges = Nudges(NudgePrefs(Settings.prefs(this)))
+        Settings.prefs(this).let { p -> emails = EmailBook({ p.getString(Settings.EMAILS, "") ?: "" }) { p.edit().putString(Settings.EMAILS, it).apply() } }
         // the suggestion models: only remembered here; nothing is read until the keyboard is up (SuggestLM.warmUp, D64)
         SuggestLM.install(this)
         Thread { EmojiIndex.get(this) }.start()   // the emoji keyboard opens instantly
@@ -240,6 +244,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 for (k in 0 until n) { val head = "Test copy ${first + k} - "; clips.add(head + "x".repeat(maxOf(0, size - head.length)), start + k) }
                 saveClips(); showClips()
             }
+            if (i.getBooleanExtra("emailreset", false)) { for (e in emails.entries) emails.forget(e.address) }
+            if (i.getBooleanExtra("emailreport", false)) android.util.Log.i("VikeyTest", "emails ${emails.entries.joinToString(" | ") { "${it.address} x${it.uses}" }} strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { it.text } else ""}")
             if (i.getBooleanExtra("keys", false) && ::keyboard.isInitialized) android.util.Log.i("VikeyTest", "keys ${keyboard.keyMap()}")
             if (i.getBooleanExtra("clipreport", false)) {
                 val nos = clips.entries.mapNotNull { testNo(it) }
@@ -312,7 +318,44 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (Diag.on) KBLog.add("open: haptics=${keyboard.haptics} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
     }
 
-    override fun onFinishInputView(finishingInput: Boolean) { stopStallWatch(); KBLog.flush(); super.onFinishInputView(finishingInput) }
+    override fun onFinishInputView(finishingInput: Boolean) { learnEmails(); stopStallWatch(); KBLog.flush(); super.onFinishInputView(finishingInput) }
+
+    // MARK: saved email addresses
+
+    /** The addresses in an email field, once per field: when it is sent, left for another field, or the keyboard goes
+     *  away. Read from our own copy of the text (another field in the same app comes without a finish call, and by
+     *  then the app's connection is the new field's). Never from a password field. */
+    private fun learnEmails() {
+        if (emailsLearned || fieldKind != KeyboardView.Field.EMAIL || isPasswordField) return
+        val text = lastContext ?: return
+        if (EmailBook.find(text).isEmpty()) return
+        emails.learn(text, System.currentTimeMillis()); emailsLearned = true
+    }
+
+    /** What is being typed as an address: the text since the last space, comma or semicolon. */
+    private fun emailToken() = (lastContext ?: "").takeLastWhile { !it.isWhitespace() && it != ',' && it != ';' && it != '<' }
+
+    /** Saved addresses that go on from the token: in email fields from the first letter (all of them in an empty
+     *  field), elsewhere once the token has an @. null: none, the usual strip. */
+    private fun emailSuggestions(): List<Suggestion>? {
+        if (isPasswordField || selLength != 0) return null
+        val token = emailToken()
+        if (fieldKind != KeyboardView.Field.EMAIL && '@' !in token) return null
+        return emails.matches(token).map { Suggestion(it, kind = Suggestion.Kind.EMAIL) }.ifEmpty { null }
+    }
+
+    private fun insertEmail(address: String) {
+        val token = emailToken()
+        val c = ic
+        c?.beginBatchEdit(); if (token.isNotEmpty()) c?.deleteSurroundingText(token.length, 0); c?.commitText(address, 1); c?.endBatchEdit()
+        driver.resetContext(); clearWord(); afterEdit(token.length, address)
+    }
+
+    override fun keyboardHoldSuggestion(index: Int) {
+        val cell = keyboard.suggestions.getOrNull(index) ?: return
+        if (cell.kind != Suggestion.Kind.EMAIL) return
+        emails.forget(cell.text); keyboard.suggestions = emptyList(); scheduleSuggestions()
+    }
 
     /** The keyboard is up: the corner element's opening, the suggestion models paged in (the strip uses them from then
      *  on, D64), a nudge if one is due. */
@@ -427,6 +470,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     /** A new text field: start fresh; web addresses, email and passwords start in English (and go back after). */
     private fun startField(info: EditorInfo) {
+        learnEmails()   // the field being left
         inputType = info.inputType; imeOptions = info.imeOptions
         driver.resetContext()
         applyFieldLayout()
@@ -439,6 +483,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         cursorPos = if (known) minOf(info.initialSelStart, info.initialSelEnd) else -1
         selLength = if (known) abs(info.initialSelEnd - info.initialSelStart) else 0   // start > end when selected backwards
         recentPositions.clear()   // the last field's positions mean nothing here
+        emailsLearned = false
         lastCorrection = null; keepWord = null   // nor its auto-correct: Backspace here deletes, it doesn't undo an old fix
         clearWord()
         updateAutoShift(lastContext ?: "")
@@ -567,7 +612,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 if (hasEnterAction) {
                     // the word ends first, as on iOS ("server" was searched for as "sẻver"); Enter never fixes it (D62)
                     if (!isPasswordField) { val e = driver.typeCharacter("\n", now); apply(Edit(e.deleteCount, e.text.removeSuffix("\n"), e.languageChanged)) }
-                    driver.resetContext(); ic?.performEditorAction(imeOptions and EditorInfo.IME_MASK_ACTION)
+                    driver.resetContext(); learnEmails(); ic?.performEditorAction(imeOptions and EditorInfo.IME_MASK_ACTION)
                 } else type("\n")
             }
             KeyKind.Backspace -> {
@@ -809,6 +854,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
      *  pendingFix), for a word ended before its strip came: the strip itself is about to give way to next words. */
     private fun updateSuggestions(correctionOnly: Boolean = false) {
         suggestionsDirty = false
+        if (!correctionOnly) emailSuggestions()?.let { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = it; return }
         val stripOn = suggestionsOn || autoCorrectOn
         if (stripOn && correctsHere && !correctionOnly && showNextWords()) return
         if (!stripOn || !correctsHere || wordPrefix.isEmpty() || shownWord.isEmpty()) {
@@ -979,6 +1025,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val cells = keyboard.suggestions
         val cell = cells.getOrNull(index) ?: return
         if (cell.kind == Suggestion.Kind.NEXT) { insertNextWord(cell.text); return }
+        if (cell.kind == Suggestion.Kind.EMAIL) { insertEmail(cell.text); return }
         lastCorrection = null
         if (cell.quoted || cell.text == shownWord) {
             // keep what was typed: a space, and don't correct it
