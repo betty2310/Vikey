@@ -733,7 +733,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
     private val columns get() = when {
         suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
-        suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> 2
+        suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> suggestions.size.coerceIn(1, 2)
         else -> 3
     }
     /** Where cell i starts (px; i = columns is the strip's end). Equal cells, but next to a quick phrase the typed word

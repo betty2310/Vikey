@@ -56,6 +56,48 @@ class PhraseBookTests {
         assertEquals("Xin chào" to -1, PhraseBook.fill("Xin chào", now))
     }
 
+    private fun withPhrases() = book().apply {
+        put(Phrase("Lời chào", "Dạ em chào anh/chị, {cursor} ạ"))
+        put(Phrase("Số điện thoại", "0912 345 678", "sdt"))
+        put(Phrase("Địa chỉ nhà", "Số 12 ngõ 34 Phố Huế, Hà Nội", "dchi"))
+    }
+
+    @Test fun theNameMatchesWithoutAccentsFromThreeLetters() {
+        val b = withPhrases()
+        // the replaced part is what names it: "địa ch", 6 characters, not the words before
+        assertEquals("Địa chỉ nhà" to 6, b.find("Giao tới địa ch")?.let { it.phrase.name to it.replace })
+        assertEquals("Địa chỉ nhà" to 3, b.find("DIA")?.let { it.phrase.name to it.replace })
+        assertNull(b.find("so"))              // one word of 2 letters: too common
+        assertEquals("Số điện thoại", b.find("ok so dien")?.phrase?.name)
+        assertNull(b.find("xso dien"))        // "xso" is not the name's word "so"
+        assertNull(b.find("s dien"))          // an earlier word must be whole
+        assertNull(b.find("dia chi "))        // the word ended: nothing is being typed
+    }
+
+    @Test fun theReplacedLengthCountsAccentsTypedAsSeparateMarks() {
+        // "ị" as i + U+0323: 7 characters on screen fold to 6
+        assertEquals(7, withPhrases().find("toi di\u0323a ch")?.replace)
+    }
+
+    @Test fun theTextMatchesItsStartFromFourCharacters() {
+        val b = withPhrases()
+        assertEquals("0912 345 678" to 4, b.find("số của em là 0912")?.let { it.phrase.text to it.replace })
+        assertNull(b.find("091"))
+        assertNull(b.find("a0912"))           // not from a word's start
+        assertNull(b.find("0912 345 678"))    // all of it is typed already
+        // "Số 12" starts the address (accents folded), though "Số" alone is not a name match
+        assertEquals("Số 12 ngõ".length, b.find("Gửi về Số 12 ngõ")?.replace)
+        assertEquals("Lời chào", b.find("Dạ em chào")?.phrase?.name)   // {cursor} is not part of the match
+    }
+
+    @Test fun aNameMatchComesBeforeATextMatch() {
+        val b = book()
+        b.put(Phrase("Ưu tiên", "Thứ tự ưu tiên: an toàn, rồi nhanh"))
+        b.put(Phrase("Thứ tự", "1, 2, 3"))
+        // "thu tu" starts both the second's text and the first's name: the name wins
+        assertEquals("Thứ tự", b.find("thu tu")?.phrase?.name)
+    }
+
     @Test fun onlyLetterShortcutsOfTwoOrMore() {
         assertEquals(listOf(true, false, false, false), listOf("sdt", "s", "sd1", "đc").map(PhraseBook::validShortcut))
     }

@@ -989,19 +989,34 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         return PhraseBook.get(this).match(wordPrefix.toString().lowercase())
     }
 
+    /** The phrase for the strip: the exact shortcut first, else one the text before the cursor names or starts
+     *  (PhraseBook.find). Never in a password field or over a selection. */
+    private fun phraseMatch(): PhraseBook.Match? {
+        if (isPasswordField || selLength != 0) return null
+        phraseForWord()?.let { return PhraseBook.Match(it, shownWord.length) }
+        return PhraseBook.get(this).find(lastContext ?: "")
+    }
+
+    /** The strip with a phrase: what Space puts in (the highlighted fix, or the typed word) and the phrase, which is
+     *  long, so two cells; the phrase alone when no word is being typed. */
+    private fun showPhrase(m: PhraseBook.Match) {
+        val fix = pendingFix
+        val first = if (willCorrect && fix != null) Suggestion(fix.first, highlighted = true) else if (shownWord.isNotEmpty()) Suggestion(shownWord, quoted = true) else null
+        keyboard.suggestions = listOfNotNull(first, Suggestion(m.phrase.text, kind = Suggestion.Kind.PHRASE))
+    }
+
     /** The strip for the word being typed. `correctionOnly`: just decide what space would put in (willCorrect,
      *  pendingFix), for a word ended before its strip came: the strip itself is about to give way to next words. */
     private fun updateSuggestions(correctionOnly: Boolean = false) {
         suggestionsDirty = false
         if (!correctionOnly) emailSuggestions()?.let { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = it; return }
         val stripOn = suggestionsOn || autoCorrectOn
+        val match = if (correctionOnly) null else phraseMatch()
+        // no word under way (after a space, after digits): nothing for Space to fix, the phrase before next words
+        if (match != null && wordPrefix.isEmpty()) { candidates = emptyList(); willCorrect = false; pendingFix = null; showPhrase(match); return }
         if (stripOn && correctsHere && !correctionOnly && showNextWords()) return
         if (!stripOn || !correctsHere || wordPrefix.isEmpty() || shownWord.isEmpty()) {
-            if (!correctionOnly) phraseForWord()?.let { p ->
-                candidates = emptyList(); willCorrect = false; pendingFix = null
-                keyboard.suggestions = listOf(Suggestion(shownWord, quoted = true), Suggestion(p.text, kind = Suggestion.Kind.PHRASE))
-                return
-            }
+            if (match != null) { candidates = emptyList(); willCorrect = false; pendingFix = null; showPhrase(match); return }
             if (candidates.isNotEmpty() || keyboard.suggestions.isNotEmpty()) { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = emptyList() }
             return
         }
@@ -1037,11 +1052,10 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             pendingFix = r to (driver.language == 1); willCorrect = true
         }
         // a phrase's shortcut is never auto-corrected ("dchi" + Space was "Chi "): Space keeps it as typed
-        val phrase = phraseForWord()
-        if (phrase != null) { willCorrect = false; pendingFix = null }
+        if (phraseForWord() != null) { willCorrect = false; pendingFix = null }
         if (correctionOnly) return
-        // the typed word and the phrase, two cells: a phrase needs the width to be read
-        if (phrase != null) { keyboard.suggestions = listOf(Suggestion(shownWord, quoted = true), Suggestion(phrase.text, kind = Suggestion.Kind.PHRASE)); return }
+        // a name or text match leaves Space as it was: the fix it puts in shows in the first cell
+        if (match != null) { showPhrase(match); return }
         // Vietnamese: the engine's ways to finish the keys (Telex-aware), its Vietnamese ones re-ranked by the words
         // before them (SuggestLM.vietnamese)
         val viLM = if (vi && lm == null && SuggestLM.readyVI && !SuggestLM.vietnamese.isEmpty) SuggestLM.vietnamese else null
@@ -1175,7 +1189,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val cell = cells.getOrNull(index) ?: return
         if (cell.kind == Suggestion.Kind.NEXT) { insertNextWord(cell.text); return }
         if (cell.kind == Suggestion.Kind.EMAIL) { insertEmail(cell.text); return }
-        if (cell.kind == Suggestion.Kind.PHRASE) { phraseForWord()?.let { insertPhrase(it, typed = shownWord, undo = true) }; return }
+        if (cell.kind == Suggestion.Kind.PHRASE) { phraseMatch()?.let { insertPhrase(it.phrase, typed = (lastContext ?: "").takeLast(it.replace), undo = true) }; return }
         lastCorrection = null
         if (cell.quoted || cell.text == shownWord) {
             // keep what was typed: a space, and don't correct it

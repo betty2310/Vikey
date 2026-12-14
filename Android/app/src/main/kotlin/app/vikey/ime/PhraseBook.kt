@@ -2,6 +2,7 @@ package app.vikey.ime
 
 import android.content.Context
 import java.io.File
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,6 +26,19 @@ class PhraseBook(private val file: File) {
         /** Shortcuts are what the keys spell before Telex (VikeyIME's wordPrefix): 2 to 30 ASCII letters. */
         fun validShortcut(s: String) = s.length in 2..30 && s.all { it in 'a'..'z' }
         fun cleanShortcut(s: String) = s.trim().lowercase()
+
+        /** `s` without case or Vietnamese accents ("Địa chỉ" is "dia chi", đ is d), and for each of its characters the
+         *  index in `s` it came from: accents typed as separate marks are dropped, so the two can differ in length. */
+        fun fold(s: String): Pair<String, IntArray> {
+            val b = StringBuilder(s.length); val at = IntArray(s.length); var n = 0
+            for ((i, c) in s.withIndex()) {
+                val f = if (c == 'đ' || c == 'Đ') 'd' else Normalizer.normalize(c.toString(), Normalizer.Form.NFD)[0]
+                if (Character.getType(f) == Character.NON_SPACING_MARK.toInt()) continue
+                b.append(f.lowercaseChar()); at[n++] = i
+            }
+            return b.toString() to at.copyOf(n)
+        }
+        private val WORD = Regex("[\\p{L}\\p{N}]+")
 
         /** The text with its placeholders filled in, and where {cursor} was (-1: none, the cursor goes to the end).
          *  {date} is day/month/year and {time} 24-hour, as Vietnamese forms write them. A second {cursor} is dropped. */
@@ -68,6 +82,47 @@ class PhraseBook(private val file: File) {
 
     /** The phrases as an exported file (the same text as the saved one). */
     fun export(): String = (listOf(HEADER) + entries.map { "${escape(it.name)}\t${it.shortcut}\t${escape(it.text)}" }).joinToString("\n") + "\n"
+
+    /** A phrase for the text before the cursor, and how many of its last characters the phrase goes in place of. */
+    data class Match(val phrase: Phrase, val replace: Int)
+
+    /** A phrase that the end of `before` (the text before the cursor) names or starts, without case or accents
+     *  (betty2310: people forget shortcuts, not how their text starts). The name: the last words typed start the name's
+     *  words, the earlier ones whole ("dia ch" for "Địa chỉ nhà"), at least 3 letters ("so" alone is too common). The
+     *  text: the last characters typed, from a word's start and at least 4 ("0912"), start the phrase but are not all
+     *  of it. Names first, then the longest text match. The exact shortcut is [match]. */
+    fun find(before: String): Match? {
+        val tail = before.takeLast(300)
+        val (f, at) = fold(tail)
+        if (f.isEmpty()) return null
+        fun replace(foldedStart: Int) = tail.length - at[foldedStart]
+        val words = WORD.findAll(f).toList()
+        if (words.isNotEmpty() && words.last().range.last == f.lastIndex) {
+            var best: Pair<Match, Int>? = null
+            for (p in entries) {
+                val name = WORD.findAll(fold(p.name).first).map { it.value }.toList()
+                for (k in minOf(name.size, words.size) downTo 1) {
+                    val t = words.takeLast(k)
+                    val ok = t.indices.all { if (it < k - 1) name[it] == t[it].value else name[it].startsWith(t[it].value) }
+                    if (ok && t.sumOf { it.value.length } >= 3) { if (best == null || k > best.second) best = Match(p, replace(t[0].range.first)) to k; break }
+                }
+            }
+            best?.let { return it.first }
+        }
+        var best: Match? = null
+        for (p in entries) {
+            val text = fold(fill(p.text).first.take(300)).first
+            for (start in 0..f.length - 4) {
+                if (start > 0 && !f[start - 1].isWhitespace() || f[start].isWhitespace()) continue
+                val typed = f.length - start
+                if (typed < text.length && text.startsWith(f.substring(start))) {
+                    if (best == null || replace(start) > best.replace) best = Match(p, replace(start))
+                    break   // the first start is the longest for this phrase
+                }
+            }
+        }
+        return best
+    }
 
     /** The phrase whose shortcut the keys spell. */
     fun match(keys: String): Phrase? = if (keys.length < 2) null else entries.firstOrNull { it.shortcut == keys }
