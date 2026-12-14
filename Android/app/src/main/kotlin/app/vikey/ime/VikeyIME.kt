@@ -161,11 +161,13 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         v.reset(); showClips()
         keyboard.visibility = View.INVISIBLE
         v.visibility = View.VISIBLE
+        syncAutofill()
     }
 
     override fun clipClose() {
         clipView?.visibility = View.GONE
         keyboard.visibility = View.VISIBLE
+        syncAutofill()
         updateAutoShift(lastContext ?: "")
     }
     override fun clipPaste(text: String) { pasteText(text); clipClose() }
@@ -246,6 +248,11 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
             if (i.getBooleanExtra("emailreset", false)) { for (e in emails.entries) emails.forget(e.address) }
             if (i.getBooleanExtra("emailreport", false)) android.util.Log.i("VikeyTest", "emails ${emails.entries.joinToString(" | ") { "${it.address} x${it.uses}" }} strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { it.text } else ""}")
+            if (i.getBooleanExtra("autofillreport", false)) {
+                val at = IntArray(2)
+                val chips = autofillChips?.let { c -> (0 until c.childCount).map { c.getChildAt(it) }.filter { it.isShown } } ?: emptyList()
+                android.util.Log.i("VikeyTest", "autofill shown=${::keyboard.isInitialized && keyboard.autofillShown} chips=${chips.joinToString(";") { v -> v.getLocationOnScreen(at); "${at[0] + v.width / 2},${at[1] + v.height / 2},${v.width}" }}")
+            }
             if (i.getBooleanExtra("keys", false) && ::keyboard.isInitialized) android.util.Log.i("VikeyTest", "keys ${keyboard.keyMap()}")
             if (i.getBooleanExtra("clipreport", false)) {
                 val nos = clips.entries.mapNotNull { testNo(it) }
@@ -279,7 +286,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.onNudge = { k, acted -> if (acted) { nudges.acted(k); openNudge() } else nudges.closed(k) }
         root.setBackgroundColor(keyboard.background)   // the system keyboard's background
         root.addView(keyboard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
-        emojiView = null; clipView = null
+        emojiView = null; clipView = null; autofillRow = null
         // draw under the navigation bar: the keyboard's colour goes down to the screen's edge, so the bar below the keys
         // (Samsung's keyboard and hide buttons, the gesture handle) sits on the same colour, not on black
         window.window?.let { androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it, false) }
@@ -300,6 +307,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         emojiView?.let { if (browsingEmoji) it.layoutParams = it.layoutParams.apply { height = emojiHeightPx() } }
         clipView?.let { it.layoutParams = it.layoutParams.apply { height = heightPx() } }
         keyboard.relayout(); root.requestLayout()
+        syncAutofill()
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -316,6 +324,82 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (!restarting) loadTextReplacements()   // the user may have edited the personal dictionary
         if (Diag.on) startStallWatch()
         if (Diag.on) KBLog.add("open: haptics=${keyboard.haptics} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
+    }
+
+    // MARK: password managers (1Password, Bitwarden, Google): Android's inline autofill (Android 11+)
+
+    /** The chips over the top bar. The keyboard never sees the logins: each chip is the password manager's own view,
+     *  and a tap on it fills the app's fields through Android, not through the keyboard. */
+    private var autofillRow: android.widget.HorizontalScrollView? = null
+    private var autofillChips: android.widget.LinearLayout? = null
+    private var autofillGeneration = 0
+
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val d = resources.displayMetrics.density
+        val dark = isDark
+        val pill = if (dark) android.graphics.Color.rgb(38, 38, 42) else android.graphics.Color.WHITE
+        val text = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        val sub = if (dark) android.graphics.Color.rgb(170, 170, 176) else android.graphics.Color.rgb(90, 90, 98)
+        val chip = androidx.autofill.inline.common.ViewStyle.Builder()
+            .setBackground(android.graphics.drawable.Icon.createWithResource(this, R.drawable.autofill_chip).setTint(pill))
+            .setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0).build()
+        val style = androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder()
+            .setChipStyle(chip)
+            .setSingleIconChipStyle(chip)
+            .setTitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(text).setTextSize(14f).build())
+            .setSubtitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(sub).setTextSize(12f).build())
+            .build()
+        val styles = androidx.autofill.inline.UiVersions.newStylesBuilder().addStyle(style).build()
+        val h = (KeyboardView.PILL_H * d).toInt()
+        val spec = android.widget.inline.InlinePresentationSpec.Builder(android.util.Size((40 * d).toInt(), h), android.util.Size((280 * d).toInt(), h))
+            .setStyle(styles).build()
+        return android.view.inputmethod.InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(6).build()
+    }
+
+    override fun onInlineSuggestionsResponse(response: android.view.inputmethod.InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val gen = ++autofillGeneration
+        // the manager's own entry ("open 1Password") is pinned: it goes last, after the logins
+        val list = response.inlineSuggestions.sortedBy { it.info.isPinned }
+        if (list.isEmpty()) { showAutofill(emptyList()); return true }
+        val views = arrayOfNulls<View>(list.size); var left = list.size
+        val wrap = android.util.Size(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        for ((i, s) in list.withIndex()) s.inflate(this, wrap, mainExecutor) { v ->
+            views[i] = v
+            if (--left == 0 && gen == autofillGeneration) showAutofill(views.filterNotNull())
+        }
+        return true
+    }
+
+    private fun showAutofill(views: List<View>) {
+        if (!::keyboard.isInitialized) return
+        val d = resources.displayMetrics.density
+        val row = autofillRow?.takeIf { it.parent === root } ?: android.widget.HorizontalScrollView(this).also { r ->
+            r.isHorizontalScrollBarEnabled = false
+            val chips = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            r.addView(chips); autofillChips = chips
+            root.addView(r); autofillRow = r
+        }
+        val chips = autofillChips ?: return
+        chips.removeAllViews()
+        // keep the width Android measured for the chip: it is a surface, so WRAP_CONTENT here would make it 0 wide
+        for (v in views) chips.addView(v, android.widget.LinearLayout.LayoutParams(v.layoutParams?.width ?: android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (KeyboardView.PILL_H * d).toInt()).apply { marginEnd = (6 * d).toInt() })
+        keyboard.autofillShown = views.isNotEmpty()
+        syncAutofill()
+    }
+
+    /** The chips show only over the letters' top bar: not over the clipboard or emoji panels, the number pad or the
+     *  emoji search. */
+    private fun syncAutofill() {
+        val row = autofillRow ?: return
+        val a = keyboard.autofillArea()
+        val shown = a != null && keyboard.autofillShown && keyboard.visibility == View.VISIBLE
+        row.visibility = if (shown) View.VISIBLE else View.GONE
+        if (a == null || !shown) return
+        val h = (KeyboardView.PILL_H * resources.displayMetrics.density).toInt()
+        row.layoutParams = android.widget.FrameLayout.LayoutParams(a.width().toInt(), h).apply { leftMargin = a.left.toInt(); topMargin = (a.centerY() - h / 2f).toInt() }
+        row.bringToFront()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) { learnEmails(); stopStallWatch(); KBLog.flush(); super.onFinishInputView(finishingInput) }
@@ -1155,6 +1239,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         applyHeight()
         keyboard.visibility = View.INVISIBLE
         ev.visibility = View.VISIBLE
+        syncAutofill()
         ev.layoutParams = ev.layoutParams.apply { height = emojiHeightPx() }
         ev.setSearching(false)
     }
@@ -1168,6 +1253,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.layer = KeyboardView.Layer.LETTERS
         updateAutoShift(lastContext ?: "")
         keyboard.suggestions = emptyList(); scheduleSuggestions()   // the strip as it was
+        syncAutofill()
     }
 
     /** ‹ left of the search field: out of the search, or back to the letters. */
