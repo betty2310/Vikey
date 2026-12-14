@@ -107,10 +107,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
         }
         clipboard.addPrimaryClipChangedListener(clipListener)
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(android.view.WindowManager::class.java).addCrossWindowBlurEnabledListener(mainExecutor, blurListener)
     }
     override fun onDestroy() {
         if (BuildConfig.DEBUG) unregisterReceiver(debugReceiver)
         clipboard.removePrimaryClipChangedListener(clipListener)
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(android.view.WindowManager::class.java).removeCrossWindowBlurEnabledListener(blurListener)
         clipWriter.shutdown()
         driver.close(); super.onDestroy()
     }
@@ -156,7 +158,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
             clipView = v
         }
-        v.dark = keyboard.dark; v.panelColor = keyboard.background
+        v.dark = keyboard.dark; v.panelColor = android.graphics.Color.TRANSPARENT   // the window draws the surface under it
         v.layoutParams = v.layoutParams.apply { height = heightPx() }
         v.reset(); showClips()
         keyboard.visibility = View.INVISIBLE
@@ -259,7 +261,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 val others = clips.entries.filter { testNo(it) == null }.joinToString(" | ") { (if (it.pinned) "[pinned] " else "") + it.text.trim() }
                 android.util.Log.i("VikeyTest", "clips count=${clips.entries.size} bytes=${clips.bytes} max=${ClipboardHistory.MAX_BYTES} testCopies=${nos.size} (${nos.minOrNull()}..${nos.maxOrNull()}) others=$others")
             }
-            if (i.getBooleanExtra("report", false)) android.util.Log.i("VikeyTest", "strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { (if (it.highlighted) "*" else "") + it.text } else ""} ready=${SuggestLM.readyEN},${SuggestLM.readyVI} lang=${driver.language}")
+            if (i.getBooleanExtra("report", false)) android.util.Log.i("VikeyTest", "frosted=${::keyboard.isInitialized && keyboard.frosted} blur=$blurOn strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { (if (it.highlighted) "*" else "") + it.text } else ""} ready=${SuggestLM.readyEN},${SuggestLM.readyVI} lang=${driver.language}")
         }
     }
 
@@ -284,7 +286,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         }
         keyboard.wordEnds = { letter -> !isPasswordField && wordEnds(letter) }
         keyboard.onNudge = { k, acted -> if (acted) { nudges.acted(k); openNudge() } else nudges.closed(k) }
-        root.setBackgroundColor(keyboard.background)   // the system keyboard's background
+        root.setBackgroundColor(keyboard.surface)   // the system keyboard's background
         root.addView(keyboard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
         emojiView = null; clipView = null; autofillRow = null
         // draw under the navigation bar: the keyboard's colour goes down to the screen's edge, so the bar below the keys
@@ -338,7 +340,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (Build.VERSION.SDK_INT < 30) return null
         val d = resources.displayMetrics.density
         val dark = isDark
-        val pill = if (dark) android.graphics.Color.rgb(38, 38, 42) else android.graphics.Color.WHITE
+        val pill = if (dark) android.graphics.Color.rgb(48, 48, 53) else android.graphics.Color.WHITE
         val text = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         val sub = if (dark) android.graphics.Color.rgb(170, 170, 176) else android.graphics.Color.rgb(90, 90, 98)
         val chip = androidx.autofill.inline.common.ViewStyle.Builder()
@@ -591,16 +593,25 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private val now get() = SystemClock.uptimeMillis() / 1000.0
 
     private val isDark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    /** Android blurs what is behind a window (Android 12 and later; off in power saving and on some phones). */
+    private var blurOn = false
+    private val blurListener = java.util.function.Consumer<Boolean> { on -> blurOn = on; if (::keyboard.isInitialized) refresh() }
+
     private fun refresh() {
         keyboard.dark = isDark
-        root.setBackgroundColor(keyboard.background)
+        keyboard.frosted = blurOn
+        root.setBackgroundColor(keyboard.surface)
         window.window?.let { w ->
-            @Suppress("DEPRECATION") w.navigationBarColor = keyboard.background   // before Android 15, or where the window isn't edge to edge
+            if (Build.VERSION.SDK_INT >= 31) {   // the app behind shows through, blurred; with no blur the keyboard stays solid
+                if (blurOn) { w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)); w.setFormat(android.graphics.PixelFormat.TRANSLUCENT) }
+                w.setBackgroundBlurRadius(if (blurOn) (14 * resources.displayMetrics.density).toInt() else 0)
+            }
+            @Suppress("DEPRECATION") w.navigationBarColor = keyboard.surface   // before Android 15, or where the window isn't edge to edge
             if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
             androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).isAppearanceLightNavigationBars = !keyboard.dark
         }
-        clipView?.let { it.dark = keyboard.dark; it.panelColor = keyboard.background }
-        emojiView?.let { it.setBackgroundColor(keyboard.background) }
+        clipView?.let { it.dark = keyboard.dark; it.panelColor = android.graphics.Color.TRANSPARENT }
+        emojiView?.setBackgroundColor(android.graphics.Color.TRANSPARENT)   // the window draws the surface under the panels
         keyboard.languageShort = if (driver.language == 1) "VI" else "EN"
         val (title, blue) = returnTitle()
         keyboard.returnTitle = title; keyboard.returnIsBlue = blue

@@ -42,7 +42,7 @@ class LangMark(private val view: View, private val d: Float) {
     private val indigo = Color.rgb(79, 70, 229)
     private val ink get() = if (dark) Color.WHITE else Color.BLACK
     private val quiet get() = if (dark) Color.rgb(170, 170, 176) else Color.rgb(60, 60, 67)
-    private val thumbFill get() = if (dark) Color.rgb(52, 52, 57) else Color.WHITE
+    private val thumbFill get() = if (dark) Color.rgb(62, 62, 68) else Color.WHITE
 
     private fun font(weight: Int) = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, weight, false) else Typeface.DEFAULT_BOLD
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)

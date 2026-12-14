@@ -392,15 +392,22 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** Raycast-style: near-black (dark) or soft grey (light) behind the keys. The same colour is drawn under the
      *  system navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
     val background get() = if (dark) Color.rgb(12, 12, 14) else Color.rgb(236, 237, 241)
+    /** The background is see-through over a blur of the app behind (VikeyIME turns it on where Android blurs behind
+     *  windows: Android 12 and later, not in power saving), like Raycast's keyboard (betty2310). */
+    var frosted = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    /** What the keyboard's window draws behind the keys and panels. */
+    val surface get() = if (frosted) (background and 0xFFFFFF) or ((if (dark) 0xB8 else 0xC2) shl 24) else background
     private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
     /** Filled marks with white on them (the Go key, the chosen accent): Vikey's indigo in both themes. */
     private val indigo = Color.rgb(79, 70, 229)
-    private val keyColor get() = if (dark) Color.rgb(38, 38, 42) else Color.WHITE
+    // the keys stand out from the background (betty2310: "more float"): lighter in dark mode, with a soft shadow
+    private val keyColor get() = if (dark) Color.rgb(48, 48, 53) else Color.WHITE
     /** Shift, delete, 123, , . return, and the top bar's pills: quieter than the letters. */
-    private val fnColor get() = if (dark) Color.rgb(26, 26, 29) else Color.rgb(219, 221, 227)
-    private val fnText get() = if (dark) Color.rgb(170, 170, 176) else Color.rgb(60, 60, 67)
-    private val pressedColor get() = if (dark) Color.rgb(66, 66, 72) else Color.rgb(200, 203, 211)
-    private val raisedColor get() = if (dark) Color.rgb(58, 58, 63) else Color.WHITE   // popups, the strip's highlighted cell
+    private val fnColor get() = if (dark) Color.rgb(32, 32, 36) else Color.rgb(211, 214, 221)
+    private val fnText get() = if (dark) Color.rgb(178, 178, 184) else Color.rgb(60, 60, 67)
+    private val pressedColor get() = if (dark) Color.rgb(78, 78, 84) else Color.rgb(190, 194, 203)
+    private val raisedColor get() = if (dark) Color.rgb(66, 66, 72) else Color.WHITE   // popups, the strip's highlighted cell
     private val fg get() = if (dark) Color.WHITE else Color.BLACK
     private val secondary get() = if (dark) Color.argb(153, 255, 255, 255) else Color.argb(153, 60, 60, 67)
     private fun isLetterKey(k: KeyKind) = k is KeyKind.Char && k.c.length == 1 && k.c[0].isLetterOrDigit()
@@ -438,12 +445,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
             if (cursorMode && !top) bg = if (dark) Color.rgb(30, 30, 33) else Color.rgb(228, 229, 233)
             if (k.pressed) bg = pressedColor
             val rr = if (top) k.frame.height() / 2 else r   // the top bar's tools are pills
-            if (dark) {   // a hairline of light on the top edge, like Raycast's keys
-                fill.color = Color.argb(if (letter) 22 else 12, 255, 255, 255)
-                tmp.set(k.frame); tmp.offset(0f, -0.75f * d); if (bg != Color.TRANSPARENT) c.drawRoundRect(tmp, rr, rr, fill)
-            } else if (bg != Color.TRANSPARENT) {   // the 1 dp shadow under each key (black at 0.10)
-                fill.color = Color.argb(26, 0, 0, 0)
-                tmp.set(k.frame); tmp.offset(0f, d); c.drawRoundRect(tmp, rr, rr, fill)
+            if (bg != Color.TRANSPARENT) {
+                // a soft shadow under the key, so it floats over the background
+                fill.color = bg
+                fill.setShadowLayer((if (dark) 2.5f else 1.5f) * d, 0f, (if (dark) 1.5f else 1f) * d, if (dark) Color.argb(150, 0, 0, 0) else Color.argb(56, 0, 0, 0))
+                c.drawRoundRect(k.frame, rr, rr, fill); fill.clearShadowLayer()
+                if (dark) {   // a hairline of light on the top edge, like Raycast's keys
+                    fill.color = Color.argb(if (letter) 30 else 18, 255, 255, 255)
+                    tmp.set(k.frame); tmp.offset(0f, -0.75f * d); c.drawRoundRect(tmp, rr, rr, fill)
+                }
             }
             fill.color = bg; c.drawRoundRect(k.frame, rr, rr, fill)
             drawLabel(c, k, tint)

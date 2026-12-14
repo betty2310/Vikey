@@ -50,7 +50,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
 
     private val fg get() = if (dark) Color.WHITE else Color.BLACK
     private val secondary get() = if (dark) Color.rgb(150, 150, 158) else Color.rgb(110, 110, 118)
-    private val card get() = if (dark) Color.rgb(38, 38, 42) else Color.WHITE
+    private val card get() = if (dark) Color.rgb(48, 48, 53) else Color.WHITE
     private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
 
     init {
@@ -128,7 +128,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             val actions = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(0, (8 * d).toInt(), 0, 0) }
             fun action(label: String, color: Int, f: () -> Unit) = TextView(context).apply {
                 text = label; setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER; background = rounded(if (dark) Color.rgb(26, 26, 29) else Color.rgb(236, 237, 241), 8f)
+                gravity = Gravity.CENTER; background = rounded(if (dark) Color.rgb(32, 32, 36) else Color.rgb(236, 237, 241), 8f)
                 setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt()); setOnClickListener { openCard = null; f() }
             }
             actions.addView(action(str(if (e.pinned) R.string.clip_unpin else R.string.clip_pin), brand) { listener?.clipPin(e.text, !e.pinned) },
