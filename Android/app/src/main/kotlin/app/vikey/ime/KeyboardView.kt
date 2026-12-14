@@ -33,7 +33,7 @@ sealed class KeyKind {
 
 /** One cell of the suggestion strip: a word for the one being typed, or a next word after a space. */
 data class Suggestion(val text: String, val quoted: Boolean = false, val highlighted: Boolean = false, val kind: Kind = Kind.WORD) {
-    enum class Kind { WORD, NEXT, EMAIL }   // EMAIL: a saved address (EmailBook), held to forget it
+    enum class Kind { WORD, NEXT, EMAIL, PHRASE }   // EMAIL: a saved address (EmailBook), held to forget it; PHRASE: a quick phrase whose shortcut was typed
 }
 
 /**
@@ -384,8 +384,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         return keys.filterNot { hidden(it) }.joinToString(";") { k ->
             val name = when (val kind = k.kind) { is KeyKind.Char -> kind.c; is KeyKind.Layer -> "layer"; else -> kind.javaClass.simpleName.lowercase() }
             "$name=${(at[0] + k.frame.centerX()).toInt()},${(at[1] + k.frame.centerY()).toInt()}"
-        } + (if (!gridShown) "" else { val b = barRect(); val w = b.width() / columns
-            (0 until minOf(columns, suggestions.size)).joinToString("") { ";cell$it=${(at[0] + b.left + w * (it + 0.5f)).toInt()},${(at[1] + b.centerY()).toInt()}" } })
+        } + (if (!gridShown) "" else { val b = barRect()
+            (0 until minOf(columns, suggestions.size)).joinToString("") { ";cell$it=${(at[0] + (cellX(it) + cellX(it + 1)) / 2).toInt()},${(at[1] + b.centerY()).toInt()}" } })
     }
 
     // MARK: drawing
@@ -519,11 +519,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (autofillShown) return
         if (nudge.visible && suggestions.isEmpty()) { tmp.set(b); tmp.inset(2 * d, 2 * d); nudge.draw(c, tmp); return }
         if (toolsShown) return   // the tools are keys: drawn with the others
-        val n = columns; val w = b.width() / n
+        val n = columns
         val items = suggestions
         for (i in 0 until n) {
             val it = items.getOrNull(i) ?: continue
-            tmp.set(b.left + i * w + 2 * d, b.top + 2 * d, b.left + (i + 1) * w - 2 * d, b.bottom - 2 * d)
+            tmp.set(cellX(i) + 2 * d, b.top + 2 * d, cellX(i + 1) - 2 * d, b.bottom - 2 * d)
+            if (it.kind == Suggestion.Kind.PHRASE) { drawPhraseChip(c, it.text); continue }
             if (it.highlighted) { fill.color = raisedColor; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
             text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
             var s = if (it.quoted) "“${it.text}”" else it.text
@@ -532,9 +533,28 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
         fill.color = (fg and 0xFFFFFF) or (0x2E shl 24)   // 0.18, no line next to a highlighted cell, like the system strip
         for (i in 0 until n - 1) {
-            val hidden = items.size < 2 || (items.getOrNull(i)?.highlighted == true) || (items.getOrNull(i + 1)?.highlighted == true)
-            if (!hidden) c.drawRect(b.left + (i + 1) * w - 0.5f * d, b.top + b.height() * 0.28f, b.left + (i + 1) * w + 0.5f * d, b.top + b.height() * 0.72f, fill)
+            fun boxed(s: Suggestion?) = s?.highlighted == true || s?.kind == Suggestion.Kind.PHRASE
+            val hidden = items.size < 2 || boxed(items.getOrNull(i)) || boxed(items.getOrNull(i + 1))
+            if (!hidden) c.drawRect(cellX(i + 1) - 0.5f * d, b.top + b.height() * 0.28f, cellX(i + 1) + 0.5f * d, b.top + b.height() * 0.72f, fill)
         }
+    }
+
+    /** A quick phrase in the strip cell `tmp`: an outlined pill with the phrase icon and the start of the text, so it
+     *  never reads as the highlighted auto-correct (what Space puts in): this one only goes in on a tap. */
+    private fun drawPhraseChip(c: Canvas, phrase: String) {
+        tmp.inset(0f, 1 * d)
+        val r = tmp.height() / 2
+        fill.color = raisedColor; c.drawRoundRect(tmp, r, r, fill)
+        fill.style = Paint.Style.STROKE; fill.strokeWidth = 1.5f * d; fill.color = brand
+        c.drawRoundRect(tmp, r, r, fill); fill.style = Paint.Style.FILL
+        val sz = (16 * d).toInt(); val x = (tmp.left + 10 * d).toInt(); val cy = tmp.centerY().toInt()
+        icon(R.drawable.ic_phrases).apply { setTint(brand); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
+        text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 15 * d; text.textAlign = Paint.Align.LEFT
+        val left = x + sz + 6 * d; val maxW = tmp.right - 10 * d - left
+        var s = PhraseBook.fill(phrase).first.replace(Regex("\\s+"), " ").trim()
+        if (text.measureText(s) > maxW) { while (s.isNotEmpty() && text.measureText("$s…") > maxW) s = s.dropLast(1); s = s.trimEnd() + "…" }
+        c.drawText(s, left, tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
+        text.textAlign = Paint.Align.CENTER
     }
 
     /** The balloon above a pressed letter: the key itself grows upward into a wider bubble. */
@@ -710,9 +730,20 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private var barPointer = -1; private var barTarget = -1   // a cell, or -2 the nudge's ✕, -3 its button
-    /** Three cells for words; addresses are long, so they get one or two wide cells. */
-    private val columns get() = if (suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL) suggestions.size.coerceIn(1, 2) else 3
-    private fun barCell(x: Float): Int { val b = barRect(); val n = columns; return ((x - b.left) / (b.width() / n)).toInt().coerceIn(0, n - 1) }
+    /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
+    private val columns get() = when {
+        suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
+        suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> 2
+        else -> 3
+    }
+    /** Where cell i starts (px; i = columns is the strip's end). Equal cells, but next to a quick phrase the typed word
+     *  gets 2/7: it is short, and the phrase (an address, a phone number) needs the width to be read. */
+    private fun cellX(i: Int): Float {
+        val b = barRect(); val n = columns
+        val f = if (n == 2 && suggestions.getOrNull(1)?.kind == Suggestion.Kind.PHRASE) (if (i <= 0) 0f else if (i == 1) 2f / 7 else 1f) else i.toFloat() / n
+        return b.left + b.width() * f
+    }
+    private fun barCell(x: Float): Int = (0 until columns).firstOrNull { x < cellX(it + 1) } ?: (columns - 1)
     private var barHold: Runnable? = null
     private fun cancelBar() { barPointer = -1; barTarget = -1; nudge.press(false); barHold?.let { handler.removeCallbacks(it) }; barHold = null }
     /** Lift on the strip: pick the cell the finger went down on if it is still over it (sliding off cancels). */

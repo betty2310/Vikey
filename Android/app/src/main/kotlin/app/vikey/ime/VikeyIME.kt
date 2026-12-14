@@ -197,17 +197,20 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     /** A phrase in place of the `typed` characters before the cursor, its placeholders filled in. The text goes in as
      *  saved: no Telex, and the language stays (not replaceWord, which may switch it to fit the word). With {cursor},
      *  the part after it goes in second with its cursor at its start, so the cursor stops there. */
-    private fun insertPhrase(p: Phrase, typed: Int = 0) {
+    private fun insertPhrase(p: Phrase, typed: String = "", undo: Boolean = false) {
         val (text, at) = PhraseBook.fill(p.text)
         val before = if (at < 0) text else text.substring(0, at)
         val after = if (at < 0) "" else text.substring(at)
         val c = ic
         c?.beginBatchEdit()
-        if (typed > 0) c?.deleteSurroundingText(typed, 0)
+        if (typed.isNotEmpty()) c?.deleteSurroundingText(typed.length, 0)
         c?.commitText(before, 1)
         if (after.isNotEmpty()) c?.commitText(after, 0)
         c?.endBatchEdit()
-        driver.resetContext(); clearWord(); afterEdit(typed, before)
+        driver.resetContext(); clearWord(); afterEdit(typed.length, before)
+        // Backspace right after puts the typed keys back, like an auto-correct. Not with {cursor}: part of the phrase is
+        // then after the cursor, where the undo can't see it
+        lastCorrection = if (undo && after.isEmpty() && before.isNotEmpty()) typed to before else null
     }
 
     override fun onTrimMemory(level: Int) {
@@ -978,6 +981,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         Diag.suggestMs = maxOf(Diag.suggestMs, (SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
     }
 
+    /** The quick phrase whose shortcut the keys of this word spell (before Telex, so the language never matters).
+     *  Never in a password field. Only when the word on screen is these keys (Telex only shortens them): after a cursor
+     *  move into an old word, the insert would delete more than was typed. */
+    private fun phraseForWord(): Phrase? {
+        if (isPasswordField || selLength != 0 || wordPrefix.length < 2 || shownWord.length > wordPrefix.length) return null
+        return PhraseBook.get(this).match(wordPrefix.toString().lowercase())
+    }
+
     /** The strip for the word being typed. `correctionOnly`: just decide what space would put in (willCorrect,
      *  pendingFix), for a word ended before its strip came: the strip itself is about to give way to next words. */
     private fun updateSuggestions(correctionOnly: Boolean = false) {
@@ -986,6 +997,11 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val stripOn = suggestionsOn || autoCorrectOn
         if (stripOn && correctsHere && !correctionOnly && showNextWords()) return
         if (!stripOn || !correctsHere || wordPrefix.isEmpty() || shownWord.isEmpty()) {
+            if (!correctionOnly) phraseForWord()?.let { p ->
+                candidates = emptyList(); willCorrect = false; pendingFix = null
+                keyboard.suggestions = listOf(Suggestion(shownWord, quoted = true), Suggestion(p.text, kind = Suggestion.Kind.PHRASE))
+                return
+            }
             if (candidates.isNotEmpty() || keyboard.suggestions.isNotEmpty()) { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = emptyList() }
             return
         }
@@ -1020,7 +1036,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (autoCorrectOn && keepWord != typed) textReplacements[typed]?.let { r ->   // the user's own shortcuts win
             pendingFix = r to (driver.language == 1); willCorrect = true
         }
+        // a phrase's shortcut is never auto-corrected ("dchi" + Space was "Chi "): Space keeps it as typed
+        val phrase = phraseForWord()
+        if (phrase != null) { willCorrect = false; pendingFix = null }
         if (correctionOnly) return
+        // the typed word and the phrase, two cells: a phrase needs the width to be read
+        if (phrase != null) { keyboard.suggestions = listOf(Suggestion(shownWord, quoted = true), Suggestion(phrase.text, kind = Suggestion.Kind.PHRASE)); return }
         // Vietnamese: the engine's ways to finish the keys (Telex-aware), its Vietnamese ones re-ranked by the words
         // before them (SuggestLM.vietnamese)
         val viLM = if (vi && lm == null && SuggestLM.readyVI && !SuggestLM.vietnamese.isEmpty) SuggestLM.vietnamese else null
@@ -1154,6 +1175,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val cell = cells.getOrNull(index) ?: return
         if (cell.kind == Suggestion.Kind.NEXT) { insertNextWord(cell.text); return }
         if (cell.kind == Suggestion.Kind.EMAIL) { insertEmail(cell.text); return }
+        if (cell.kind == Suggestion.Kind.PHRASE) { phraseForWord()?.let { insertPhrase(it, typed = shownWord, undo = true) }; return }
         lastCorrection = null
         if (cell.quoted || cell.text == shownWord) {
             // keep what was typed: a space, and don't correct it
