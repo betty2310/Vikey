@@ -472,7 +472,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         }
         clipView?.let { it.dark = keyboard.dark; it.panelColor = keyboard.background }
         emojiView?.let { it.setBackgroundColor(keyboard.background) }
-        keyboard.languageTitle = if (driver.language == 1) "Tiếng Việt" else "English"
         keyboard.languageShort = if (driver.language == 1) "VI" else "EN"
         val (title, blue) = returnTitle()
         keyboard.returnTitle = title; keyboard.returnIsBlue = blue

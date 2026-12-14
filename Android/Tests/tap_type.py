@@ -28,10 +28,10 @@ def layout(bar_on=True, globe=True):
     x0 = side + (key + gap) * 1.5
     for i, c in enumerate("zxcvbnm"): rows[c] = pt(x0 + i * (key + gap) + key / 2, 2)
     # bottom row: 123 , space . return (emoji, globe and VI/EN are in the top bar, which is always there)
-    small = lerp(43.33, 48); ret = lerp(93, 102.33)
-    rows["\x10layer"] = pt(side + small / 2, 3); rows[","] = pt(side + small + gap + small / 2, 3)
-    x = side + 2 * (small + gap); space_w = Wd - side - ret - gap - x - (small + gap)
-    rows[" "] = pt(x + space_w / 2, 3); rows["."] = pt(x + space_w + gap + small / 2, 3); rows["\n"] = pt(Wd - side - ret / 2, 3)
+    small = lerp(43.33, 48); edge = (small + lerp(93, 102.33)) / 2   # 123 and return share one width: the space bar is centred
+    rows["\x10layer"] = pt(side + edge / 2, 3); rows[","] = pt(side + edge + gap + small / 2, 3)
+    x = side + edge + gap + small + gap; space_w = Wd - side - edge - gap - x - (small + gap)
+    rows[" "] = pt(x + space_w / 2, 3); rows["."] = pt(x + space_w + gap + small / 2, 3); rows["\n"] = pt(Wd - side - edge / 2, 3)
     rows["\x01"] = ((side + 25) * d, (side + 19) * d)   # the corner element (LANG_TOP_W 50, PILL_H 38)
     # the top bar's tools when it shows no words: clipboard, emoji, globe share the room right of the corner
     tx = side + 50 + 8; n = 3 if globe else 2; tw = (Wd - side - tx - (n - 1) * gap) / n
