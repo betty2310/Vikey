@@ -167,8 +167,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val barVisible get() = searchTop == null && layer != Layer.NUMPAD
     private fun isTool(k: KeyKind) = k == KeyKind.Clipboard || k == KeyKind.Emoji || k == KeyKind.Globe || k == KeyKind.Paste
     /** The tools show when the bar has no words (or the grid brought them back) and no nudge. */
-    private val toolsShown get() = barVisible && !nudge.visible && (suggestions.isEmpty() || toolsForced)
-    private val gridShown get() = barVisible && suggestions.isNotEmpty() && !toolsForced
+    /** A password manager's logins (Android's inline autofill) fill the top bar right of VI/EN: VikeyIME lays their
+     *  chips over it, so the bar draws nothing there and takes no touches. */
+    var autofillShown = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val toolsShown get() = barVisible && !autofillShown && !nudge.visible && (suggestions.isEmpty() || toolsForced)
+    private val gridShown get() = barVisible && !autofillShown && suggestions.isNotEmpty() && !toolsForced
     private fun hidden(k: Key) = (isTool(k.kind) && !toolsShown) || (k.kind == KeyKind.Tools && !gridShown)
     val mark = LangMark(this, d)
     val nudge = NudgeView(this, ctx, d)
@@ -366,6 +370,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     val nudgeShown get() = nudge.visible
 
+    /** Where the autofill chips go: the top bar right of VI/EN (px, in this view); null when the bar is not shown
+     *  (number pad, emoji search). */
+    fun autofillArea(): RectF? = if (barVisible) barRect() else null
+
     /** Tests (debug builds): every shown key's name and centre on the screen, in px. */
     fun keyMap(): String {
         val at = IntArray(2); getLocationOnScreen(at)
@@ -478,6 +486,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun drawBar(c: Canvas) {
         val b = barRect()
+        if (autofillShown) return
         if (nudge.visible && suggestions.isEmpty()) { tmp.set(b); tmp.inset(2 * d, 2 * d); nudge.draw(c, tmp); return }
         if (toolsShown) return   // the tools are keys: drawn with the others
         val n = columns; val w = b.width() / n
@@ -627,7 +636,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         Diag.touches++
         Diag.touchStart = SystemClock.uptimeMillis()
         Diag.delayMs = max(Diag.delayMs, (Diag.touchStart - eventTime).toDouble())
-        if (barVisible && !toolsShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
+        if (barVisible && !toolsShown && !autofillShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
             if (nudge.interactive && suggestions.isEmpty()) {
                 barTarget = when { nudge.closeRect.contains(x, y) -> -2; nudge.buttonRect.contains(x, y) -> -3; else -> -1 }
                 if (barTarget == -3) nudge.press(true)
