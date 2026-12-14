@@ -1,13 +1,13 @@
 # Vikey for Android
 
-Gradle project for the Android keyboard (`app.vikey`). See `PLAN.md` for how it maps to the iOS keyboard and how
+Gradle project for the Android keyboard (app ID `app.betty.vikey`, Kotlin package `app.vikey`). See `PLAN.md` for how it maps to the iOS keyboard and how
 to build, test and release. Quick start:
 
 ```sh
 source ~/.tools/android_env.sh          # JDK 21 + Android SDK/NDK paths (on the Mac mini)
 cd Android && ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell ime enable app.vikey/.ime.VikeyIME && adb shell ime set app.vikey/.ime.VikeyIME
+adb shell ime enable app.betty.vikey/app.vikey.ime.VikeyIME && adb shell ime set app.betty.vikey/app.vikey.ime.VikeyIME
 python3 Tests/livetest.py               # 14 typing cases through the real touch path
 ```
 

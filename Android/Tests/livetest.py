@@ -43,7 +43,7 @@ def bars_top(top):
 def main():
     fx, fy = find_field()
     sh("input tap %d %d" % (fx, fy)); time.sleep(1)
-    sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez autocap false >/dev/null"); time.sleep(0.8)
+    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap false >/dev/null"); time.sleep(0.8)
     sh("input tap %d %d" % (fx, fy)); time.sleep(0.6)
     found = ime_top(None); top = ime_top() if found is None else found; L = layout()
     fails = 0; total = 0; bars = None if found is None else bars_top(top)   # no IME frame: the typing fallback is no origin to check the bars against
@@ -60,7 +60,7 @@ def main():
         total += 1
         clear_field()
         # each case starts on the letters (the last one may have ended on 123)
-        sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ei lang %d --ez letters true >/dev/null" % (1 if start == "vi" else 0)); time.sleep(0.4)
+        sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ei lang %d --ez letters true >/dev/null" % (1 if start == "vi" else 0)); time.sleep(0.4)
         for part in re.split(r"(\{alt\+z\}|\\b|\\n)", keys):
             if not part: continue
             if part == "{alt+z}": vx, vy = L["\x01"]; sh("input tap %d %d" % (vx, top + vy)); time.sleep(0.2)
@@ -74,7 +74,7 @@ def main():
         ok = got == expected
         if not ok: fails += 1
         print("%-4s %-28s got=%r expected=%r" % ("ok" if ok else "FAIL", name, got, expected))
-    sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez autocap true >/dev/null")
+    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap true >/dev/null")
     print("%d/%d passed, %d desktop-only skipped" % (total - fails, total, skipped))
     sys.exit(fails)
 if __name__ == "__main__": main()

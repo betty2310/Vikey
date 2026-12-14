@@ -13,10 +13,10 @@ from tap_type import type_text, sh, ime_top, layout
 from livetest import find_field, clear_field, field_text
 
 def meminfo():
-    r = sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez gc true")
+    r = sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez gc true")
     if "result=7" not in r: raise SystemExit("needs a DEBUG build of Vikey (no answer to the GC request): " + r.strip())
     time.sleep(1.0)
-    x = sh("dumpsys meminfo app.vikey")
+    x = sh("dumpsys meminfo app.betty.vikey")
     pss = int(re.search(r"TOTAL PSS:\s+(\d+)", x).group(1)) if re.search(r"TOTAL PSS:\s+(\d+)", x) else int(re.search(r"TOTAL\s+(\d+)", x).group(1))
     heap = int(re.search(r"Java Heap:\s+(\d+)", x).group(1))
     views = int(re.search(r"Views:\s+(\d+)", x).group(1)) if re.search(r"Views:\s+(\d+)", x) else -1
@@ -34,13 +34,13 @@ def main(n=40, budget_heap_kb=3000, budget_pss_kb=12000):
     finally:   # the rotation settings as they were, also after a failure
         for k, v in zip(("accelerometer_rotation", "user_rotation"), rot):
             if v and v != "null": sh("settings put system %s %s" % (k, v))
-        sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez autocap true >/dev/null")
+        sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap true >/dev/null")
 
 def run(n, budget_heap_kb, budget_pss_kb):
     fx, fy = find_field()
     sh("input tap %d %d" % (fx, fy)); time.sleep(1.5)
     # the key positions below are those of a keyboard with the strip: turn it on (the typing check below verifies it)
-    sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez suggestions true >/dev/null"); time.sleep(0.5)
+    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez suggestions true >/dev/null"); time.sleep(0.5)
     top = ime_top(); L = layout()
     hide()
 
@@ -50,7 +50,7 @@ def run(n, budget_heap_kb, budget_pss_kb):
         sh("input tap %d %d" % (fx, fy)); time.sleep(0.9)
         if not keyboard_up(): raise SystemExit("the keyboard didn't open (opening %d)" % i)
         if i % 5 == 0:   # typing must really reach the field: wrong key positions would leave the keyboard idle
-            clear_field(); sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ei lang 0 --ez letters true --ez autocap false >/dev/null")
+            clear_field(); sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ei lang 0 --ez letters true --ez autocap false >/dev/null")
             type_text("hello world ", top); time.sleep(0.5)
             got = field_text()
             if got != "hello world ": raise SystemExit("typing didn't reach the field (got %r): is the strip on?" % got)

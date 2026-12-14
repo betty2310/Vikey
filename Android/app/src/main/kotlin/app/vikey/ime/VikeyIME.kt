@@ -200,7 +200,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     }
 
     /** Debug builds only: the live test (Android/Tests/livetest.py) sets the language quietly and toggles settings.
-     *  adb shell am broadcast -a app.vikey.DEBUG -p app.vikey --ei lang 1 --ez autocap false */
+     *  adb shell am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ei lang 1 --ez autocap false */
     private val debugReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
             if (i.hasExtra("lang")) { driver.language = i.getIntExtra("lang", 1); driver.resetContext(); clearWord(); if (::keyboard.isInitialized) refresh() }

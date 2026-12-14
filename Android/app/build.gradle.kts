@@ -12,17 +12,22 @@ plugins {
 val marketingVersion: String = file("../../project.yml").readLines().first { it.contains("MARKETING_VERSION") }.substringAfter('"').substringBefore('"')
 val versionCodeFromVersion: Int = marketingVersion.split('.').let { (it[0].toInt() * 10000) + (it[1].toInt() * 100) + it[2].toInt() } * 10 +
     ((project.findProperty("androidRebuild") as String?)?.toInt() ?: 0)
+// The fork's CI (.github/workflows/android.yml) passes -PbuildNumber=<run number>, which grows with every run. Its builds
+// get versionCode 1000000 + n, above every code the formula above makes, and versionName "1.0.34.n", which is also the
+// GitHub release tag, so Obtainium sees each build as newer than the one installed.
+val buildNumber: Int? = (project.findProperty("buildNumber") as String?)?.toInt()
 
 android {
+    // The Kotlin package and the JNI names stay app.vikey; only the installed app ID is the fork's own.
     namespace = "app.vikey"
     compileSdk = 36
     ndkVersion = "27.2.12479018"
     defaultConfig {
-        applicationId = "app.vikey"
+        applicationId = "app.betty.vikey"
         minSdk = 26
         targetSdk = 36
-        versionCode = versionCodeFromVersion
-        versionName = marketingVersion
+        versionCode = if (buildNumber != null) 1_000_000 + buildNumber else versionCodeFromVersion
+        versionName = if (buildNumber != null) "$marketingVersion.$buildNumber" else marketingVersion
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++17"; arguments += listOf("-DANDROID_STL=c++_static") } }
     }

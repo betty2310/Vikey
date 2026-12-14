@@ -5,7 +5,7 @@ and app, feature for feature.
 
 ## How it works on Android
 
-Vikey is an **input method service** (`app.vikey/.ime.VikeyIME`), the way every keyboard on Android works. The
+Vikey is an **input method service** (`app.betty.vikey/app.vikey.ime.VikeyIME`), the way every keyboard on Android works. The
 system hands it the focused text field (an `InputConnection`), it draws the keyboard, and it commits text and
 deletions back. Same `Engine/` C++ as macOS/Windows/Linux/iOS, built with the NDK into `libvikey.so`; the JNI
 bridge `Android/app/src/main/cpp/vikey_jni.cpp` mirrors `iOS/Shared/VKDriver.mm`.
@@ -88,7 +88,7 @@ Apple's lists, the nudges' rules).
 
 - Toolchain: `~/.tools/android_env.sh` (openjdk 21, SDK 35, NDK 27.2, CMake 3.22). `cd Android && ./gradlew assembleDebug`.
 - Emulator: AVD `Vikey-Dev` (Pixel 7, API 35 arm64, headless: `emulator -avd Vikey-Dev -no-window -no-audio`).
-  Enable + select: `adb shell ime enable app.vikey/.ime.VikeyIME && adb shell ime set app.vikey/.ime.VikeyIME`.
+  Enable + select: `adb shell ime enable app.betty.vikey/app.vikey.ime.VikeyIME && adb shell ime set app.betty.vikey/app.vikey.ime.VikeyIME`.
 - Live test: `python3 Android/Tests/livetest.py` taps the keyboard through the real touch path and reads the
   field back, same cases as `Windows/Tests/cases.tsv` (14/14 on 2026-10-29). Needs a debug build (the
   `app.vikey.DEBUG` broadcast sets the language quietly, like `setLanguageForTests` on iOS).

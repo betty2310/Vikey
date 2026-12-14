@@ -1,6 +1,6 @@
 # Agent guidance
 
-In this fork (betty2310/vikey), work only on the Android app in `Android/` (package `app.vikey`). Do not change,
+In this fork (betty2310/vikey), work only on the Android app in `Android/` (app ID `app.betty.vikey`; the Kotlin package stays `app.vikey`). Do not change,
 build or test the iOS, macOS or Windows apps unless the user asks. `Engine/` is shared C++. The Android build
 compiles it with the NDK, so change it when the Android work needs it.
 
@@ -48,9 +48,9 @@ Tell the runner thread to do these steps:
    & $adb @s shell setprop debug.hwui.drawing_enabled 1   # the ATD image draws nothing (black screenshots) without this
    & $adb @s shell svc power stayon true
    & $adb @s install -r app-debug.apk
-   & $adb @s shell ime enable app.vikey/.ime.VikeyIME
-   & $adb @s shell ime set app.vikey/.ime.VikeyIME     # again after every `am force-stop app.vikey`
-   & $adb @s shell am start -W -n app.vikey/.MainActivity
+   & $adb @s shell ime enable app.betty.vikey/app.vikey.ime.VikeyIME
+   & $adb @s shell ime set app.betty.vikey/app.vikey.ime.VikeyIME     # again after every `am force-stop app.betty.vikey`
+   & $adb @s shell am start -W -n app.betty.vikey/app.vikey.MainActivity
    & $adb @s shell input tap 540 394                   # the "Try the keyboard" field opens the keyboard
    cmd /c "`"$adb`" -s emulator-5554 exec-out screencap -p > C:\Users\Admin\vikey-emu\shot.png"
    ```
@@ -66,5 +66,12 @@ Tell the runner thread to do these steps:
 
 Betty's Samsung phone (serial `R5CY40K5MKE`) connects to the runner over USB only when she plugs it in. To use
 it, she must turn on USB debugging and accept the prompt on the phone. Do not install, uninstall or change
-anything on the phone unless Betty asks. The phone has the release-signed Vikey, and a debug APK has the same
-package name with a different signature. Installing it would need an uninstall, and that deletes her settings.
+anything on the phone unless Betty asks. The phone gets the release build through Obtainium from this fork's GitHub
+Releases, and a debug APK has the same app ID with a different signature. Installing it would need an uninstall, and
+that deletes her settings.
+
+## Releases
+
+Each push to main that changes the app runs `.github/workflows/android.yml`. It signs the release APK with the key in
+the `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PROPERTIES` secrets and publishes it as the release `v<version>.<run>`
+(for example `v1.0.34.7`). Never change the signing key or the app ID: the phone cannot update across either change.

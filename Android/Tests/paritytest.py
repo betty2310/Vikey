@@ -73,9 +73,9 @@ def main():
     sh("input tap %d %d" % (fx, fy)); time.sleep(1.5)
     top = ime_top(); fails = 0
     for name, lang, cap, steps, want in CASES:
-        sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez autocap %s >/dev/null" % ("true" if cap else "false"))
+        sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap %s >/dev/null" % ("true" if cap else "false"))
         clear_field()
-        sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ei lang %d --ez letters true >/dev/null" % lang); time.sleep(0.4)
+        sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ei lang %d --ez letters true >/dev/null" % lang); time.sleep(0.4)
         for st in steps:
             if isinstance(st, str): type_text(st, top); time.sleep(0.25)
             elif st[0] == "tap": time.sleep(0.3); sh("input tap %d %d" % (st[1], top + st[2])); time.sleep(0.3)
@@ -84,6 +84,6 @@ def main():
         time.sleep(0.6)
         got = field_text(); ok = got == want; fails += not ok
         print("%-4s %-30s got=%r expected=%r" % ("ok" if ok else "FAIL", name, got, want))
-    sh("am broadcast -a app.vikey.DEBUG -p app.vikey --ez autocap true >/dev/null")
+    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap true >/dev/null")
     print("%d/%d passed" % (len(CASES) - fails, len(CASES))); sys.exit(fails)
 if __name__ == "__main__": main()
