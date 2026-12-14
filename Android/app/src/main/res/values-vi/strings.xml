@@ -93,4 +93,24 @@
     <string name="hide_menu">Ẩn menu này</string>
     <string name="hidden_menu_footer">Chạm 5 lần vào Phiên bản để ẩn hoặc hiện menu này.</string>
     <string name="nudge_sent_review">Mở bàn phím Vikey: lời mời đánh giá hiện sau khi logo chạy xong.</string>
+    <string name="quick_phrases">Câu mẫu</string>
+    <string name="quick_phrases_footer">Chữ bạn hay gõ, như địa chỉ hay số tài khoản. Chạm vào dấu trang trên thanh trên cùng của bàn phím để gõ, hoặc gõ phím tắt rồi chạm vào câu mẫu phía trên bàn phím. Giữ ≡ và kéo để đổi thứ tự.</string>
+    <string name="phrases_new_short">+ Mới</string>
+    <string name="phrase_new">Câu mẫu mới</string>
+    <string name="phrase_add">Thêm câu mẫu</string>
+    <string name="phrase_name">Tên</string>
+    <string name="phrase_text">Nội dung</string>
+    <string name="phrase_shortcut">Phím tắt (không bắt buộc)</string>
+    <string name="phrase_shortcut_hint">2 đến 30 chữ a–z: các phím bạn bấm, trước Telex.</string>
+    <string name="phrase_shortcut_taken">“%1$s” đã là phím tắt của “%2$s”.</string>
+    <string name="phrase_shortcut_word">“%1$s” cũng là một từ, nên câu mẫu này sẽ hiện phía trên bàn phím mỗi lần bạn gõ từ đó.</string>
+    <string name="phrase_cursor">+ Con trỏ</string>
+    <string name="phrase_date">+ Ngày</string>
+    <string name="phrase_time">+ Giờ</string>
+    <string name="phrase_save">Lưu</string>
+    <string name="phrase_delete">Xoá câu mẫu</string>
+    <string name="phrase_export">Xuất</string>
+    <string name="phrase_import">Nhập</string>
+    <string name="phrase_imported">Đã thêm %d câu mẫu</string>
+    <string name="clip_save_phrase">Lưu câu mẫu</string>
 </resources>

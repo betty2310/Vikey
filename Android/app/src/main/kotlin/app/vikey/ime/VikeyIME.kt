@@ -89,7 +89,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (BuildConfig.DEBUG) registerReceiver(debugReceiver, android.content.IntentFilter("app.vikey.DEBUG"), RECEIVER_EXPORTED)
         driver.language = Settings.prefs(this).getInt(Settings.LANGUAGE, 1)
         nudges = Nudges(NudgePrefs(Settings.prefs(this)))
-        Settings.prefs(this).let { p -> emails = EmailBook({ p.getString(Settings.EMAILS, "") ?: "" }) { p.edit().putString(Settings.EMAILS, it).apply() } }
+        Settings.privatePrefs(this).let { p -> emails = EmailBook({ p.getString(Settings.EMAILS, "") ?: "" }) { p.edit().putString(Settings.EMAILS, it).apply() } }
         // the suggestion models: only remembered here; nothing is read until the keyboard is up (SuggestLM.warmUp, D64)
         SuggestLM.install(this)
         Thread { EmojiIndex.get(this) }.start()   // the emoji keyboard opens instantly
@@ -179,6 +179,16 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (freshClip?.first == text) { freshClip = null; updateRecentClip() }
     }
     override fun phraseInsert(p: Phrase) { insertPhrase(p); clipClose() }
+    /** The app's editor: the keyboard can't type into a form in its own window. */
+    override fun phraseNew() {
+        clipClose(); requestHideSelf(0)
+        startActivity(android.content.Intent(this, app.vikey.MainActivity::class.java).putExtra(app.vikey.MainActivity.NEW_PHRASE, true)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+    override fun clipSaveAsPhrase(text: String) {
+        val book = PhraseBook.get(this)
+        book.saveCopy(text); clipView?.let { it.showPhrases(book.entries); it.tab = ClipboardView.Tab.PHRASES }
+    }
     override fun phraseDelete(p: Phrase) {
         val book = PhraseBook.get(this)
         book.remove(book.entries.indexOf(p)); clipView?.showPhrases(book.entries)

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: the same rules as backup_rules.xml, for Google backup and for a cable or Wi-Fi transfer to a
+     new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="clipboard-history.bin" />
+        <exclude domain="file" path="clipboard-history.bin.tmp" />
+        <exclude domain="sharedpref" path="private.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="clipboard-history.bin" />
+        <exclude domain="file" path="clipboard-history.bin.tmp" />
+        <exclude domain="sharedpref" path="private.xml" />
+    </device-transfer>
+</data-extraction-rules>

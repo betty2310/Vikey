@@ -33,5 +33,14 @@ object Settings {
     )
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("vikey", Context.MODE_PRIVATE)
+
+    /** What the user typed (the saved email addresses): its own file, which Android backup leaves out
+     *  (res/xml/backup_rules.xml). The addresses saved in [prefs] before move here on the first read. */
+    fun privatePrefs(c: Context): SharedPreferences {
+        val p = c.getSharedPreferences("private", Context.MODE_PRIVATE)
+        val old = prefs(c)
+        old.getString(EMAILS, null)?.let { p.edit().putString(EMAILS, it).commit(); old.edit().remove(EMAILS).apply() }
+        return p
+    }
     fun bool(c: Context, key: String) = prefs(c).getBoolean(key, defaults[key] ?: false)
 }

@@ -95,4 +95,24 @@
     <string name="hide_menu">Hide this menu</string>
     <string name="hidden_menu_footer">Tap Version 5 times to hide or show this menu.</string>
     <string name="nudge_sent_review">Open the Vikey keyboard: the review invite shows after the logo has played.</string>
+    <string name="quick_phrases">Quick phrases</string>
+    <string name="quick_phrases_footer">Text you type often, such as your address or bank account. Tap the bookmark in the keyboard\'s top bar to type one, or type its shortcut and tap the phrase above the keys. Hold ≡ and drag to change the order.</string>
+    <string name="phrases_new_short">+ New</string>
+    <string name="phrase_new">New phrase</string>
+    <string name="phrase_add">Add a phrase</string>
+    <string name="phrase_name">Name</string>
+    <string name="phrase_text">Text</string>
+    <string name="phrase_shortcut">Shortcut (optional)</string>
+    <string name="phrase_shortcut_hint">2 to 30 letters a–z: the keys you press, before Telex.</string>
+    <string name="phrase_shortcut_taken">“%1$s” is already the shortcut of “%2$s”.</string>
+    <string name="phrase_shortcut_word">“%1$s” is also a word, so this phrase shows above the keys each time you type that word.</string>
+    <string name="phrase_cursor">+ Cursor</string>
+    <string name="phrase_date">+ Date</string>
+    <string name="phrase_time">+ Time</string>
+    <string name="phrase_save">Save</string>
+    <string name="phrase_delete">Delete phrase</string>
+    <string name="phrase_export">Export</string>
+    <string name="phrase_import">Import</string>
+    <string name="phrase_imported">Added %d phrases</string>
+    <string name="clip_save_phrase">Save as phrase</string>
 </resources>

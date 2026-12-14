@@ -31,6 +31,8 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         fun clipClose()
         fun phraseInsert(p: Phrase)
         fun phraseDelete(p: Phrase)
+        fun phraseNew()
+        fun clipSaveAsPhrase(text: String)
     }
 
     enum class Tab { PHRASES, CLIPBOARD }
@@ -47,6 +49,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     private val phrasesTab = TextView(ctx)
     private val clipTab = TextView(ctx)
     private val usage = TextView(ctx)
+    private val newPhrase = TextView(ctx)
     private val back = ImageView(ctx)
     private val list = LinearLayout(ctx).apply { orientation = VERTICAL }
     private val scroll = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(list) }
@@ -75,11 +78,14 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             t.setOnClickListener { tab = which }
         }
         usage.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        newPhrase.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); newPhrase.typeface = Typeface.DEFAULT_BOLD
+        newPhrase.setPadding((8 * d).toInt(), (8 * d).toInt(), 0, (8 * d).toInt()); newPhrase.setOnClickListener { listener?.phraseNew() }
         header.addView(back, LayoutParams((40 * d).toInt(), (40 * d).toInt()))
         header.addView(phrasesTab)
         header.addView(clipTab, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = (2 * d).toInt() })
         header.addView(View(ctx), LayoutParams(0, 1, 1f))
         header.addView(usage)
+        header.addView(newPhrase)
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, (48 * d).toInt()))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         list.setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (6 * d).toInt())
@@ -112,6 +118,8 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             t.background = if (on) rounded(card, 16f) else null
         }
         usage.setTextColor(secondary)
+        newPhrase.setTextColor(brand); newPhrase.text = str(R.string.phrases_new_short)
+        newPhrase.visibility = if (tab == Tab.PHRASES) View.VISIBLE else View.GONE
         usage.text = if (tab == Tab.CLIPBOARD) str(R.string.clip_usage).format(shown.size, size(bytes), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0)) else ""
         back.setColorFilter(fg)
         list.removeAllViews()
@@ -199,6 +207,9 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             actions.addView(action(str(R.string.clip_delete), Color.rgb(235, 87, 87)) { listener?.clipDelete(e.text) },
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             box.addView(actions)
+            // its own row: the card is half the panel wide, a third button would cut its words
+            box.addView(action(str(R.string.clip_save_phrase), brand) { listener?.clipSaveAsPhrase(e.text) },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = (6 * d).toInt() })
         }
         box.setOnClickListener { if (openCard != null) { openCard = null; render() } else listener?.clipPaste(e.text) }
         box.setOnLongClickListener { openCard = if (openCard == e.text) null else e.text; render(); true }

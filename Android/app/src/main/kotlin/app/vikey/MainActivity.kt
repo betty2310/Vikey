@@ -16,6 +16,7 @@ import app.vikey.ime.Settings
 import app.vikey.ui.AcknowledgementsScreen
 import app.vikey.ui.MainScreen
 import app.vikey.ui.OnboardingScreen
+import app.vikey.ui.PhrasesScreen
 import app.vikey.ui.VikeyTheme
 
 /** Whether the user has enabled Vikey in Settings › Keyboards, and whether it is the current keyboard. */
@@ -32,8 +33,15 @@ object KeyboardStatus {
 }
 
 class MainActivity : ComponentActivity() {
+    companion object { /** The keyboard's "+ New": open an empty phrase editor. */ const val NEW_PHRASE = "newPhrase" }
+    /** Quick phrases: null closed, false the list, true a new phrase (the keyboard's "+ New" may come while open). */
+    private var phrases by mutableStateOf<Boolean?>(null)
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(NEW_PHRASE, false)) phrases = true }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.getBooleanExtra(NEW_PHRASE, false)) phrases = true
         enableEdgeToEdge()
         val prefs = Settings.prefs(this)
         setContent {
@@ -43,7 +51,9 @@ class MainActivity : ComponentActivity() {
                 when {
                     !didOnboard -> OnboardingScreen { prefs.edit().putBoolean(Settings.DID_ONBOARD, true).apply(); didOnboard = true }
                     showAck -> AcknowledgementsScreen { showAck = false }
-                    else -> MainScreen(onReviewOnboarding = { prefs.edit().putBoolean(Settings.DID_ONBOARD, false).apply(); didOnboard = false }, onAcknowledgements = { showAck = true })
+                    phrases != null -> androidx.compose.runtime.key(phrases) { PhrasesScreen(startNew = phrases == true) { phrases = null } }
+                    else -> MainScreen(onReviewOnboarding = { prefs.edit().putBoolean(Settings.DID_ONBOARD, false).apply(); didOnboard = false }, onAcknowledgements = { showAck = true },
+                        onQuickPhrases = { phrases = false })
                 }
             }
         }

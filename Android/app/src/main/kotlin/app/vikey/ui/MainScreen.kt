@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.UnfoldMore
@@ -42,7 +43,7 @@ import app.vikey.ime.Settings
 
 /** Settings (shared with the keyboard), a place to try it, and the keyboard's status. Port of iOS/App/MainView.swift. */
 @Composable
-fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit) {
+fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, onQuickPhrases: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { Settings.prefs(ctx) }
     fun pref(key: String): MutableState<Boolean> = mutableStateOf(prefs.getBoolean(key, Settings.defaults[key] ?: false))
@@ -161,7 +162,11 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit) {
                 ToggleRow(R.string.autocorrect, R.string.autocorrect_tip, autoCorrect) { autoCorrect = it; save(Settings.AUTO_CORRECT, it) }
                 ToggleRow(R.string.autocap, R.string.autocap_tip, autoCap) { autoCap = it; save(Settings.AUTO_CAPITALIZE, it) }
                 ToggleRow(R.string.haptics, R.string.haptics_tip, haptics) { haptics = it; save(Settings.HAPTICS, it) }
-                ToggleRow(R.string.double_space, R.string.double_space_tip, doubleSpace, last = true) { doubleSpace = it; save(Settings.DOUBLE_SPACE_PERIOD, it) }
+                ToggleRow(R.string.double_space, R.string.double_space_tip, doubleSpace) { doubleSpace = it; save(Settings.DOUBLE_SPACE_PERIOD, it) }
+                Row(Modifier.fillMaxWidth().clickable(onClick = onQuickPhrases).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.quick_phrases), Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
