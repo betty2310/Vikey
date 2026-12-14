@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Amp orb setup for the Android app only: a JDK, the Android SDK pieces Android/app/build.gradle.kts pins,
+# and a warm Gradle cache, so a new orb can run `./gradlew assembleDebug testDebugUnitTest` at once.
+# Runs again on a stale snapshot, so every step skips work that is already done.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+sdk="$HOME/android-sdk"
+# Same versions as Android/app/build.gradle.kts (compileSdk, ndkVersion, cmake) and AGP 8.7's build tools.
+sdk_packages=("platform-tools" "platforms;android-36" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1")
+# Command-line tools 19.0, a plain sdkmanager. Version 24 hands off to the new Android CLI, which downloads more,
+# collects usage data, and writes SDK XML version 4, which AGP 8.7 does not read.
+cmdline_zip="commandlinetools-linux-13114758_latest.zip"
+cmdline_sha1="5fdcc763663eefb86a5b8879697aa6088b041e70"
+
+step() { echo "== $(date +%T) $*"; }
+
+step "JDK 21"
+if ! dpkg -s openjdk-21-jdk-headless >/dev/null 2>&1; then
+  sudo apt-get update -q
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends openjdk-21-jdk-headless unzip
+fi
+
+step "Android command-line tools"
+if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+  tmp="$(mktemp -d)"
+  curl -fsSL --compressed -o "$tmp/tools.zip" "https://dl.google.com/android/repository/$cmdline_zip"
+  echo "$cmdline_sha1  $tmp/tools.zip" | sha1sum -c -
+  unzip -q "$tmp/tools.zip" -d "$tmp"
+  mkdir -p "$sdk/cmdline-tools"
+  rm -rf "$sdk/cmdline-tools/latest"
+  mv "$tmp/cmdline-tools" "$sdk/cmdline-tools/latest"
+  rm -rf "$tmp"
+fi
+
+step "Android SDK packages"
+missing=()
+for p in "${sdk_packages[@]}"; do
+  [ -e "$sdk/${p//;//}/package.xml" ] || missing+=("$p")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null || true
+  "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "${missing[@]}" >/dev/null
+fi
+
+step "SDK location for Gradle, SDK tools on PATH"
+printf 'sdk.dir=%s\n' "$sdk" > "$repo_root/Android/local.properties"
+path_line='export PATH="$HOME/android-sdk/platform-tools:$HOME/android-sdk/cmdline-tools/latest/bin:$PATH"'
+grep -Fqx "$path_line" "$HOME/.bash_profile" 2>/dev/null || echo "$path_line" >> "$HOME/.bash_profile"
+
+# A full debug build and the unit tests fetch every dependency and compile the native engine once, so the
+# snapshot has a warm Gradle cache. A broken build on a branch must not stop the snapshot, so only warn.
+step "Warm Gradle: assembleDebug testDebugUnitTest"
+(cd "$repo_root/Android" && ANDROID_HOME="$sdk" ./gradlew --no-daemon --console=plain -q assembleDebug testDebugUnitTest) ||
+  echo "WARNING: the warm-up build failed; the toolchain is installed, run the build again to see the error"
+
+step "done"
