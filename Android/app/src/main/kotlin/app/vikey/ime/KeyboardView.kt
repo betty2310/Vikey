@@ -25,6 +25,7 @@ sealed class KeyKind {
     object Shift : KeyKind(); object Backspace : KeyKind(); object Space : KeyKind(); object Return : KeyKind()
     object Globe : KeyKind(); object Language : KeyKind(); object Emoji : KeyKind()
     object Clipboard : KeyKind()   // opens the clipboard history
+    object Phrases : KeyKind()     // opens the quick phrases (the same panel, its other tab)
     object Paste : KeyKind()       // the chip with the newest copy
     object Tools : KeyKind()       // the grid at the end of the suggestions: the tools come back
     data class Layer(val l: KeyboardView.Layer) : KeyKind()
@@ -166,7 +167,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** The top bar: VI/EN in its corner (Tony picked the pill), then the suggestions or the tools. Not on the number
      *  pad, nor under the emoji search (VI/EN then sits in the bottom row). */
     private val barVisible get() = searchTop == null && layer != Layer.NUMPAD
-    private fun isTool(k: KeyKind) = k == KeyKind.Clipboard || k == KeyKind.Emoji || k == KeyKind.Globe || k == KeyKind.Paste
+    private fun isTool(k: KeyKind) = k == KeyKind.Clipboard || k == KeyKind.Phrases || k == KeyKind.Emoji || k == KeyKind.Globe || k == KeyKind.Paste
     /** The tools show when the bar has no words (or the grid brought them back) and no nudge. */
     /** A password manager's logins (Android's inline autofill) fill the top bar right of VI/EN: VikeyIME lays their
      *  chips over it, so the bar draws nothing there and takes no touches. */
@@ -237,10 +238,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** The top bar's keys: VI/EN in the corner, the tools (a chip with the newest copy, clipboard, emoji, globe), and
+    /** The top bar's keys: VI/EN in the corner, the tools (a chip with the newest copy, clipboard, phrases, emoji, globe), and
      *  the grid that brings the tools back while words show. */
     private fun topKinds(): List<KeyKind> = if (!barVisible) emptyList() else
-        listOfNotNull(KeyKind.Language, if (recentClip != null) KeyKind.Paste else null, KeyKind.Clipboard, KeyKind.Emoji,
+        listOfNotNull(KeyKind.Language, if (recentClip != null) KeyKind.Paste else null, KeyKind.Clipboard, KeyKind.Phrases, KeyKind.Emoji,
             if (showsGlobe) KeyKind.Globe else null, KeyKind.Tools)
 
     private fun rebuild() {
@@ -473,6 +474,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Emoji -> null to R.drawable.ic_emoji
         KeyKind.Language -> mark.code(languageShort == "VI") to null   // the bottom row under the emoji search: the same flag
         KeyKind.Clipboard -> null to R.drawable.ic_clipboard
+        KeyKind.Phrases -> null to R.drawable.ic_phrases
         KeyKind.Tools -> null to R.drawable.ic_grid
         KeyKind.Paste -> (recentClip ?: "") to null
         is KeyKind.Layer -> (when (kind.l) { Layer.LETTERS -> "ABC"; Layer.NUMBERS, Layer.NUMPAD -> "123"; Layer.SYMBOLS -> "#+=" }) to null

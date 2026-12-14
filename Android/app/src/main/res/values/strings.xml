@@ -15,6 +15,8 @@
     <string name="clip_pin">Pin</string>
     <string name="clip_unpin">Unpin</string>
     <string name="clip_delete">Delete</string>
+    <string name="phrases_title">Phrases</string>
+    <string name="phrases_empty">Save text you type often, such as your address or bank account, in the Vikey app under Quick phrases. It shows here, one tap to type it.</string>
 
     <string name="add_keyboard">Add the Vikey keyboard in Settings</string>
     <string name="add_keyboard_footer">Tap above, then turn on Vikey.</string>

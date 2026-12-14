@@ -151,7 +151,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         driver.resetContext(); clearWord(); afterEdit(0, text)
     }
 
-    private fun showClipboard() {
+    private fun showClipboard(tab: ClipboardView.Tab) {
         clearWord(); driver.resetContext()
         val v = clipView ?: ClipboardView(this) { str(it) }.also { v ->
             v.listener = this
@@ -160,7 +160,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         }
         v.dark = keyboard.dark; v.panelColor = android.graphics.Color.TRANSPARENT   // the window draws the surface under it
         v.layoutParams = v.layoutParams.apply { height = heightPx() }
-        v.reset(); showClips()
+        v.tab = tab; v.reset(); showClips(); v.showPhrases(PhraseBook.get(this).entries)
         keyboard.visibility = View.INVISIBLE
         v.visibility = View.VISIBLE
         syncAutofill()
@@ -177,6 +177,27 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun clipDelete(text: String) {
         clips.remove(text); saveClips(); showClips()
         if (freshClip?.first == text) { freshClip = null; updateRecentClip() }
+    }
+    override fun phraseInsert(p: Phrase) { insertPhrase(p); clipClose() }
+    override fun phraseDelete(p: Phrase) {
+        val book = PhraseBook.get(this)
+        book.remove(book.entries.indexOf(p)); clipView?.showPhrases(book.entries)
+    }
+
+    /** A phrase in place of the `typed` characters before the cursor, its placeholders filled in. The text goes in as
+     *  saved: no Telex, and the language stays (not replaceWord, which may switch it to fit the word). With {cursor},
+     *  the part after it goes in second with its cursor at its start, so the cursor stops there. */
+    private fun insertPhrase(p: Phrase, typed: Int = 0) {
+        val (text, at) = PhraseBook.fill(p.text)
+        val before = if (at < 0) text else text.substring(0, at)
+        val after = if (at < 0) "" else text.substring(at)
+        val c = ic
+        c?.beginBatchEdit()
+        if (typed > 0) c?.deleteSurroundingText(typed, 0)
+        c?.commitText(before, 1)
+        if (after.isNotEmpty()) c?.commitText(after, 0)
+        c?.endBatchEdit()
+        driver.resetContext(); clearWord(); afterEdit(typed, before)
     }
 
     override fun onTrimMemory(level: Int) {
@@ -207,6 +228,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
             if (i.hasExtra("lang")) { driver.language = i.getIntExtra("lang", 1); driver.resetContext(); clearWord(); if (::keyboard.isInitialized) refresh() }
             if (i.getBooleanExtra("letters", false) && ::keyboard.isInitialized) { keyboard.layer = KeyboardView.Layer.LETTERS; updateAutoShift(lastContext ?: "") }
+            if (i.hasExtra("phrase")) PhraseBook.get(c).import(i.getStringExtra("phrase")!!.replace('|', '\t'))   // "name|shortcut|text" (tests, screenshots)
             if (i.hasExtra("replace")) {   // "omw=On my way!;brb=Be right back" (tests)
                 textReplacements = i.getStringExtra("replace")!!.split(";").filter { "=" in it }.associate { val (k, v) = it.split("=", limit = 2); k.lowercase() to v }
             }
@@ -732,7 +754,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
             KeyKind.Globe -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false) else keyboardGlobeHold()
             KeyKind.Emoji -> showEmoji()
-            KeyKind.Clipboard -> showClipboard()
+            KeyKind.Clipboard -> showClipboard(ClipboardView.Tab.CLIPBOARD)
+            KeyKind.Phrases -> showClipboard(ClipboardView.Tab.PHRASES)
             KeyKind.Paste -> freshClip?.let { pasteText(it.first); freshClip = null; updateRecentClip() }
             KeyKind.Tools -> {}   // the view shows the tools
         }

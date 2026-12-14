@@ -33,9 +33,10 @@ def layout(bar_on=True, globe=True):
     x = side + edge + gap + small + gap; space_w = Wd - side - edge - gap - x - (small + gap)
     rows[" "] = pt(x + space_w / 2, 3); rows["."] = pt(x + space_w + gap + small / 2, 3); rows["\n"] = pt(Wd - side - edge / 2, 3)
     rows["\x01"] = ((side + 42) * d, (side + 19) * d)   # the language switch (LANG_TOP_W 84, PILL_H 38)
-    # the top bar's tools when it shows no words: clipboard, emoji, globe share the room right of the corner
-    tx = side + 84 + gap; n = 3 if globe else 2; tw = (Wd - side - tx - (n - 1) * gap) / n
-    for i, name in enumerate(["\x10clipboard", "\x10emoji"] + (["\x10globe"] if globe else [])): rows[name] = ((tx + i * (tw + gap) + tw / 2) * d, (side + 19) * d)
+    # the top bar's tools when it shows no words: clipboard, phrases, emoji, globe share the room right of the corner
+    tools = ["\x10clipboard", "\x10phrases", "\x10emoji"] + (["\x10globe"] if globe else [])
+    tx = side + 84 + gap; n = len(tools); tw = (Wd - side - tx - (n - 1) * gap) / n
+    for i, name in enumerate(tools): rows[name] = ((tx + i * (tw + gap) + tw / 2) * d, (side + 19) * d)
     # number layer: row0 digits, row2 .,?!' five wide keys between the function keys
     for i, c in enumerate("1234567890"): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("-/:;()$&@\""): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 1)
