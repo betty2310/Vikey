@@ -81,7 +81,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         setBackgroundColor(panelColor)
         title.setTextColor(fg); title.text = str(R.string.clip_title)
         usage.setTextColor(secondary)
-        usage.text = str(R.string.clip_usage).format(shown.size, "%.1f MB".format(bytes / 1048576.0), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0))
+        usage.text = str(R.string.clip_usage).format(shown.size, size(bytes), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0))
         back.setColorFilter(fg)
         list.removeAllViews()
         if (shown.isEmpty()) {
@@ -98,6 +98,13 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             if (row.size == 1) line.addView(View(context), LayoutParams(0, 1, 1f).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) })
             list.addView(line)
         }
+    }
+
+    /** A short copy is bytes, not "0.0 MB". */
+    private fun size(b: Long) = when {
+        b < 1024 -> "$b B"
+        b < 1048576 -> "%.1f KB".format(b / 1024.0)
+        else -> "%.1f MB".format(b / 1048576.0)
     }
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius * d }

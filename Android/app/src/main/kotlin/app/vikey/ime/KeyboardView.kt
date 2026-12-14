@@ -120,7 +120,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     companion object {
         const val BAR_H = 44f
         const val PILL_H = 38f
-        const val LANG_TOP_W = 50f
+        /** The language switch in the corner: 🇻🇳 and 🇬🇧 side by side (dp). */
+        const val LANG_TOP_W = 84f
         /** The grid at the end of the suggestions (dp). */
         const val GRID_W = 40f
         /** The corner element's opening plays at most once every 10 minutes (Tony). */
@@ -198,6 +199,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val tmp = RectF()
+    private val inkBounds = android.graphics.Rect()
     private val path = Path()
     private val icons = HashMap<Int, Drawable>()
     /** iOS .semibold (600); Roboto has it from Android 9, medium before. */
@@ -299,7 +301,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 else -> {   // 123 , space . return: the space bar takes what the others leave
                     // 123 and return share one width, so the space bar sits in the middle under the thumbs (betty2310:
                     // a wide return alone pushed it to the left, away from a right thumb), as on Gboard
-                    val small = lerp(43.33f, 48f); val edge = (small + lerp(93f, 102.33f)) / 2
+                    // , and . are as wide as a letter key (betty2310): the space bar gets the room they gave up
+                    val small = key; val edge = (lerp(43.33f, 48f) + lerp(93f, 102.33f)) / 2
                     var x = side
                     val afterSpace = row.count { it is KeyKind.Char } - row.takeWhile { it != KeyKind.Space }.count { it is KeyKind.Char }
                     for (kind in row) when (kind) {
@@ -315,7 +318,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         // corner; the tools share the rest as pills (the chip with a copy twice as wide), the grid sits at the end
         val tops = topKinds()
         if (tops.isNotEmpty()) {
-            val y = dh + side; val toolsX = side + LANG_TOP_W + 8
+            val y = dh + side; val toolsX = side + LANG_TOP_W + gap
             val shares = tops.sumOf { k -> if (k == KeyKind.Paste) 2.0 else if (isTool(k)) 1.0 else 0.0 }.toFloat()
             val unit = (W - side - toolsX - (tops.count { isTool(it) } - 1) * gap) / shares
             var x = toolsX
@@ -347,7 +350,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** The strip: right of the corner element, centred on it, and left of the grid while words show (px). */
     private fun barRect(): RectF {
         val dh = diagH(compact); val side = 6.67f
-        val barX = side + LANG_TOP_W + 8
+        val barX = side + LANG_TOP_W + 6
         val barY = dh + side + PILL_H / 2 - (BAR_H - 4) / 2
         val right = side + (if (gridShown) GRID_W + 4 else 0f)
         return RectF(barX * d, barY * d, width - right * d, (barY + BAR_H - 4) * d)
@@ -356,7 +359,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** The keyboard is up: the mark plays its opening, at most once every 10 minutes (Tony: opening the keyboard many
      *  times in a row, switching apps, must not replay it). Saved, since Android may end the keyboard's process. */
     fun playMarkIntro() {
-        if (!barVisible) return
+        if (!barVisible || autofillShown) return
         val p = Settings.prefs(context); val now = System.currentTimeMillis()
         if (now - p.getLong("markIntroLastMs", 0L) < markIntroEvery * 1000) return
         p.edit().putLong("markIntroLastMs", now).apply()
@@ -390,6 +393,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
      *  system navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
     val background get() = if (dark) Color.rgb(12, 12, 14) else Color.rgb(236, 237, 241)
     private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
+    /** Filled marks with white on them (the Go key, the chosen accent): Vikey's indigo in both themes. */
+    private val indigo = Color.rgb(79, 70, 229)
     private val keyColor get() = if (dark) Color.rgb(38, 38, 42) else Color.WHITE
     /** Shift, delete, 123, , . return, and the top bar's pills: quieter than the letters. */
     private val fnColor get() = if (dark) Color.rgb(26, 26, 29) else Color.rgb(219, 221, 227)
@@ -403,7 +408,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val W = width.toFloat()
         mark.keyFill = fnColor
-        if (barVisible) drawBar(c)
+        if (barVisible) {
+            val a = mark.toolsAlpha
+            val l = if (a < 1f) c.saveLayerAlpha(0f, 0f, width.toFloat(), barRect().bottom, (255 * a).toInt()) else -1
+            drawBar(c)
+            if (l >= 0) c.restoreToCount(l)
+        }
         diagnostics?.let { if (searchTop == null) {
             text.color = secondary; text.typeface = Typeface.MONOSPACE; text.textSize = 11 * d
             val lines = it.split("\n")
@@ -413,13 +423,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
         for (k in keys) {
             if (hidden(k)) continue
             if (k.kind == KeyKind.Language && barVisible) {   // the corner element draws it (it dims on touch); the key stays a tap area
-                mark.draw(c, k.frame.left, k.frame.top, k.frame.height())
+                mark.draw(c, k.frame.left, k.frame.top, k.frame.width(), k.frame.height())
                 continue
             }
+            val toolsLayer = if ((isTool(k.kind) || k.kind == KeyKind.Tools) && mark.toolsAlpha < 1f)
+                c.saveLayerAlpha(k.frame.left - d, k.frame.top - d, k.frame.right + d, k.frame.bottom + 2 * d, (255 * mark.toolsAlpha).toInt()) else -1
             val top = isTool(k.kind) || k.kind == KeyKind.Tools
             val letter = layer == Layer.NUMPAD || isLetterKey(k.kind) || k.kind == KeyKind.Space || (layer != Layer.LETTERS && k.kind is KeyKind.Char)
             var bg = if (letter) keyColor else fnColor; var tint = if (letter) fg else fnText
-            if (k.kind == KeyKind.Return && returnIsBlue) { bg = brand; tint = Color.WHITE }
+            if (k.kind == KeyKind.Return && returnIsBlue) { bg = indigo; tint = Color.WHITE }
             if (k.kind == KeyKind.Return && returnIsDone) { bg = if (dark) Color.rgb(48, 209, 88) else Color.rgb(52, 199, 89); tint = Color.WHITE }
             if (k.kind == KeyKind.Language) tint = brand
             if (k.kind == KeyKind.Tools) { bg = Color.TRANSPARENT; tint = fg }
@@ -435,6 +447,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             }
             fill.color = bg; c.drawRoundRect(k.frame, rr, rr, fill)
             drawLabel(c, k, tint)
+            if (toolsLayer >= 0) c.restoreToCount(toolsLayer)
         }
         popupKey?.let { drawPopup(c, it) }
         alternatesFor?.let { drawAlternates(c) }
@@ -448,7 +461,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Return -> if (returnIsDone) null to R.drawable.ic_check else if (returnTitle == null) null to R.drawable.ic_return else returnTitle to null
         KeyKind.Globe -> null to R.drawable.ic_globe
         KeyKind.Emoji -> null to R.drawable.ic_emoji
-        KeyKind.Language -> languageShort to null
+        KeyKind.Language -> mark.code(languageShort == "VI") to null   // the bottom row under the emoji search: the same flag
         KeyKind.Clipboard -> null to R.drawable.ic_clipboard
         KeyKind.Tools -> null to R.drawable.ic_grid
         KeyKind.Paste -> (recentClip ?: "") to null
@@ -480,7 +493,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
             KeyKind.Return -> { text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); text.textSize = 16 * d }
             else -> { text.typeface = Typeface.DEFAULT; text.textSize = 16 * d }
         }
-        val y = k.frame.centerY() - (text.descent() + text.ascent()) / 2 - d
+        var y = k.frame.centerY() - (text.descent() + text.ascent()) / 2 - d
+        // , and . beside the space bar: on the baseline they sat at the key's bottom edge; centre their ink, a little low
+        if (k.kind is KeyKind.Char && (t == "," || t == ".") && k.frame.top >= (keys.firstOrNull { it.kind == KeyKind.Space }?.frame?.top ?: Float.MAX_VALUE)) {
+            text.getTextBounds(t, 0, 1, inkBounds)
+            y = k.frame.centerY() + 3 * d - inkBounds.exactCenterY()
+        }
         c.drawText(t, k.frame.centerX(), y, text)
     }
 
@@ -553,7 +571,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val w = 34 * d
         for ((i, s) in alternates.withIndex()) {
             tmp.set(alternatesRect.left + 4 * d + i * w, alternatesRect.top, alternatesRect.left + 4 * d + (i + 1) * w, alternatesRect.bottom)
-            if (i == alternateIndex) { fill.color = Color.rgb(0, 122, 255); tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
+            if (i == alternateIndex) { fill.color = indigo; tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
             text.color = if (i == alternateIndex) Color.WHITE else fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (s.length > 2) 16f else 24f) * d
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
