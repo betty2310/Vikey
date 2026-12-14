@@ -12,5 +12,8 @@ python3 Tests/livetest.py               # 14 typing cases through the real touch
 ```
 
 Release builds are signed when `Android/keystore.properties` exists (storeFile, storePassword, keyAlias,
-keyPassword; never committed). Release certificate SHA-256:
-`C2:87:4A:2B:75:8F:D7:69:E7:B8:00:CD:C8:E1:32:9A:D0:86:56:8C:A7:9F:40:E2:E3:7E:7D:68:3F:E6:5E:35`.
+keyPassword; never committed). Release certificate SHA-256 (this fork's key):
+`48:04:F4:21:AE:E0:67:03:02:13:17:DB:97:66:D8:54:B7:0C:61:7A:BB:33:D8:13:8C:D2:37:FB:F0:53:4B:EE`.
+
+Each push to main that changes the app publishes a signed APK as a GitHub release (`v1.0.34.<run number>`), and
+Obtainium on the phone tracks https://github.com/betty2310/vikey for updates.
