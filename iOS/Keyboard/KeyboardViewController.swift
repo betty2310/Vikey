@@ -235,8 +235,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         suggestionsOn = d.bool(forKey: VKSettings.Key.suggestions)
         autoCorrectOn = d.bool(forKey: VKSettings.Key.autoCorrect)
         KeyboardView.barOn = suggestionsOn || autoCorrectOn
-        let glass = d.bool(forKey: VKSettings.Key.glassKeys)
-        if KeyboardView.glassKeys != glass { KeyboardView.glassKeys = glass; keyboard?.refreshLook() }
+        KeyboardView.glassKeys = d.bool(forKey: VKSettings.Key.glassKeys)
+        keyboard?.refreshLook()   // glass, and which keys get it: the VI/EN key moves to the strip's corner with the strip
         Diag.on = d.bool(forKey: VKSettings.Key.diagnostics)
         keyboard?.diagnostics = Diag.on ? String(localized: "Gõ để xem thông số") : nil
         syncHeight()

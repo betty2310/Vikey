@@ -258,6 +258,25 @@ final class DuoLayoutTests: XCTestCase {
         }
     }
 
+    /// Glass on, the strip turned on later (CodeRabbit on #174): the VI/EN key leaves the bottom row for the strip's
+    /// corner and leaves its glass behind; strip off again, it's a glass key in the bottom row.
+    func testGlassFollowsTheLanguageKey() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("glass is iOS 26 and later") }
+        defer { KeyboardView.glassKeys = false; KeyboardView.barOn = true }
+        KeyboardView.glassKeys = true; KeyboardView.barOn = false
+        let kb = keyboard(Self.postures[3])
+        func languageCap() -> KeyCap? {
+            kb.capFramesForTests.first { $0.kind == .language }.flatMap { kb.capForTests(at: CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        }
+        XCTAssertEqual(languageCap()?.hasGlassForTests, true, "bottom row: glass")
+        KeyboardView.barOn = true
+        kb.refreshLook(); kb.setNeedsLayout(); kb.layoutIfNeeded()
+        XCTAssertEqual(languageCap()?.hasGlassForTests, false, "in the corner: no glass")
+        KeyboardView.barOn = false
+        kb.refreshLook(); kb.setNeedsLayout(); kb.layoutIfNeeded()
+        XCTAssertEqual(languageCap()?.hasGlassForTests, true, "back in the bottom row: glass")
+    }
+
     /// Beside another app the window is narrower: not Apple's Duo layout, the keyboard's own.
     func testOtherWidthsKeepTheirLayout() {
         DuoLayout.screenForTests = CGSize(width: 669, height: 951)
