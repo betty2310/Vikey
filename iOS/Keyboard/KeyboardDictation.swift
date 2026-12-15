@@ -36,8 +36,9 @@ final class KeyboardDictation {
     struct Field: Equatable {
         var id: String, before: String
         /// iOS gives the field a new documentIdentifier when the keyboard comes back (seen in the simulator), so the
-        /// text before the cursor counts too: nothing can be typed there while the user is in the Vikey app.
-        func same(as o: Field) -> Bool { id == o.id || before == o.before }
+        /// text before the cursor counts too: nothing can be typed there while the user is in the Vikey app. Not an
+        /// empty one: every empty field looks the same, so that's asked (Insert / Cancel).
+        func same(as o: Field) -> Bool { id == o.id || (!before.isEmpty && before == o.before) }
     }
     var inserted: Int {
         get { UserDefaults.standard.integer(forKey: "dictationInserted") }

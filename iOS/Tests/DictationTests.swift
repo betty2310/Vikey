@@ -222,6 +222,19 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), ["hẹn gặp chiều nay."])
     }
 
+    /// A new identifier and no text before the cursor: can't tell it's the same field, so it's asked.
+    func testAnEmptyFieldWithANewIdentifierIsAsked() {
+        let app = FakeApp()
+        let (d, _, inserted) = make(app)
+        d.tapMic(fullAccess: true)
+        d.close()
+        app.field = "field-other"
+        app.state = state(16, .done, "Xin chào.", app)
+        d.resume()
+        XCTAssertEqual(d.show, .offer("Xin chào."))
+        XCTAssertEqual(inserted(), [])
+    }
+
     /// Cancel right after start, before the app's first state: the app still hears it (it would keep sending audio).
     func testCancelBeforeTheFirstState() {
         let app = FakeApp()
