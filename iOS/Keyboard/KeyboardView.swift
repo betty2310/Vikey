@@ -582,7 +582,9 @@ final class KeyboardView: UIView {
                         case .space:   // to 3 pt short of T's right edge
                             let end = side + 4 * sp + S.key - S.spaceInset
                             frames.append(rect(r, x, max(S.small, end - x)))
-                        default: frames.append(rect(r, x, S.small)); x += S.small + S.gap
+                        default:
+                            let w = S.small + (widened(kind) ? (S.small + S.gap) / 2 : 0)
+                            frames.append(rect(r, x, w)); x += w + S.gap
                         }
                     }
                     // the space bar from 3 pt left of Y, any @ . keys after it, return at the right
@@ -625,18 +627,22 @@ final class KeyboardView: UIView {
                 if d.onGrid {
                     // folded: on the letter columns. 123, globe, emoji a column each, return the last two columns, any
                     // @ . keys a column each before it, the space bar the columns between (Apple's, measured)
-                    func col(_ c: Int) -> CGFloat { side + CGFloat(c) * pitch }
+                    func col(_ c: CGFloat) -> CGFloat { side + c * pitch }
                     let lead = row.filter { !($0 == .language && langTop) && !isChar($0) && $0 != .space && $0 != .returnKey }.count
-                    let retX = col(8), firstChar = hasSpace ? col(8 - chars) : col(lead)
+                    // (123 half a column wider beside the globe: widened())
+                    let leadCols = CGFloat(lead) + (row.contains(where: widened) ? 0.5 : 0)
+                    let retX = col(8), firstChar = hasSpace ? col(CGFloat(8 - chars)) : col(leadCols)
                     let charW = hasSpace ? key : (retX - gap - firstChar - CGFloat(chars - 1) * gap) / CGFloat(max(1, chars))
-                    var c = 0, cx = firstChar
+                    var c: CGFloat = 0, cx = firstChar
                     for kind in row {
                         switch kind {
                         case .language where langTop: frames.append(corner)
                         case .space: frames.append(rect(r, col(c), firstChar - gap - col(c)))
                         case .returnKey: frames.append(rect(r, retX, W - side - retX))
                         case .char: frames.append(rect(r, cx, charW)); cx += charW + gap
-                        default: frames.append(rect(r, col(c), key)); c += 1
+                        default:
+                            let span: CGFloat = widened(kind) ? 1.5 : 1
+                            frames.append(rect(r, col(c), span * pitch - gap)); c += span
                         }
                     }
                 } else {
@@ -644,7 +650,8 @@ final class KeyboardView: UIView {
                     // here are whole points: 10 open sideways, where the letters' are 10.1)
                     let ret = d.returnW, small = d.small, retX = W - side - ret, gap = gap.rounded()
                     let lead = row.filter { !($0 == .language && langTop) && !isChar($0) && $0 != .space && $0 != .returnKey }.count
-                    let firstChar = hasSpace ? retX - CGFloat(chars) * (small + gap) : side + CGFloat(lead) * (small + gap)
+                    let extra = row.contains(where: widened) ? (small + gap) / 2 : 0   // 123 beside the globe
+                    let firstChar = hasSpace ? retX - CGFloat(chars) * (small + gap) : side + CGFloat(lead) * (small + gap) + extra
                     let charW = hasSpace ? small : (retX - gap - firstChar - CGFloat(chars - 1) * gap) / CGFloat(max(1, chars))
                     var x = side, cx = firstChar
                     for kind in row {
@@ -653,7 +660,9 @@ final class KeyboardView: UIView {
                         case .space: frames.append(rect(r, x, firstChar - gap - x))
                         case .returnKey: frames.append(rect(r, retX, ret))
                         case .char: frames.append(rect(r, cx, charW)); cx += charW + gap
-                        default: frames.append(rect(r, x, small)); x += small + gap
+                        default:
+                            let w = small + (widened(kind) ? extra : 0)
+                            frames.append(rect(r, x, w)); x += w + gap
                         }
                     }
                 }
@@ -662,6 +671,9 @@ final class KeyboardView: UIView {
         return frames
     }
     private func isChar(_ k: KeyKind) -> Bool { if case .char = k { return true }; return false }
+    /// On the Duo the 123 / ABC key is half a key wider than Apple's when the globe is beside it: at Apple's size,
+    /// taps meant for 123 kept landing on the globe (Tony, build 78).
+    private func widened(_ k: KeyKind) -> Bool { if case .layer = k { return showsGlobe }; return false }
 
     // MARK: appearance
 
