@@ -99,6 +99,13 @@
     <string name="sec_experimental">Thử nghiệm</string>
     <string name="floating_panel">Khung phím nổi</string>
     <string name="floating_panel_tip">Các phím nằm trên một khung bo tròn, có viền tối bao quanh, giống bàn phím Raycast. Bàn phím cao hơn một chút.</string>
+    <string name="blur_status">Làm mờ nền</string>
+    <string name="blur_status_tip">Nền trong suốt phía sau các phím cần hiệu ứng làm mờ của điện thoại. Android tắt hiệu ứng này khi bật Tiết kiệm pin, khi bật Giảm độ trong suốt và làm mờ, và trên một số điện thoại. Khi không làm mờ, bàn phím có nền đặc.</string>
+    <string name="blur_on">Bật</string>
+    <string name="blur_off">Tắt</string>
+    <string name="blur_old">Cần Android 12</string>
+    <string name="blur_off_power">Tiết kiệm pin đang bật. Hãy tắt để thấy nền mờ.</string>
+    <string name="blur_off_hint">Kiểm tra Cài đặt &gt; Hỗ trợ &gt; Cải thiện khả năng hiển thị &gt; Giảm độ trong suốt và làm mờ, và Tùy chọn nhà phát triển &gt; Cho phép làm mờ ở cấp cửa sổ. Một số điện thoại không hỗ trợ làm mờ.</string>
     <string name="sec_hidden">Menu ẩn</string>
     <string name="show_review_nudge">Hiện lời mời đánh giá</string>
     <string name="hide_menu">Ẩn menu này</string>

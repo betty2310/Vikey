@@ -101,6 +101,13 @@
     <string name="sec_experimental">Experimental</string>
     <string name="floating_panel">Floating panel</string>
     <string name="floating_panel_tip">The keys sit on a rounded panel inside a darker rim, like the Raycast keyboard. The keyboard gets a little taller.</string>
+    <string name="blur_status">Background blur</string>
+    <string name="blur_status_tip">The see-through background behind the keys needs the phone\'s blur. Android turns blur off in power saving mode, with Reduce transparency and blur, and on some phones. Without blur, the keyboard stays solid.</string>
+    <string name="blur_on">On</string>
+    <string name="blur_off">Off</string>
+    <string name="blur_old">Needs Android 12</string>
+    <string name="blur_off_power">Power saving is on. Turn it off to see the blur.</string>
+    <string name="blur_off_hint">Check Settings &gt; Accessibility &gt; Visibility enhancements &gt; Reduce transparency and blur, and Developer options &gt; Allow window-level blurs. Some phones do not support blur.</string>
     <string name="sec_hidden">Hidden menu</string>
     <string name="show_review_nudge">Show the review invite</string>
     <string name="hide_menu">Hide this menu</string>

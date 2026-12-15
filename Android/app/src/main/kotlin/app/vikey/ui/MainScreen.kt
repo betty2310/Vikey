@@ -204,7 +204,8 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
         item {
             SectionTitle(stringResource(R.string.sec_experimental))
             Card {
-                ToggleRow(R.string.floating_panel, R.string.floating_panel_tip, floatingPanel, last = true) { floatingPanel = it; save(Settings.FLOATING_PANEL, it) }
+                ToggleRow(R.string.floating_panel, R.string.floating_panel_tip, floatingPanel) { floatingPanel = it; save(Settings.FLOATING_PANEL, it) }
+                BlurStatusRow()
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -310,6 +311,32 @@ private fun appLanguageName(c: android.content.Context): String {
         Switch(value, onChange, enabled = enabled)
     }
     if (!last) HorizontalDivider(Modifier.padding(start = 16.dp))
+}
+
+/** Whether the phone blurs what is behind the keyboard now (its frosted background, betty2310), kept current: Android
+ *  turns blur off in power saving and with Reduce transparency and blur, and some phones never have it. */
+@Composable fun BlurStatusRow() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
+    if (android.os.Build.VERSION.SDK_INT >= 31) DisposableEffect(owner) {
+        val wm = ctx.getSystemService(android.view.WindowManager::class.java)
+        val power = ctx.getSystemService(android.os.PowerManager::class.java)
+        fun read() { on = wm.isCrossWindowBlurEnabled; saving = power.isPowerSaveMode }
+        val listener = java.util.function.Consumer<Boolean> { read() }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) read() }
+        read(); wm.addCrossWindowBlurEnabledListener(ctx.mainExecutor, listener); owner.lifecycle.addObserver(obs)
+        onDispose { wm.removeCrossWindowBlurEnabledListener(listener); owner.lifecycle.removeObserver(obs) }
+    }
+    val old = android.os.Build.VERSION.SDK_INT < 31
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Tip(R.string.blur_status, R.string.blur_status_tip, Modifier.weight(1f))
+        Text(stringResource(if (old) R.string.blur_old else if (on) R.string.blur_on else R.string.blur_off),
+            color = if (on) brand else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+    }
+    if (!old && !on) Text(stringResource(if (saving) R.string.blur_off_power else R.string.blur_off_hint), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
 }
 
 @Composable fun LinkRow(title: String, color: Color = brand, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
