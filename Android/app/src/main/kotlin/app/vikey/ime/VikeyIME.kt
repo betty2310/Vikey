@@ -361,7 +361,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         updateRecentClip()
         if (!restarting) loadTextReplacements()   // the user may have edited the personal dictionary
         if (Diag.on) startStallWatch()
-        if (Diag.on) KBLog.add("open: vibration=${keyboard.feedback.strength} primitives=${keyboard.feedback.primitives} sound=${keyboard.feedback.sound} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
+        if (Diag.on) KBLog.add("open: vibration=${keyboard.feedback.strength} primitives=${keyboard.feedback.primitives} amplitude=${keyboard.feedback.amplitudeControl} sound=${keyboard.feedback.sound} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
     }
 
     // MARK: password managers (1Password, Bitwarden, Google): Android's inline autofill (Android 11+)
