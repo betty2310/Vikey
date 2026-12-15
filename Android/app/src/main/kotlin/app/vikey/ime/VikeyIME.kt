@@ -54,7 +54,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private var pendingFix: Pair<String, Boolean>? = null       // text, vietnamese
     private var lastCorrection: Pair<String, String>? = null    // typed, inserted
     private var keepWord: String? = null
-    private var webFieldsEnglish = true; private var autoCapitalize = true; private var doubleSpacePeriod = true; private var haptics = true
+    private var webFieldsEnglish = true; private var autoCapitalize = true; private var doubleSpacePeriod = true
     private var suggestionsOn = true; private var autoCorrectOn = true
     private var inputType = 0; private var imeOptions = 0
     private var fieldKind = KeyboardView.Field.DEFAULT
@@ -361,7 +361,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         updateRecentClip()
         if (!restarting) loadTextReplacements()   // the user may have edited the personal dictionary
         if (Diag.on) startStallWatch()
-        if (Diag.on) KBLog.add("open: haptics=${keyboard.haptics} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
+        if (Diag.on) KBLog.add("open: vibration=${keyboard.feedback.strength} primitives=${keyboard.feedback.primitives} sound=${keyboard.feedback.sound} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
     }
 
     // MARK: password managers (1Password, Bitwarden, Google): Android's inline autofill (Android 11+)
@@ -534,12 +534,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         webFieldsEnglish = b(Settings.ENGLISH_FOR_WEB_FIELDS)
         autoCapitalize = b(Settings.AUTO_CAPITALIZE)
         doubleSpacePeriod = b(Settings.DOUBLE_SPACE_PERIOD)
-        haptics = b(Settings.HAPTICS)
+        keyboard.feedback.strength = Settings.vibration(p)
+        keyboard.feedback.sound = b(Settings.KEY_SOUND)
         suggestionsOn = b(Settings.SUGGESTIONS)
         autoCorrectOn = b(Settings.AUTO_CORRECT)
         Diag.on = b(Settings.DIAGNOSTICS)
         keyboard.diagnostics = if (Diag.on) str(R.string.diag_hint) else null
-        keyboard.haptics = haptics
         keyboard.showsGlobe = if (Build.VERSION.SDK_INT >= 28) shouldOfferSwitchingToNextInputMethod() else true
         applyHeight()
     }
@@ -803,24 +803,25 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
      *  where an arrow key put the cursor late, so a position we set from our own count could start from an old spot. */
     private var cursorByKeys = false
 
-    override fun keyboardMoveCursor(by: Int) {
-        if (cursorByKeys) { arrowKeys(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT, abs(by)); return }
-        val c = ic ?: return
-        val pos = if (cursorPos >= 0) cursorPos else (appCursor(c) ?: return)
+    override fun keyboardMoveCursor(by: Int): Boolean {
+        if (cursorByKeys) return arrowKeys(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT, abs(by))
+        val c = ic ?: return false
+        val pos = if (cursorPos >= 0) cursorPos else (appCursor(c) ?: return false)
         // stop at the end: the app ignores a cursor past it, and the way back would start with dead steps
         val np = if (by > 0) pos + (c.getTextAfterCursor(by, 0)?.length ?: by) else maxOf(0, pos + by)
         c.setSelection(np, np); cursorPos = np; selLength = 0
+        return np != pos
     }
 
     /** Up or down a line with the arrow keys: only the app knows where its lines wrap. */
-    override fun keyboardMoveCursorLine(by: Int) {
-        if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0) return   // one line: nowhere to go
+    override fun keyboardMoveCursorLine(by: Int): Boolean {
+        if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0) return false   // one line: nowhere to go
         if (!cursorByKeys) {
             // Compose text fields keep the column of their last ↑ ↓ until a ← or → key, even after typing or our own
             // cursor moves: the first line move of a drag would start from that old column. ← → (→ ← at the start)
             // first. Sent as a pair: the app may not have moved for the first key when we ask it about the second
             cursorByKeys = true
-            val c = ic ?: return
+            val c = ic ?: return false
             val atStart = c.getTextBeforeCursor(1, 0).isNullOrEmpty()
             if (!atStart || !c.getTextAfterCursor(1, 0).isNullOrEmpty()) {
                 sendDownUpKeyEvents(if (atStart) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
@@ -828,21 +829,25 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 cursorPos = -1; selLength = 0; recentPositions.clear()
             }
         }
-        arrowKeys(if (by < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN, abs(by))
+        return arrowKeys(if (by < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN, abs(by))
     }
 
     /** Presses an arrow key n times. Not at the start (← ↑) or end (→ ↓) of the text: the app doesn't use the key
-     *  there and moves the focus to another field instead. On the first (last) line, ↑ (↓) goes to the start (end). */
-    private fun arrowKeys(code: Int, n: Int) {
-        val c = ic ?: return
+     *  there and moves the focus to another field instead. On the first (last) line, ↑ (↓) goes to the start (end).
+     *  Whether it pressed one. */
+    private fun arrowKeys(code: Int, n: Int): Boolean {
+        val c = ic ?: return false
         val back = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP
+        var pressed = false
         for (i in 1..n) {
             val past = if (back) c.getTextBeforeCursor(1, 0) else c.getTextAfterCursor(1, 0)
             if (past.isNullOrEmpty()) break
             sendDownUpKeyEvents(code)
+            pressed = true
             // only the app knows where the cursor is now: onUpdateSelection tells, and no earlier position is ours
             cursorPos = -1; selLength = 0; recentPositions.clear()
         }
+        return pressed
     }
 
     /** The cursor's position, asked of the app. */
@@ -1355,7 +1360,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
             emojiView = v
         }
-        ev.dark = keyboard.dark; ev.haptics = keyboard.haptics; ev.feedback = keyboard.feedback
+        ev.dark = keyboard.dark; ev.feedback = keyboard.feedback
         ev.load()
         browseEmoji()
     }

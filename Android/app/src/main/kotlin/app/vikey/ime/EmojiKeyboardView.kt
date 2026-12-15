@@ -40,7 +40,6 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
         fun emojiStartSearch()
     }
     var listener: Listener? = null
-    var haptics = false
     var dark = false
         set(v) { if (field != v) { field = v; invalidate() } }
     var searching = false; private set
@@ -353,8 +352,8 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
                 downX = x; downY = y; lastX = x; dragging = false
                 pressedButton = buttonAt(x, y)
                 if (pressedButton == 4) {   // delete, repeating while held
-                    listener?.emojiDelete(); if (haptics) feedback?.tick(this)
-                    val rep = object : Runnable { override fun run() { listener?.emojiDelete(); handler.postDelayed(this, 90) } }
+                    listener?.emojiDelete(); feedback?.press(KeyKind.Backspace)
+                    val rep = object : Runnable { override fun run() { listener?.emojiDelete(); feedback?.play(KeyHaptics.Feel.REPEAT); handler.postDelayed(this, 90) } }
                     deleteRepeat = rep; handler.postDelayed(rep, 450)
                 } else if (pressedButton == 0) cellAt(x, y)?.let { cell ->
                     pressedCell = cell
@@ -367,7 +366,11 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
             }
             MotionEvent.ACTION_MOVE -> {
                 velocity?.addMovement(e)
-                if (skinFor != null) { skinIndex = (((x - skinRect.left - 4 * d) / (44 * d)).toInt()).coerceIn(0, skinItems.size - 1); invalidate(); return true }
+                if (skinFor != null) {
+                    val i = (((x - skinRect.left - 4 * d) / (44 * d)).toInt()).coerceIn(0, skinItems.size - 1)
+                    if (i != skinIndex) { skinIndex = i; feedback?.play(KeyHaptics.Feel.SELECT) }
+                    invalidate(); return true
+                }
                 if (!dragging && pressedButton == 0 && abs(x - downX) > slop && gridRect.contains(downX, downY)) { dragging = true; cancelLong(); pressedCell = null }
                 if (dragging) { scrollX = (scrollX - (x - lastX)).coerceIn(0f, maxScroll()); lastX = x }
             }
@@ -414,7 +417,7 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun choose(s: String, e: Emoji) {
-        if (haptics) feedback?.tick(this) else feedback?.click()
+        feedback?.play(KeyHaptics.Feel.KEY); feedback?.click()
         listener?.emojiInsert(s)
         EmojiUsage.record(e.char, usage)
     }
@@ -427,6 +430,6 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
         x = min(max(4 * d, x), width - total - 4 * d)
         val y = max(2 * d, over.top - 54 * d)
         skinRect.set(x, y, x + total, y + 52 * d)
-        if (haptics) feedback?.tick(this)
+        feedback?.play(KeyHaptics.Feel.LONG_PRESS)
     }
 }

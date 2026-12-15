@@ -53,8 +53,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun keyboardDidTap(kind: KeyKind)
         fun keyboardInsertAlternate(text: String)
         fun keyboardBackspaceRepeat(count: Int)
-        fun keyboardMoveCursor(by: Int)
-        fun keyboardMoveCursorLine(by: Int)   // by < 0: up
+        /** Whether the cursor moved (it stops at the text's start and end). */
+        fun keyboardMoveCursor(by: Int): Boolean
+        fun keyboardMoveCursorLine(by: Int): Boolean   // by < 0: up
         fun keyboardCursorModeEnded()
         fun keyboardPickSuggestion(index: Int)
         fun keyboardGlobeHold()
@@ -89,7 +90,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var returnIsBlue = false
         set(v) { if (field != v) { field = v; invalidate() } }
-    var haptics = false
     var diagnostics: String? = null
         set(v) { field = v; invalidate() }
     var suggestions: List<Suggestion> = emptyList()
@@ -192,7 +192,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var cursorMode = false
     private var cursorAnchorX = 0f; private var cursorAnchorY = 0f
     private var cursorDirX = 0f; private var cursorDirY = 0f   // the finger's recent direction
-    private var lastHaptic = 0L
     // popup + alternates
     private var popupKey: Key? = null
     private var alternatesFor: Key? = null
@@ -654,17 +653,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
         return c
     }
 
-    private fun tick() {
-        val t = SystemClock.uptimeMillis()
-        if (t - lastHaptic <= 40) return
-        lastHaptic = t; Diag.haptics++
-        feedback.tick(this)
-    }
     private fun press(k: Key, late: Boolean = false) {
         k.pressed = true
         if (k.kind == KeyKind.Language && barVisible) mark.pressed()
         if (late) { Diag.late++; return }
-        if (haptics) tick() else feedback.click()
+        feedback.press(k.kind)
     }
     private fun release(k: Key) { k.pressed = false }
 
@@ -699,7 +692,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 if (i < suggestions.size) {
                     barPointer = id; barTarget = i
                     if (suggestions[i].kind == Suggestion.Kind.EMAIL) {   // held: forget the address, and the lift picks nothing
-                        val r = Runnable { if (barTarget == i) { cancelBar(); listener?.keyboardHoldSuggestion(i); if (haptics) tick() } }
+                        val r = Runnable { if (barTarget == i) { cancelBar(); listener?.keyboardHoldSuggestion(i); feedback.play(KeyHaptics.Feel.LONG_PRESS) } }
                         barHold = r; handler.postDelayed(r, 600)
                     }
                 }
@@ -766,7 +759,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
         lastX = x; lastY = y
         val current = touchKey ?: return
         if (cursorMode) { moveCursor(x, y, dx, dy); return }
-        if (alternatesFor != null) { alternateIndex = (((x - alternatesRect.left - 4 * d) / (34 * d)).toInt()).coerceIn(0, alternates.size - 1); return }
+        if (alternatesFor != null) {
+            val i = (((x - alternatesRect.left - 4 * d) / (34 * d)).toInt()).coerceIn(0, alternates.size - 1)
+            if (i != alternateIndex) { alternateIndex = i; feedback.play(KeyHaptics.Feel.SELECT) }
+            return
+        }
         val k = current.kind
         if (k == KeyKind.Backspace || k == KeyKind.Shift) return
         if (!slideFromLayer && hypot(x - touchStartX, y - touchStartY) <= 14 * d) return   // a tap wobbles
@@ -828,7 +825,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun cancelHold() { hold?.let { handler.removeCallbacks(it) }; hold = null }
 
     private fun startRepeat() {
-        val r = object : Runnable { override fun run() { repeatCount++; listener?.keyboardBackspaceRepeat(repeatCount); handler.postDelayed(this, 90) } }
+        val r = object : Runnable { override fun run() { repeatCount++; listener?.keyboardBackspaceRepeat(repeatCount); feedback.play(KeyHaptics.Feel.REPEAT); handler.postDelayed(this, 90) } }
         hold = r; handler.postDelayed(r, 90)
     }
 
@@ -837,7 +834,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         cursorAnchorX = lastX; cursorAnchorY = lastY
         cursorDirX = 0f; cursorDirY = 0f
         popupKey = null
-        if (haptics) tick()
+        feedback.play(KeyHaptics.Feel.LONG_PRESS)
     }
 
     /** Space held: the finger moves the cursor, sideways by characters and up or down by lines. While the finger goes
@@ -850,9 +847,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val stepX = 9 * width / 402f    // 9 dp per character at 402 dp, like iOS (9 pt)
         val stepY = 18 * width / 402f   // about a text line; the space bar has only about 48 dp below it
         val n = ((x - cursorAnchorX) / stepX).toInt()
-        if (n != 0) { listener?.keyboardMoveCursor(n); cursorAnchorX += n * stepX }
+        if (n != 0) { if (listener?.keyboardMoveCursor(n) == true) feedback.play(KeyHaptics.Feel.CURSOR); cursorAnchorX += n * stepX }
         val lines = ((y - cursorAnchorY) / stepY).toInt()
-        if (lines != 0) { listener?.keyboardMoveCursorLine(lines); cursorAnchorY += lines * stepY }
+        if (lines != 0) { if (listener?.keyboardMoveCursorLine(lines) == true) feedback.play(KeyHaptics.Feel.CURSOR_LINE); cursorAnchorY += lines * stepY }
     }
 
     private fun showAlternates(k: Key) {
@@ -870,6 +867,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         x = max(2 * d, x)
         alternatesRect.set(x, max(0f, k.frame.top - h - 6 * d), x + total, max(0f, k.frame.top - h - 6 * d) + h)
         alternatesFor = k
-        if (haptics) tick()
+        feedback.play(KeyHaptics.Feel.LONG_PRESS)
     }
 }

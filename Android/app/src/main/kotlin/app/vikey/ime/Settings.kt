@@ -14,7 +14,12 @@ object Settings {
     const val ENGLISH_FOR_WEB_FIELDS = "EnglishForWebFields"
     const val AUTO_CAPITALIZE = "AutoCapitalize"
     const val DOUBLE_SPACE_PERIOD = "DoubleSpacePeriod"
+    /** The old on/off vibration switch, read only to set [VIBRATION] the first time. */
     const val HAPTICS = "Haptics"
+    /** Int: the key vibration strength, OFF … STRONG. */
+    const val VIBRATION = "KeyVibration"
+    const val OFF = 0; const val LIGHT = 1; const val MEDIUM = 2; const val STRONG = 3
+    const val KEY_SOUND = "KeySound"
     const val DIAGNOSTICS = "KeyboardDiagnostics"
     const val SUGGESTIONS = "Suggestions"
     const val AUTO_CORRECT = "AutoCorrect"
@@ -29,7 +34,7 @@ object Settings {
     val defaults = mapOf(
         AUTO_SWITCH to true, PAUSE_AFTER_MANUAL to true, MODERN_ORTHOGRAPHY to true, SPELLING to true,
         RESTORE_IF_INVALID to true, ENGLISH_FOR_WEB_FIELDS to true, AUTO_CAPITALIZE to true, DOUBLE_SPACE_PERIOD to true,
-        HAPTICS to true, DIAGNOSTICS to false, SUGGESTIONS to true, AUTO_CORRECT to true,
+        KEY_SOUND to false, DIAGNOSTICS to false, SUGGESTIONS to true, AUTO_CORRECT to true,
     )
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("vikey", Context.MODE_PRIVATE)
@@ -43,4 +48,6 @@ object Settings {
         return p
     }
     fun bool(c: Context, key: String) = prefs(c).getBoolean(key, defaults[key] ?: false)
+    /** Until the strength is chosen: the old switch, on (the default) as MEDIUM and off as OFF. */
+    fun vibration(p: SharedPreferences) = p.getInt(VIBRATION, if (p.getBoolean(HAPTICS, true)) MEDIUM else OFF)
 }

@@ -39,6 +39,7 @@ import app.vikey.BuildConfig
 import app.vikey.KeyboardStatus
 import app.vikey.R
 import app.vikey.ime.KBLog
+import app.vikey.ime.KeyHaptics
 import app.vikey.ime.Settings
 
 /** Settings (shared with the keyboard), a place to try it, and the keyboard's status. Port of iOS/App/MainView.swift. */
@@ -56,7 +57,10 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
     var restore by remember { pref(Settings.RESTORE_IF_INVALID) }
     var autoCap by remember { pref(Settings.AUTO_CAPITALIZE) }
     var doubleSpace by remember { pref(Settings.DOUBLE_SPACE_PERIOD) }
-    var haptics by remember { pref(Settings.HAPTICS) }
+    var vibration by remember { mutableStateOf(Settings.vibration(prefs)) }
+    var keySound by remember { pref(Settings.KEY_SOUND) }
+    var touchVibrationOff by remember { mutableStateOf(touchVibrationOff(ctx)) }
+    val feedback = remember { KeyHaptics(ctx) }
     var diagnostics by remember { pref(Settings.DIAGNOSTICS) }
     var suggestions by remember { pref(Settings.SUGGESTIONS) }
     var autoCorrect by remember { pref(Settings.AUTO_CORRECT) }
@@ -71,7 +75,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
     var debugSent by remember { mutableStateOf<String?>(null) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { added = KeyboardStatus.isAdded(ctx); selected = KeyboardStatus.isSelected(ctx); logText = KBLog.read(ctx) } }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { added = KeyboardStatus.isAdded(ctx); selected = KeyboardStatus.isSelected(ctx); logText = KBLog.read(ctx); touchVibrationOff = touchVibrationOff(ctx) } }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
@@ -161,7 +165,33 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
                 ToggleRow(R.string.suggestions, R.string.suggestions_tip, suggestions) { suggestions = it; save(Settings.SUGGESTIONS, it) }
                 ToggleRow(R.string.autocorrect, R.string.autocorrect_tip, autoCorrect) { autoCorrect = it; save(Settings.AUTO_CORRECT, it) }
                 ToggleRow(R.string.autocap, R.string.autocap_tip, autoCap) { autoCap = it; save(Settings.AUTO_CAPITALIZE, it) }
-                ToggleRow(R.string.haptics, R.string.haptics_tip, haptics) { haptics = it; save(Settings.HAPTICS, it) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Tip(R.string.vibration, R.string.vibration_tip, Modifier.weight(1f))
+                    var open by remember { mutableStateOf(false) }
+                    val names = listOf(R.string.vibration_off, R.string.vibration_light, R.string.vibration_medium, R.string.vibration_strong).map { stringResource(it) }
+                    Box {
+                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(names[vibration.coerceIn(Settings.OFF, Settings.STRONG)], maxLines = 1)
+                            Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(open, { open = false }) {
+                            names.forEachIndexed { i, n ->
+                                // each strength plays its key click, so it can be felt before the keyboard is open
+                                DropdownMenuItem({ Text(n) }, { vibration = i; prefs.edit().putInt(Settings.VIBRATION, i).apply(); feedback.strength = i; feedback.play(KeyHaptics.Feel.KEY); open = false },
+                                    leadingIcon = { if (vibration == i) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) })
+                            }
+                        }
+                    }
+                }
+                if (vibration != Settings.OFF && touchVibrationOff) {
+                    Text(stringResource(R.string.touch_vibration_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                    // some builds have no Sound page (or no Settings app): then the phone's Settings, or nothing
+                    LinkRow(stringResource(R.string.open_sound_settings)) {
+                        runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) }
+                            .recoverCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                    }
+                } else HorizontalDivider(Modifier.padding(start = 16.dp))
+                ToggleRow(R.string.key_sound, R.string.key_sound_tip, keySound) { keySound = it; save(Settings.KEY_SOUND, it); feedback.sound = it; feedback.click() }
                 ToggleRow(R.string.double_space, R.string.double_space_tip, doubleSpace) { doubleSpace = it; save(Settings.DOUBLE_SPACE_PERIOD, it) }
                 Row(Modifier.fillMaxWidth().clickable(onClick = onQuickPhrases).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.quick_phrases), Modifier.weight(1f))
@@ -226,6 +256,10 @@ private fun openFeedback(ctx: android.content.Context) {
     val en = ctx.getString(R.string.lang_code) != "vi"
     ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://vikey.app${if (en) "/en" else ""}/feedback?platform=android&v=${BuildConfig.VERSION_NAME}")))
 }
+
+/** The phone's touch vibration switch is off: Android then drops Vikey's key vibrations (touch feedback). */
+private fun touchVibrationOff(c: android.content.Context) =
+    android.provider.Settings.System.getInt(c.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0
 
 /** The language the app shows, in that language ("Tiếng Việt", "English"), like the iOS row: the strings resolve to
  *  vi or en whatever the phone's language is, so the name comes from the strings, not the system locale. */
