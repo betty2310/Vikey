@@ -1041,6 +1041,38 @@
         }
       }
     },
+    "Phím kính": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glass keys"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phím kính"
+          }
+        }
+      }
+    },
+    "Các phím trong như kính (Liquid Glass), như các nút của iOS 26. Tắt đi để dùng phím trắng như bàn phím của iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys are clear like glass (Liquid Glass), like iOS 26's buttons. Turn it off for white keys like the iPhone keyboard."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các phím trong như kính (Liquid Glass), như các nút của iOS 26. Tắt đi để dùng phím trắng như bàn phím của iPhone."
+          }
+        }
+      }
+    },
     "Rung khi gõ": {
       "localizations": {
         "en": {

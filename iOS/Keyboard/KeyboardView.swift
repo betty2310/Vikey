@@ -190,6 +190,8 @@ final class KeyboardView: UIView {
     /// Split needs the ••• to undo it: only with the strip on (no strip, no room for it, Full).
     private var showsMore: Bool { duo?.posture == .openSide && Self.barOn && Self.searchTop == nil && layer_ != .numpad }
 
+    /// Settings › Glass keys (iOS 26 and later).
+    static var glassKeys = false
     static let pillH: CGFloat = 38
     static let barH: CGFloat = 44
     /// The corner of the glass iOS puts the keyboard in (measured, iOS 26.5: 80 px at 3x). Anything in a corner
@@ -504,7 +506,7 @@ final class KeyboardView: UIView {
             // the key under the corner element is only a tap area; its colours may date from before the strip was on
             // (a key-coloured square showed behind the pill in dark mode, Tony, build 51)
             if let v = keys.first(where: { $0.def.kind == .language })?.view {
-                v.normalColor = .clear; v.pressedColor = .clear; v.layer.shadowOpacity = 0
+                v.normalColor = .clear; v.pressedColor = .clear; v.glass = false; v.layer.shadowOpacity = 0
                 if v.backgroundColor != .clear { v.backgroundColor = .clear }
             }
             mark.frame = CGRect(x: corner.minX, y: corner.minY, width: W - side - corner.minX, height: corner.height)
@@ -695,6 +697,9 @@ final class KeyboardView: UIView {
         }
     }
 
+    /// The keys' look changed in Settings (glass keys).
+    func refreshLook() { refreshColors() }
+
     private func refreshLabels() {
         for (def, v) in keys {
             var (t, img) = title(for: def.kind)
@@ -753,9 +758,15 @@ final class KeyboardView: UIView {
         let fg: UIColor = dark ? .white : .black
         // the system keys over the keyboard's glass, measured: light (253,255,255) on (217,221,233) ≈ 95% white,
         // dark (61,61,67) on (23,24,31) ≈ 16.5% white (Tony: ours were too transparent)
-        let key: UIColor = dark ? UIColor(white: 1, alpha: 0.165) : UIColor(red: 0.992, green: 1, blue: 1, alpha: 0.99)
-        let pressed: UIColor = dark ? UIColor(white: 1, alpha: 0.32) : UIColor(white: 1, alpha: 0.55)
+        let glass: Bool
+        if #available(iOS 26, *) { glass = Self.glassKeys } else { glass = false }
+        // glass: the glass is the key; under it only what tints it (the pressed key a little brighter)
+        let key: UIColor = glass ? .clear : dark ? UIColor(white: 1, alpha: 0.165) : UIColor(red: 0.992, green: 1, blue: 1, alpha: 0.99)
+        let pressed: UIColor = glass ? UIColor(white: 1, alpha: dark ? 0.22 : 0.45)
+            : dark ? UIColor(white: 1, alpha: 0.32) : UIColor(white: 1, alpha: 0.55)
         for (def, v) in keys {
+            let glassy = glass && !(def.kind == .language && langTop)
+            if v.glass != glassy { v.glass = glassy }
             var bg = key, tint = fg
             if def.kind == .returnKey && returnIsBlue { bg = .systemBlue; tint = .white }
             if def.kind == .returnKey && returnIsDone { bg = .systemGreen; tint = .white }
@@ -1037,8 +1048,27 @@ final class KeyCap: UIView {
         addSubview(label); addSubview(icon)
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// Glass keys (Settings, iOS 26 and later; Tony, 2026-12-15): the key is Liquid Glass, its colour a tint under it.
+    var glass = false { didSet { if glass != oldValue { makeGlass() } } }
+    private var glassView: UIVisualEffectView?
+    var hasGlassForTests: Bool { glassView != nil }
+    private func makeGlass() {
+        glassView?.removeFromSuperview(); glassView = nil
+        if glass, #available(iOS 26, *) {
+            let g = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+            g.isUserInteractionEnabled = false
+            insertSubview(g, at: 0)
+            glassView = g
+        }
+        layer.shadowOpacity = glassView == nil ? 0.10 : 0
+        setNeedsLayout()
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let g = glassView {
+            g.frame = bounds
+            if #available(iOS 26, *) { g.cornerConfiguration = .corners(radius: .fixed(layer.cornerRadius)) }
+        }
         label.frame = bounds.insetBy(dx: 2, dy: 0).offsetBy(dx: 0, dy: -1)
         icon.frame = bounds
         // an explicit shadow path: without it every key's shadow is rendered offscreen on each frame
