@@ -317,6 +317,10 @@ final class DuoLayoutTests: XCTestCase {
                             let s = try XCTUnwrap(frame(kb, .space), what)
                             XCTAssertGreaterThan(s.width, 60, what)
                         }
+                        // 123 (letters) and ABC (123, #+= pages): half a key wider than the globe beside them
+                        let g = try XCTUnwrap(frame(kb, .globe), what)
+                        let l = try XCTUnwrap(kb.capFramesForTests.first { if case .layer = $0.kind { return abs($0.frame.minY - g.minY) < 1 }; return false }, what)
+                        XCTAssertGreaterThan(l.frame.width, g.width * 1.4, what)
                     }
                 }
             }
@@ -337,19 +341,20 @@ final class DuoLayoutTests: XCTestCase {
         for split in [false, true] {
             KeyboardView.splitPref = split
             for p in Self.postures where !split || p.name == "open sideways" {
-                for dark in [false, true] {
+                for dark in [false, true] { for layer in [KeyboardView.Layer.letters, .numbers] {
                     let kb = keyboard(p)
                     kb.languageShort = "VI"; kb.languageTitle = "Tiếng Việt"
                     kb.dark = dark
+                    kb.layer_ = layer
                     kb.layoutIfNeeded()
                     let img = UIGraphicsImageRenderer(bounds: kb.bounds).image { ctx in
                         (dark ? UIColor(white: 0.12, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)).setFill(); ctx.fill(kb.bounds)
                         kb.layer.render(in: ctx.cgContext)
                     }
                     try? FileManager.default.createDirectory(atPath: "/tmp/claude-501/duo", withIntermediateDirectories: true)
-                    let name = "\(p.name.replacingOccurrences(of: " ", with: "_"))\(split ? "_split" : "")\(dark ? "_dark" : "")"
+                    let name = "\(p.name.replacingOccurrences(of: " ", with: "_"))\(split ? "_split" : "")\(layer == .numbers ? "_123" : "")\(dark ? "_dark" : "")"
                     try? img.pngData()?.write(to: URL(fileURLWithPath: "/tmp/claude-501/duo/\(name).png"))
-                }
+                } }
             }
         }
     }
