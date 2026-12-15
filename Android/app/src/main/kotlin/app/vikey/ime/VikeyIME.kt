@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.provider.UserDictionary
 import android.text.InputType
 import android.view.Choreographer
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -798,14 +799,61 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (keyboard.shift == KeyboardView.Shift.ON) keyboard.shift = KeyboardView.Shift.OFF
     }
 
+    /** A line move happened in this cursor drag: arrow keys move the cursor until the finger lifts. The app reports
+     *  where an arrow key put the cursor late, so a position we set from our own count could start from an old spot. */
+    private var cursorByKeys = false
+
     override fun keyboardMoveCursor(by: Int) {
+        if (cursorByKeys) { arrowKeys(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT, abs(by)); return }
         val c = ic ?: return
-        val pos = if (cursorPos >= 0) cursorPos else (c.getTextBeforeCursor(4000, 0)?.length ?: return)
-        val np = maxOf(0, pos + by)
+        val pos = if (cursorPos >= 0) cursorPos else (appCursor(c) ?: return)
+        // stop at the end: the app ignores a cursor past it, and the way back would start with dead steps
+        val np = if (by > 0) pos + (c.getTextAfterCursor(by, 0)?.length ?: by) else maxOf(0, pos + by)
         c.setSelection(np, np); cursorPos = np; selLength = 0
     }
 
+    /** Up or down a line with the arrow keys: only the app knows where its lines wrap. */
+    override fun keyboardMoveCursorLine(by: Int) {
+        if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT || inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0) return   // one line: nowhere to go
+        if (!cursorByKeys) {
+            // Compose text fields keep the column of their last ↑ ↓ until a ← or → key, even after typing or our own
+            // cursor moves: the first line move of a drag would start from that old column. ← → (→ ← at the start)
+            // first. Sent as a pair: the app may not have moved for the first key when we ask it about the second
+            cursorByKeys = true
+            val c = ic ?: return
+            val atStart = c.getTextBeforeCursor(1, 0).isNullOrEmpty()
+            if (!atStart || !c.getTextAfterCursor(1, 0).isNullOrEmpty()) {
+                sendDownUpKeyEvents(if (atStart) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+                sendDownUpKeyEvents(if (atStart) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+                cursorPos = -1; selLength = 0; recentPositions.clear()
+            }
+        }
+        arrowKeys(if (by < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN, abs(by))
+    }
+
+    /** Presses an arrow key n times. Not at the start (← ↑) or end (→ ↓) of the text: the app doesn't use the key
+     *  there and moves the focus to another field instead. On the first (last) line, ↑ (↓) goes to the start (end). */
+    private fun arrowKeys(code: Int, n: Int) {
+        val c = ic ?: return
+        val back = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP
+        for (i in 1..n) {
+            val past = if (back) c.getTextBeforeCursor(1, 0) else c.getTextAfterCursor(1, 0)
+            if (past.isNullOrEmpty()) break
+            sendDownUpKeyEvents(code)
+            // only the app knows where the cursor is now: onUpdateSelection tells, and no earlier position is ours
+            cursorPos = -1; selLength = 0; recentPositions.clear()
+        }
+    }
+
+    /** The cursor's position, asked of the app. */
+    private fun appCursor(c: InputConnection): Int? {
+        if (Build.VERSION.SDK_INT >= 31) c.getSurroundingText(0, 0, 0)?.let { if (it.offset >= 0) return it.offset + it.selectionStart }
+        return c.getTextBeforeCursor(4000, 0)?.length
+    }
+
     override fun keyboardCursorModeEnded() {
+        cursorByKeys = false
+        if (cursorPos < 0) ic?.let { cursorPos = appCursor(it) ?: -1 }   // after arrow keys, if the app's report hasn't come
         driver.resetContext()
         clearWord()
         lastCorrection = null; keepWord = null

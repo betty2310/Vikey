@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.core.content.ContextCompat
 import app.vikey.R
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -53,6 +54,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun keyboardInsertAlternate(text: String)
         fun keyboardBackspaceRepeat(count: Int)
         fun keyboardMoveCursor(by: Int)
+        fun keyboardMoveCursorLine(by: Int)   // by < 0: up
         fun keyboardCursorModeEnded()
         fun keyboardPickSuggestion(index: Int)
         fun keyboardGlobeHold()
@@ -188,7 +190,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var hold: Runnable? = null
     private var repeatCount = 0
     private var cursorMode = false
-    private var cursorAnchor = 0f
+    private var cursorAnchorX = 0f; private var cursorAnchorY = 0f
+    private var cursorDirX = 0f; private var cursorDirY = 0f   // the finger's recent direction
     private var lastHaptic = 0L
     // popup + alternates
     private var popupKey: Key? = null
@@ -205,7 +208,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val icons = HashMap<Int, Drawable>()
     /** iOS .semibold (600); Roboto has it from Android 9, medium before. */
     private val semibold: Typeface = if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private var lastX = 0f
+    private var lastX = 0f; private var lastY = 0f
 
     init { mark.keyFill = fnColor; rebuild() }
 
@@ -708,7 +711,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         touchKey?.let { finish(it) }
         val k = keyAt(x, y) ?: return
         val kind = k.kind
-        pointerId = id; touchKey = k; touchStartX = x; touchStartY = y; lastX = x; slideFromLayer = false
+        pointerId = id; touchKey = k; touchStartX = x; touchStartY = y; lastX = x; lastY = y; slideFromLayer = false
         press(k, late = SystemClock.uptimeMillis() - eventTime > 50)
         when (kind) {
             is KeyKind.Char -> {
@@ -716,7 +719,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 startHold(450) { showAlternates(k) }
             }
             KeyKind.Backspace -> { listener?.keyboardDidTap(KeyKind.Backspace); repeatCount = 0; startHold(450) { startRepeat() } }
-            KeyKind.Space -> startHold(400) { enterCursorMode(lastX) }
+            KeyKind.Space -> startHold(400) { enterCursorMode() }
             KeyKind.Shift -> listener?.keyboardDidTap(KeyKind.Shift)
             KeyKind.Globe -> startHold(500) { listener?.keyboardGlobeHold(); touchKey?.let { release(it) }; reset() }
             is KeyKind.Layer -> {
@@ -759,14 +762,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun moved(x: Float, y: Float) {
-        lastX = x
+        val dx = x - lastX; val dy = y - lastY
+        lastX = x; lastY = y
         val current = touchKey ?: return
-        if (cursorMode) {
-            val step = 9 * width / 402f   // 9 dp per character at 402 dp, like iOS (9 pt)
-            val n = ((x - cursorAnchor) / step).toInt()
-            if (n != 0) { listener?.keyboardMoveCursor(n); cursorAnchor += n * step }
-            return
-        }
+        if (cursorMode) { moveCursor(x, y, dx, dy); return }
         if (alternatesFor != null) { alternateIndex = (((x - alternatesRect.left - 4 * d) / (34 * d)).toInt()).coerceIn(0, alternates.size - 1); return }
         val k = current.kind
         if (k == KeyKind.Backspace || k == KeyKind.Shift) return
@@ -833,11 +832,27 @@ class KeyboardView(ctx: Context) : View(ctx) {
         hold = r; handler.postDelayed(r, 90)
     }
 
-    private fun enterCursorMode(x: Float) {
+    private fun enterCursorMode() {
         cursorMode = true
-        cursorAnchor = x
+        cursorAnchorX = lastX; cursorAnchorY = lastY
+        cursorDirX = 0f; cursorDirY = 0f
         popupKey = null
         if (haptics) tick()
+    }
+
+    /** Space held: the finger moves the cursor, sideways by characters and up or down by lines. While the finger goes
+     *  mostly one way, the other way's drift is dropped: a sideways slide (a thumb moves in an arc) never jumps a
+     *  line, and a slide up or down stays in its column. A diagonal moves both ways. */
+    private fun moveCursor(x: Float, y: Float, dx: Float, dy: Float) {
+        cursorDirX = cursorDirX * 0.75f + dx; cursorDirY = cursorDirY * 0.75f + dy   // the last few moves, so one jittery move doesn't decide
+        if (abs(cursorDirX) > 2 * abs(cursorDirY)) cursorAnchorY += dy
+        else if (abs(cursorDirY) > 2 * abs(cursorDirX)) cursorAnchorX += dx
+        val stepX = 9 * width / 402f    // 9 dp per character at 402 dp, like iOS (9 pt)
+        val stepY = 18 * width / 402f   // about a text line; the space bar has only about 48 dp below it
+        val n = ((x - cursorAnchorX) / stepX).toInt()
+        if (n != 0) { listener?.keyboardMoveCursor(n); cursorAnchorX += n * stepX }
+        val lines = ((y - cursorAnchorY) / stepY).toInt()
+        if (lines != 0) { listener?.keyboardMoveCursorLine(lines); cursorAnchorY += lines * stepY }
     }
 
     private fun showAlternates(k: Key) {
