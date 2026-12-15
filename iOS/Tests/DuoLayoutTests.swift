@@ -153,6 +153,51 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(kb.key(at: deleteCentre)?.kind, .backspace)
     }
 
+    /// Full ⇄ Split with a word under way (CodeRabbit on #173): the controller hears the letters' keys moved, and a
+    /// touch moves with its key, to the same spot on it. The remade globe has its action at once.
+    func testSwitchingFullAndSplitMovesTheWordsTouches() throws {
+        let kb = keyboard(Self.postures[3])
+        var moves: [([VKKeyRect], [VKKeyRect])] = [], globes = 0
+        kb.keysMoved = { moves.append(($0, $1)) }
+        kb.globeMade = { _ in globes += 1 }
+        let full = kb.keyRects
+        KeyboardView.splitPref = true
+        kb.setNeedsLayout(); kb.layoutIfNeeded()
+        let split = kb.keyRects
+        XCTAssertEqual(moves.count, 1, "one move: Full to Split")
+        XCTAssertEqual(globes, 1, "the new globe was handed over as it was made")
+        XCTAssertNotNil(kb.globeButton)
+        let m = try XCTUnwrap(moves.first)
+        XCTAssertEqual(m.0.count, full.count); XCTAssertEqual(m.1.count, split.count)
+        func rect(_ r: [VKKeyRect], _ c: Character) -> VKKeyRect { r.first { $0.letter == CChar(c.asciiValue!) }! }
+        for c in "qgvpm" {   // a touch a quarter in from a key's left and top edge stays a quarter in, on the same letter
+            let f = rect(full, c), s = rect(split, c)
+            let p = try XCTUnwrap(KeyboardViewController.moved(f.x + f.w / 4, f.y + f.h / 4, from: full, to: split))
+            XCTAssertEqual(p.x, s.x + s.w / 4, accuracy: 0.01, "\(c)")
+            XCTAssertEqual(p.y, s.y + s.h / 4, accuracy: 0.01, "\(c)")
+        }
+        KeyboardView.splitPref = false
+        kb.setNeedsLayout(); kb.layoutIfNeeded()
+        XCTAssertEqual(moves.count, 2, "and back")
+        kb.setNeedsLayout(); kb.layoutIfNeeded()
+        XCTAssertEqual(moves.count, 2, "a layout that moves nothing says nothing")
+    }
+
+    /// Split open sideways, then a narrower window (beside another app): one block again, no right-half shift left
+    /// over in the touches or the keys the models see (CodeRabbit on #173).
+    func testSplitThenANarrowWindowIsOneBlock() throws {
+        KeyboardView.splitPref = true
+        let kb = keyboard(Self.postures[3])
+        XCTAssertNotEqual(kb.keyRects.map(\.x), kb.capFramesForTests.compactMap { k -> Float? in
+            if case .char(let c) = k.kind, c.count == 1, c.first!.isLetter { return Float(k.frame.minX) } else { return nil } }, "split: joined")
+        kb.frame.size.width = 480
+        kb.layoutIfNeeded()
+        let o = try XCTUnwrap(frame(kb, .char("o")))
+        let r = try XCTUnwrap(kb.keyRects.first { $0.letter == CChar(Character("o").asciiValue!) })
+        XCTAssertEqual(CGFloat(r.x), o.minX, accuracy: 0.01, "the O the models see is the O on screen")
+        XCTAssertEqual(kb.keyRects.count, 26)
+    }
+
     /// Beside another app the window is narrower: not Apple's Duo layout, the keyboard's own.
     func testOtherWidthsKeepTheirLayout() {
         DuoLayout.screenForTests = CGSize(width: 669, height: 951)

@@ -87,6 +87,12 @@ final class KeyboardView: UIView {
     var returnIsBlue = false { didSet { if returnIsBlue != oldValue { refreshColors() } } }
     var haptics = false
     var globeButton: UIButton?
+    /// Each new globe button, as it's made: the controller gives it the input-mode action there, so a globe remade by
+    /// Full ⇄ Split or the Duo folding never waits for the controller's next layout to work (CodeRabbit on #173).
+    var globeMade: ((UIButton) -> Void)?
+    /// The letters' keys moved (Full ⇄ Split, the Duo folded, opened or turned): before and after, as keyRects. The
+    /// controller moves a word's touches with them, so its touches and the keys they're scored on stay one layout.
+    var keysMoved: ((_ before: [VKKeyRect], _ after: [VKKeyRect]) -> Void)?
     /// The letters typed so far in the current word and the mode, for the fat-finger model.
     var wordContext: (() -> (prefix: String, vietnamese: Bool))?
     /// English mode, a word under way: the chances of the next letter (a…z, then the word ending here), from the
@@ -332,7 +338,7 @@ final class KeyboardView: UIView {
                 cap.isUserInteractionEnabled = false
                 addSubview(cap)
                 keys.append((KeyDef(kind: kind), cap))
-                if kind == .globe { let b = UIButton(type: .custom); addSubview(b); globeButton = b }
+                if kind == .globe { let b = UIButton(type: .custom); addSubview(b); globeButton = b; globeMade?(b) }
             }
         }
         diagLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
@@ -382,6 +388,9 @@ final class KeyboardView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let before = keyRects
+        // only the split branch sets these: every other layout (beside another app too) is one block (CodeRabbit on #173)
+        splitShift = 0; splitMid = .infinity
         if let s = window?.screen.bounds.size, s.width > 0 { DuoLayout.windowScreen = s }
         if builtStyle != layoutStyle { makeKeys(); splitMenu.isHidden = true }   // the Duo folded or opened, or turned
         let W = bounds.width
@@ -520,6 +529,12 @@ final class KeyboardView: UIView {
                 letterCaps[ch, default: []].append(keys[i].view)
             }
         }
+        let after = keyRects
+        if let moved = keysMoved, !before.isEmpty, !after.isEmpty, !Self.same(before, after) { moved(before, after) }
+    }
+
+    private static func same(_ a: [VKKeyRect], _ b: [VKKeyRect]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { $0.letter == $1.letter && $0.x == $1.x && $0.y == $1.y && $0.w == $1.w && $0.h == $1.h }
     }
 
     /// The keys' frames on the Duo, as Apple's keyboard has them there (DuoLayout). In rowKinds() order.
@@ -529,7 +544,6 @@ final class KeyboardView: UIView {
         func rect(_ r: Int, _ x: CGFloat, _ w: CGFloat) -> CGRect { CGRect(x: x, y: m.top + CGFloat(r) * m.pitch, width: w, height: m.keyH) }
         let corner = cornerRect(m.top)   // VI/EN, up in the strip
         let layout = rowLayout()
-        splitShift = 0; splitMid = .infinity
         if splitOn {
             // Apple's split keyboard, measured: 47 pt keys on a 57 pt pitch at the full layout's sides; the second
             // row moves in by half a key on each side, G and V on both halves

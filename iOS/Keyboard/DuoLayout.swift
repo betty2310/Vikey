@@ -105,7 +105,8 @@ final class SplitMenuView: UIView {
         layer.shadowColor = UIColor.black.cgColor; layer.shadowOpacity = 0.18; layer.shadowRadius = 14; layer.shadowOffset = CGSize(width: 0, height: 4)
         for r in rows {
             addSubview(r)
-            r.addAction(UIAction { [unowned self] _ in onPick?(r.split) }, for: .touchUpInside)
+            let split = r.split   // not the row: the row would hold its own action (CodeRabbit on #173)
+            r.addAction(UIAction { [unowned self] _ in onPick?(split) }, for: .touchUpInside)
         }
         addSubview(line)
         refresh()

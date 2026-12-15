@@ -99,6 +99,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             return self.vietnameseKeyOdds(compute: false).map { ($0, true) }
         }
         keyboard.wordEnds = { [unowned self] letter in self.wordEnds(before: letter) }
+        keyboard.globeMade = { [unowned self] b in
+            b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        }
+        keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboard)
         NSLayoutConstraint.activate([
@@ -609,6 +613,23 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     // MARK: suggestions and auto-correct
+
+    /// The keys moved under a word being typed (Full ⇄ Split, the Duo folded, opened or turned): each touch moves
+    /// with the key it was on, to the same spot on it, so the word's touches and the keys they're scored on stay one
+    /// layout and keep what they say (CodeRabbit on #173).
+    private func moveTouches(from before: [VKKeyRect], to after: [VKKeyRect]) {
+        for i in wordXs.indices where !wordXs[i].isNaN {
+            guard let p = Self.moved(wordXs[i], wordYs[i], from: before, to: after) else { continue }
+            wordXs[i] = p.x; wordYs[i] = p.y
+        }
+    }
+    /// A touch at (x, y) on the keys `before`: the same spot on the same letter's key in `after`.
+    static func moved(_ x: Float, _ y: Float, from before: [VKKeyRect], to after: [VKKeyRect]) -> (x: Float, y: Float)? {
+        func d(_ k: VKKeyRect) -> Float { hypotf(k.x + k.w / 2 - x, k.y + k.h / 2 - y) }
+        guard let k = before.min(by: { d($0) < d($1) }), k.w > 0, k.h > 0,
+              let n = after.first(where: { $0.letter == k.letter }) else { return nil }
+        return (n.x + (x - k.x) / k.w * n.w, n.y + (y - k.y) / k.h * n.h)
+    }
 
     private func clearWord() {
         wordPrefix = ""; wordXs = []; wordYs = []; wordCaps = 0
