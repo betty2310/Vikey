@@ -58,6 +58,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// where each was touched and how many were capitals.
     private var wordPrefix = ""
     private var wordXs: [Float] = [], wordYs: [Float] = []
+    private var wordKeys: [CChar] = []   // the key each touch stays on when the keys move (0: not moved yet)
     private var wordCaps = 0
     private var candidates: [VKCandidate] = []     // for the strip; [0] is what auto-correct would use
     private var willCorrect = false
@@ -447,7 +448,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 wordPrefix.append(ch)
                 let t = keyboard.lastTapPoint ?? CGPoint(x: CGFloat.nan, y: .nan)
                 keyboard.lastTapPoint = nil
-                wordXs.append(Float(t.x)); wordYs.append(Float(t.y))
+                wordXs.append(Float(t.x)); wordYs.append(Float(t.y)); wordKeys.append(0)
                 if keyboard.layer_ == .letters && keyboard.shift != .off { wordCaps += 1 }
             } else { clearWord() }
             var s = c
@@ -553,7 +554,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func backspace() {
         if !wordPrefix.isEmpty {   // every delete shortens the word, a held Delete too ("isnt", held back to "i", + t is "it")
-            wordPrefix.removeLast(); wordXs.removeLast(); wordYs.removeLast()
+            wordPrefix.removeLast(); wordXs.removeLast(); wordYs.removeLast(); wordKeys.removeLast()
             wordCaps = min(wordCaps, wordPrefix.count)
         }
         let e = driver.backspace(at: now)
@@ -618,21 +619,29 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// with the key it was on, to the same spot on it, so the word's touches and the keys they're scored on stay one
     /// layout and keep what they say (CodeRabbit on #173).
     private func moveTouches(from before: [VKKeyRect], to after: [VKKeyRect]) {
-        for i in wordXs.indices where !wordXs[i].isNaN {
-            guard let p = Self.moved(wordXs[i], wordYs[i], from: before, to: after) else { continue }
+        for i in wordXs.indices where !wordXs[i].isNaN && i < wordKeys.count {
+            guard let p = Self.moved(wordXs[i], wordYs[i], key: &wordKeys[i], from: before, to: after) else { continue }
             wordXs[i] = p.x; wordYs[i] = p.y
         }
     }
-    /// A touch at (x, y) on the keys `before`: the same spot on the same letter's key in `after`.
-    static func moved(_ x: Float, _ y: Float, from before: [VKKeyRect], to after: [VKKeyRect]) -> (x: Float, y: Float)? {
-        func d(_ k: VKKeyRect) -> Float { hypotf(k.x + k.w / 2 - x, k.y + k.h / 2 - y) }
-        guard let k = before.min(by: { d($0) < d($1) }), k.w > 0, k.h > 0,
-              let n = after.first(where: { $0.letter == k.letter }) else { return nil }
+    /// A touch at (x, y) on the keys `before`: the same spot on the same key in `after`. `key` is that key's letter,
+    /// found once (the key the touch is in, else the nearest) and kept: moved there and back, a touch is back where
+    /// it was, even near a corner, closer to another key's centre (CodeRabbit on #173).
+    static func moved(_ x: Float, _ y: Float, key: inout CChar, from before: [VKKeyRect], to after: [VKKeyRect]) -> (x: Float, y: Float)? {
+        if key == 0 {
+            func d(_ k: VKKeyRect) -> Float { hypotf(k.x + k.w / 2 - x, k.y + k.h / 2 - y) }
+            let inside = before.first { x >= $0.x && x < $0.x + $0.w && y >= $0.y && y < $0.y + $0.h }
+            guard let k = inside ?? before.min(by: { d($0) < d($1) }) else { return nil }
+            key = k.letter
+        }
+        let letter = key
+        guard let k = before.first(where: { $0.letter == letter }), k.w > 0, k.h > 0,
+              let n = after.first(where: { $0.letter == letter }) else { return nil }
         return (n.x + (x - k.x) / k.w * n.w, n.y + (y - k.y) / k.h * n.h)
     }
 
     private func clearWord() {
-        wordPrefix = ""; wordXs = []; wordYs = []; wordCaps = 0
+        wordPrefix = ""; wordXs = []; wordYs = []; wordKeys = []; wordCaps = 0
         candidates = []; willCorrect = false; pendingFix = nil
         keyboard?.suggestions = []
     }

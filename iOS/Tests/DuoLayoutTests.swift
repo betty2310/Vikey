@@ -172,15 +172,51 @@ final class DuoLayoutTests: XCTestCase {
         func rect(_ r: [VKKeyRect], _ c: Character) -> VKKeyRect { r.first { $0.letter == CChar(c.asciiValue!) }! }
         for c in "qgvpm" {   // a touch a quarter in from a key's left and top edge stays a quarter in, on the same letter
             let f = rect(full, c), s = rect(split, c)
-            let p = try XCTUnwrap(KeyboardViewController.moved(f.x + f.w / 4, f.y + f.h / 4, from: full, to: split))
+            var key: CChar = 0
+            let p = try XCTUnwrap(KeyboardViewController.moved(f.x + f.w / 4, f.y + f.h / 4, key: &key, from: full, to: split))
             XCTAssertEqual(p.x, s.x + s.w / 4, accuracy: 0.01, "\(c)")
             XCTAssertEqual(p.y, s.y + s.h / 4, accuracy: 0.01, "\(c)")
+        }
+        for c in "lpqam" {   // there and back, near a corner (closer to another key's centre): back where it was
+            let f = rect(full, c)
+            for (dx, dy) in [(Float(0.98), Float(0.02)), (0.02, 0.98), (0.98, 0.98), (0.02, 0.02)] {
+                let x = f.x + f.w * dx, y = f.y + f.h * dy
+                var key: CChar = 0
+                let s = try XCTUnwrap(KeyboardViewController.moved(x, y, key: &key, from: full, to: split))
+                let back = try XCTUnwrap(KeyboardViewController.moved(s.x, s.y, key: &key, from: split, to: full))
+                XCTAssertEqual(key, f.letter, "\(c): stays on the key it was in")
+                XCTAssertEqual(back.x, x, accuracy: 0.001, "\(c)"); XCTAssertEqual(back.y, y, accuracy: 0.001, "\(c)")
+            }
         }
         KeyboardView.splitPref = false
         kb.setNeedsLayout(); kb.layoutIfNeeded()
         XCTAssertEqual(moves.count, 2, "and back")
         kb.setNeedsLayout(); kb.layoutIfNeeded()
         XCTAssertEqual(moves.count, 2, "a layout that moves nothing says nothing")
+    }
+
+    /// A word under way, 123, Full ⇄ Split there, back to ABC: the move is heard on the way back, from the letters
+    /// last shown to the new ones (CodeRabbit on #173). Both ways.
+    func testSwitchingOnThe123PageMovesTheWordsTouches() throws {
+        for startSplit in [false, true] {
+            KeyboardView.splitPref = startSplit
+            let kb = keyboard(Self.postures[3])
+            var moves: [([VKKeyRect], [VKKeyRect])] = []
+            kb.keysMoved = { moves.append(($0, $1)) }
+            let first = kb.keyRects
+            kb.layer_ = .numbers
+            kb.layoutIfNeeded()
+            KeyboardView.splitPref = !startSplit
+            kb.setNeedsLayout(); kb.layoutIfNeeded()
+            XCTAssertTrue(moves.isEmpty, "no letters on the 123 page")
+            kb.layer_ = .letters
+            kb.layoutIfNeeded()
+            XCTAssertEqual(moves.count, 1, "split \(startSplit) → \(!startSplit)")
+            let m = try XCTUnwrap(moves.first)
+            XCTAssertEqual(m.0.map(\.x), first.map(\.x))
+            XCTAssertEqual(m.1.map(\.x), kb.keyRects.map(\.x))
+            XCTAssertNotEqual(m.0.map(\.x), m.1.map(\.x))
+        }
     }
 
     /// Split open sideways, then a narrower window (beside another app): one block again, no right-half shift left
