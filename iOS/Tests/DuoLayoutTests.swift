@@ -36,6 +36,20 @@ final class DuoLayoutTests: XCTestCase {
                 bottom: [(85, 64), (159, 64), (233, 63.7), (306.7, 411.3), (728, 138)], radius: 12.5, accuracy: 0.6),
     ]
 
+    /// Apple's bottom row with 123 half a key wider (Tony kept hitting the globe, build 78): the globe, emoji and the
+    /// space bar's start move right by half the row's pitch, the space bar is that much shorter. Return stays.
+    static func widened(_ apple: [(CGFloat, CGFloat)]) -> [(CGFloat, CGFloat)] {
+        let half = (apple[1].0 - apple[0].0) / 2
+        return apple.enumerated().map { i, k in
+            switch i {
+            case 0: return (k.0, k.1 + half)
+            case 1, 2: return (k.0 + half, k.1)
+            case 3: return (k.0 + half, k.1 - half)
+            default: return k
+            }
+        }
+    }
+
     private func keyboard(_ p: Posture, field: UIKeyboardType = .default) -> KeyboardView {
         DuoLayout.screenForTests = p.screen
         let kb = KeyboardView(frame: CGRect(x: 0, y: 0, width: p.width, height: KeyboardView.keyboardHeight(compactHeight: false, width: p.width)))
@@ -61,7 +75,7 @@ final class DuoLayoutTests: XCTestCase {
             size(shift.width, p.shift, "shift"); size(del.width, p.shift, "delete"); near(del.maxX, p.deleteRight, "delete's right edge")
             let bottom = row(kb, at: q.minY + 3 * d.pitch)
             XCTAssertEqual(bottom.map(\.kind), [.layer(.numbers), .globe, .emoji, .space, .returnKey], p.name)
-            for (k, want) in zip(bottom, p.bottom) { near(k.frame.minX, want.0, "\(k.kind) x"); size(k.frame.width, want.1, "\(k.kind) width") }
+            for (k, want) in zip(bottom, Self.widened(p.bottom)) { near(k.frame.minX, want.0, "\(k.kind) x"); size(k.frame.width, want.1, "\(k.kind) width") }
             // the rows: Apple's last row ends this far above our window's bottom, the keys as tall as on Tony's Duo
             XCTAssertEqual(kb.bounds.height - (q.minY + 3 * d.pitch + d.keyH), d.bottom, accuracy: 0.01, p.name)
             XCTAssertEqual(q.height, d.keyH, accuracy: 0.01, p.name)
@@ -101,7 +115,7 @@ final class DuoLayoutTests: XCTestCase {
         near(shift.minX, 85, "shift"); XCTAssertEqual(shift.width, 64, accuracy: 0.3); near(del.minX, 802, "delete"); XCTAssertEqual(del.width, 64, accuracy: 0.3)
         let bottom = row(kb, at: all("q")[0].minY + 3 * DuoLayout.current(width: p.width)!.pitch)
         XCTAssertEqual(bottom.map(\.kind), [.layer(.numbers), .globe, .emoji, .space, .space, .returnKey])
-        let want: [(CGFloat, CGFloat)] = [(85, 41.7), (136.7, 42), (188.7, 41.7), (240.3, 116.7), (588, 200.3), (798.3, 67.7)]
+        let want: [(CGFloat, CGFloat)] = Self.widened([(85, 41.7), (136.7, 42), (188.7, 41.7), (240.3, 116.7)]) + [(588, 200.3), (798.3, 67.7)]
         for (k, w) in zip(bottom, want) { near(k.frame.minX, w.0, "\(k.kind) x"); XCTAssertEqual(k.frame.width, w.1, accuracy: 0.6, "\(k.kind) width") }
         XCTAssertEqual(kb.subviews.compactMap { $0 as? KeyCap }.first { $0.label.text == "q" }?.layer.cornerRadius ?? 0, 14.4, accuracy: 0.01)
         checkKeys(kb, "split")
@@ -303,6 +317,10 @@ final class DuoLayoutTests: XCTestCase {
                             let s = try XCTUnwrap(frame(kb, .space), what)
                             XCTAssertGreaterThan(s.width, 60, what)
                         }
+                        // 123 (letters) and ABC (123, #+= pages): half a key wider than the globe beside them
+                        let g = try XCTUnwrap(frame(kb, .globe), what)
+                        let l = try XCTUnwrap(kb.capFramesForTests.first { if case .layer = $0.kind { return abs($0.frame.minY - g.minY) < 1 }; return false }, what)
+                        XCTAssertGreaterThan(l.frame.width, g.width * 1.4, what)
                     }
                 }
             }
@@ -323,19 +341,20 @@ final class DuoLayoutTests: XCTestCase {
         for split in [false, true] {
             KeyboardView.splitPref = split
             for p in Self.postures where !split || p.name == "open sideways" {
-                for dark in [false, true] {
+                for dark in [false, true] { for layer in [KeyboardView.Layer.letters, .numbers] {
                     let kb = keyboard(p)
                     kb.languageShort = "VI"; kb.languageTitle = "Tiếng Việt"
                     kb.dark = dark
+                    kb.layer_ = layer
                     kb.layoutIfNeeded()
                     let img = UIGraphicsImageRenderer(bounds: kb.bounds).image { ctx in
                         (dark ? UIColor(white: 0.12, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)).setFill(); ctx.fill(kb.bounds)
                         kb.layer.render(in: ctx.cgContext)
                     }
                     try? FileManager.default.createDirectory(atPath: "/tmp/claude-501/duo", withIntermediateDirectories: true)
-                    let name = "\(p.name.replacingOccurrences(of: " ", with: "_"))\(split ? "_split" : "")\(dark ? "_dark" : "")"
+                    let name = "\(p.name.replacingOccurrences(of: " ", with: "_"))\(split ? "_split" : "")\(layer == .numbers ? "_123" : "")\(dark ? "_dark" : "")"
                     try? img.pngData()?.write(to: URL(fileURLWithPath: "/tmp/claude-501/duo/\(name).png"))
-                }
+                } }
             }
         }
     }
