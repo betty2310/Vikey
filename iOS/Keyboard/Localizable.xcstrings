@@ -320,6 +320,54 @@
      }
     }
    }
+  },
+  "Bố cục bàn phím" : {
+   "localizations" : {
+    "en" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Keyboard layout"
+     }
+    },
+    "vi" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Bố cục bàn phím"
+     }
+    }
+   }
+  },
+  "Đầy đủ" : {
+   "localizations" : {
+    "en" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Full"
+     }
+    },
+    "vi" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Đầy đủ"
+     }
+    }
+   }
+  },
+  "Tách đôi" : {
+   "localizations" : {
+    "en" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Split"
+     }
+    },
+    "vi" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Tách đôi"
+     }
+    }
+   }
   }
  },
  "version": "1.0"

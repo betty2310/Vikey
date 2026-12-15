@@ -154,7 +154,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if keyboard.haptics { keyboard.feedback.start() }
         if Diag.on { startStallWatch() }
         if Diag.on {
-            KBLog.add("open: fullAccess=\(hasFullAccess) haptics=\(keyboard.haptics) field=\(proxy.keyboardType?.rawValue ?? -1) return=\(proxy.returnKeyType?.rawValue ?? -1) width=\(Int(view.bounds.width)) screen=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
+            KBLog.add("open: fullAccess=\(hasFullAccess) haptics=\(keyboard.haptics) field=\(proxy.keyboardType?.rawValue ?? -1) return=\(proxy.returnKeyType?.rawValue ?? -1) width=\(Int(view.bounds.width)) screen=\(Int(DuoLayout.screen.width))x\(Int(DuoLayout.screen.height)) main=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
         }
     }
 
@@ -205,6 +205,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillLayoutSubviews() {
+        if let s = view.window?.screen.bounds.size, s.width > 0 { DuoLayout.windowScreen = s }   // before the height is worked out
         super.viewWillLayoutSubviews()
         keyboard.showsGlobe = needsInputModeSwitchKey
         if let g = keyboard.globeButton {

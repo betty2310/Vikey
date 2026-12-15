@@ -96,10 +96,22 @@ final class KeyboardView: UIView {
     /// then types space).
     var wordEnds: ((String) -> Bool)?
     private var letterRects: [VKKeyRect] = []
-    var keyRects: [VKKeyRect] { letterRects }
+    /// The letters' keys for the word models (auto-correct). Split: as one block, the right block moved back next to
+    /// the left one, each letter once, so a G typed on either half is the same G. Touches count the same way (lastTapPoint).
+    var keyRects: [VKKeyRect] {
+        guard splitShift != 0 else { return letterRects }
+        var seen = Set<CChar>(), out: [VKKeyRect] = []
+        for var r in letterRects where seen.insert(r.letter).inserted {
+            if CGFloat(r.x) > splitMid { r.x -= Float(splitShift) }
+            out.append(r)
+        }
+        return out
+    }
+    private func joined(_ p: CGPoint) -> CGPoint { p.x > splitMid ? CGPoint(x: p.x - splitShift, y: p.y) : p }
+    private func dist(_ v: UIView, _ p: CGPoint) -> CGFloat { hypot(v.frame.midX - p.x, v.frame.midY - p.y) }
     /// Every key on show and where (tests: the tap-area bench).
     var capFramesForTests: [(kind: KeyKind, frame: CGRect)] { keys.filter { !$0.view.isHidden }.map { ($0.def.kind, $0.view.frame) } }
-    private var letterCaps: [Character: KeyCap] = [:]
+    private var letterCaps: [Character: [KeyCap]] = [:]   // split: G and V have two
     private let diagLabel = UILabel()
     var diagnostics: String? {
         didSet { diagLabel.text = diagnostics; diagLabel.isHidden = diagnostics == nil }
@@ -149,6 +161,28 @@ final class KeyboardView: UIView {
         UserDefaults.standard.set(now, forKey: key)
         mark.playIntro()
     }
+    /// The Duo's system keyboard measured (DuoLayout.swift): nil on other screens and other widths.
+    private var duo: DuoLayout? { DuoLayout.current(width: width) }
+    /// Split keyboard, the Duo open sideways: Apple's ••• › Full / Split (Tony, 2026-12-15). Saved.
+    static var splitPref: Bool = UserDefaults.standard.bool(forKey: "splitKeyboard") {
+        didSet { UserDefaults.standard.set(splitPref, forKey: "splitKeyboard") }
+    }
+    private var splitOn: Bool { Self.splitPref && showsMore }
+    /// What the keys were made for (the Duo's key order, split): a change remakes them.
+    private var layoutStyle: Int { (duo != nil ? 1 : 0) + (splitOn ? 2 : 0) }
+    private var builtStyle = -1
+    /// Split: the right block's keys are this far right of where they'd be in one block (touches on them count from
+    /// there, for the fat-finger and auto-correct models), and everything right of `splitMid` is in the right block.
+    private var splitShift: CGFloat = 0
+    private var splitMid = CGFloat.infinity
+    private var splitRight: CGFloat = 0   // the right block's left edge
+    private var laidOutSize = CGSize.zero   // the size the keys' frames were made for
+    /// The ••• in the strip's corner (open sideways): Full / Split, like Apple's.
+    let moreButton = UIButton(type: .custom)
+    private let splitMenu = SplitMenuView()
+    /// Split needs the ••• to undo it: only with the strip on (no strip, no room for it, Full).
+    private var showsMore: Bool { duo?.posture == .openSide && Self.barOn && Self.searchTop == nil && layer_ != .numpad }
+
     static let pillH: CGFloat = 38
     static let barH: CGFloat = 44
     /// The corner of the glass iOS puts the keyboard in (measured, iOS 26.5: 80 px at 3x). Anything in a corner
@@ -171,9 +205,18 @@ final class KeyboardView: UIView {
     /// the space bar no room at all, a Duo user, 2026-12-14).
     static func wide(_ width: CGFloat?, compactHeight: Bool = false) -> Bool { !compactHeight && (width ?? portraitWidth) >= 600 }
     static func tall(_ width: CGFloat?, compactHeight: Bool = false) -> Bool { !compactHeight && (width ?? portraitWidth) >= 428 }
-    static func side(_ width: CGFloat?, compactHeight: Bool = false) -> CGFloat { wide(width, compactHeight: compactHeight) ? 10.6 : 6.67 }
-    static func gap(_ width: CGFloat?, compactHeight: Bool = false) -> CGFloat { wide(width, compactHeight: compactHeight) ? 8.9 : 6 }
+    static func side(_ width: CGFloat?, compactHeight: Bool = false) -> CGFloat {
+        DuoLayout.current(width: width)?.side ?? (wide(width, compactHeight: compactHeight) ? 10.6 : 6.67)
+    }
+    static func gap(_ width: CGFloat?, compactHeight: Bool = false) -> CGFloat {
+        DuoLayout.current(width: width)?.gap ?? (wide(width, compactHeight: compactHeight) ? 8.9 : 6)
+    }
     static func metrics(compactHeight: Bool, width: CGFloat? = nil) -> (top: CGFloat, keyH: CGFloat, pitch: CGFloat, bottom: CGFloat) {
+        if let d = DuoLayout.current(width: width) {   // the Duo's system keyboard, measured
+            if let t = searchTop { return (top: t, keyH: d.keyH, pitch: d.pitch, bottom: d.bottom) }
+            let dh = diagH(compactHeight: compactHeight)
+            return (top: dh + (barOn ? d.top : max(8, d.top - barH)), keyH: d.keyH, pitch: d.pitch, bottom: d.bottom)
+        }
         let wideKeys = wide(width, compactHeight: compactHeight), tallKeys = tall(width, compactHeight: compactHeight)
         let keyH: CGFloat = wideKeys ? 49.4 : tallKeys ? 45 : 43, pitch: CGFloat = wideKeys ? 63.9 : tallKeys ? 56 : 54
         if let t = searchTop { return compactHeight ? (top: t, keyH: 34, pitch: 40, bottom: 4) : (top: t, keyH: keyH, pitch: pitch, bottom: 3) }
@@ -201,39 +244,85 @@ final class KeyboardView: UIView {
         // not .clear: iOS doesn't deliver touches on fully transparent parts of a keyboard,
         // so taps in the gaps between keys were lost
         backgroundColor = UIColor.black.withAlphaComponent(0.001)
+        moreButton.setImage(UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
+        moreButton.addTarget(self, action: #selector(toggleSplitMenu), for: .touchUpInside)
+        moreButton.accessibilityLabel = String(localized: "Bố cục bàn phím")
+        splitMenu.onPick = { [unowned self] split in
+            splitMenu.isHidden = true
+            guard split != Self.splitPref else { return }
+            Self.splitPref = split
+            rebuild()
+        }
         rebuild()
     }
     required init?(coder: NSCoder) { fatalError() }
 
     // MARK: layout
 
-    private func rowKinds() -> [[KeyKind]] {
+    private func rowKinds() -> [[KeyKind]] { rowLayout().map { $0.left + $0.right } }
+    /// Each row's keys. Split: the left block's and the right block's, like Apple's split keyboard: G and V on both
+    /// halves, "?" on both on the 123 and #+= pages, a space bar on each side.
+    private func rowLayout() -> [(left: [KeyKind], right: [KeyKind])] {
         func chars(_ s: String) -> [KeyKind] { s.map { .char(String($0)) } }
         // the system's email, URL, web search and Twitter layouts have no emoji key: room for @ . / .com and the space bar
         let special = layer_ == .letters && [.emailAddress, .URL, .webSearch, .twitter].contains(fieldType)
-        var bottom: [KeyKind] = [layer_ == .letters ? .layer(.numbers) : .layer(.letters)] + (special ? [] : [.emoji])
-        if showsGlobe { bottom.append(.globe) }
-        bottom.append(.language)
-        switch (layer_, fieldType) {   // like the system keyboard's email, URL, web search and Twitter layouts
-        case (.letters, .emailAddress): bottom += [.space, .char("@"), .char(".")]
-        case (.letters, .URL): bottom += [.char("."), .char("/"), .char(".com")]
-        case (.letters, .webSearch): bottom += [.space, .char(".")]
-        case (.letters, .twitter): bottom += [.space, .char("@"), .char("#")]
-        default: bottom.append(.space)
+        var lead: [KeyKind] = [layer_ == .letters ? .layer(.numbers) : .layer(.letters)]
+        if duo != nil {   // the Duo's system keyboard: 123, globe, emoji
+            if showsGlobe { lead.append(.globe) }
+            if !special { lead.append(.emoji) }
+        } else {
+            if !special { lead.append(.emoji) }
+            if showsGlobe { lead.append(.globe) }
         }
-        bottom.append(.returnKey)
-        switch layer_ {
-        case .numpad:
+        lead.append(.language)
+        var tail: [KeyKind]   // the space bar and what follows it, before return
+        switch (layer_, fieldType) {   // like the system keyboard's email, URL, web search and Twitter layouts
+        case (.letters, .emailAddress): tail = [.space, .char("@"), .char(".")]
+        case (.letters, .URL): tail = [.char("."), .char("/"), .char(".com")]
+        case (.letters, .webSearch): tail = [.space, .char(".")]
+        case (.letters, .twitter): tail = [.space, .char("@"), .char("#")]
+        default: tail = [.space]
+        }
+        if layer_ == .numpad {
             let left: KeyKind? = fieldType == .decimalPad ? .char(Locale.current.decimalSeparator ?? ".")
                 : fieldType == .phonePad ? .char("+") : nil
-            return [chars("123"), chars("456"), chars("789"), (left.map { [$0] } ?? []) + [.char("0"), .backspace]]
-        case .letters: return [chars("qwertyuiop"), chars("asdfghjkl"), [.shift] + chars("zxcvbnm") + [.backspace], bottom]
-        case .numbers: return [chars("1234567890"), chars("-/:;()$&@\""), [.layer(.symbols)] + chars(".,?!'") + [.backspace], bottom]
-        case .symbols: return [chars("[]{}#%^*+="), chars("_\\|~<>€£¥•"), [.layer(.numbers)] + chars(".,?!'") + [.backspace], bottom]
+            return [chars("123"), chars("456"), chars("789"), (left.map { [$0] } ?? []) + [.char("0"), .backspace]].map { ($0, []) }
+        }
+        guard splitOn else {
+            let bottom = lead + tail + [.returnKey]
+            switch layer_ {
+            case .letters: return [chars("qwertyuiop"), chars("asdfghjkl"), [.shift] + chars("zxcvbnm") + [.backspace], bottom].map { ($0, []) }
+            case .numbers: return [chars("1234567890"), chars("-/:;()$&@\""), [.layer(.symbols)] + chars(".,?!'") + [.backspace], bottom].map { ($0, []) }
+            default: return [chars("[]{}#%^*+="), chars("_\\|~<>€£¥•"), [.layer(.numbers)] + chars(".,?!'") + [.backspace], bottom].map { ($0, []) }
+            }
+        }
+        // split: a space bar ends the left block and starts the right one (a URL field has none: its keys go right)
+        let bottom: (left: [KeyKind], right: [KeyKind]) = tail.first == .space
+            ? (lead + [.space], tail + [.returnKey]) : (lead, tail + [.returnKey])
+        switch layer_ {
+        case .letters:
+            return [(chars("qwert"), chars("yuiop")), (chars("asdfg"), chars("ghjkl")),
+                    ([.shift] + chars("zxcv"), chars("vbnm") + [.backspace]), bottom]
+        case .numbers:
+            return [(chars("12345"), chars("67890")), (chars("-/:;("), chars(")$&@\"")),
+                    ([.layer(.symbols)] + chars(".,?"), chars("?!'") + [.backspace]), bottom]
+        default:
+            return [(chars("[]{}#"), chars("%^*+=")), (chars("_\\|~<"), chars(">€£¥•")),
+                    ([.layer(.numbers)] + chars(".,?"), chars("?!'") + [.backspace]), bottom]
         }
     }
 
     private func rebuild() {
+        makeKeys()
+        // frames now, not at the next layout pass: a touch that comes first (a slide off ABC/123, the next tap of
+        // fast typing) found every new key at zero size and was dropped
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    /// The keys for this layer, field and layout (the Duo's key order, split). Their frames come in layoutSubviews.
+    private func makeKeys() {
+        builtStyle = layoutStyle
         keys.forEach { $0.view.removeFromSuperview() }
         keys = []
         globeButton?.removeFromSuperview(); globeButton = nil
@@ -259,18 +348,42 @@ final class KeyboardView: UIView {
         bar.onNudge = { [unowned self] k in self.onNudge?(k, true); self.bar.hideNudge(); self.openVikeyApp(k.rawValue) }
         bar.onNudgeClosed = { [unowned self] k in self.onNudge?(k, false) }
         addSubview(mark)
+        addSubview(moreButton)
         addSubview(popup); popup.isHidden = true
         addSubview(alternates); alternates.isHidden = true
+        addSubview(splitMenu); splitMenu.isHidden = true
         setFonts()
         refreshLabels()
-        // frames now, not at the next layout pass: a touch that comes first (a slide off ABC/123, the next tap of
-        // fast typing) found every new key at zero size and was dropped
-        setNeedsLayout()
-        layoutIfNeeded()
+    }
+
+    /// The VI/EN pill in the strip's corner. On the Duo: 32 pt tall, centred in the strip (from the glass's top edge,
+    /// 5.35 pt above our window, down to the first row), its left edge on the first key's (Tony on build 75's, pressed
+    /// into the corner and onto Q: "This is ugly"). Open sideways the ••• comes first, as on Apple's keyboard.
+    private func cornerRect(_ firstRow: CGFloat) -> CGRect {
+        let dh = Self.diagH(compactHeight: compactHeight)
+        guard let d = duo else {
+            let side = Self.side(width, compactHeight: compactHeight)   // concentric with the glass's corner
+            return CGRect(x: side, y: dh + side, width: langTopWidth, height: Self.pillH)
+        }
+        let h: CGFloat = 32, mid = (dh - DuoLayout.glassAbove + firstRow) / 2
+        return CGRect(x: d.side + (showsMore ? Self.moreW + 2 : 0), y: (mid - h / 2).rounded(), width: langTopWidth, height: h)
+    }
+    static let moreW: CGFloat = 34
+
+    @objc private func toggleSplitMenu() {
+        splitMenu.isHidden.toggle()
+        guard !splitMenu.isHidden else { return }
+        splitMenu.split = Self.splitPref
+        splitMenu.dark = dark
+        let size = splitMenu.sizeThatFits(bounds.size)
+        splitMenu.frame = CGRect(x: moreButton.frame.minX, y: moreButton.frame.maxY + 4, width: size.width, height: size.height)
+        bringSubviewToFront(splitMenu)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let s = window?.screen.bounds.size, s.width > 0 { DuoLayout.windowScreen = s }
+        if builtStyle != layoutStyle { makeKeys(); splitMenu.isHidden = true }   // the Duo folded or opened, or turned
         let W = bounds.width
         var m = Self.metrics(compactHeight: compactHeight, width: width)
         // less height than the rows need (iOS kept the folded Duo's height when it opened under the keyboard): the
@@ -298,6 +411,8 @@ final class KeyboardView: UIView {
                     frames.append(CGRect(x: side + CGFloat(cols[i]) * (kw + g), y: top + CGFloat(r) * (kh + g), width: kw, height: kh))
                 }
             }
+        } else if let d = duo {
+            frames = duoFrames(d, m: m)
         } else {
         for (r, row) in rows.enumerated() {
             let y = m.top + CGFloat(r) * m.pitch
@@ -352,9 +467,7 @@ final class KeyboardView: UIView {
                     case .returnKey:
                         frames.append(rect(W - side - ret, ret))
                     case .language where langTop:   // up in the strip's corner: the bottom row gets its room
-                        // inset the side margin from the top and the left, so it's concentric with the corner
-                        let dh = Self.diagH(compactHeight: compactHeight)
-                        frames.append(CGRect(x: side, y: dh + side, width: langTopWidth, height: Self.pillH))
+                        frames.append(cornerRect(m.top))
                     case .char:
                         frames.append(rect(x, charW)); x += charW + gap
                     default:
@@ -369,9 +482,13 @@ final class KeyboardView: UIView {
         diagLabel.frame = CGRect(x: 8, y: 2, width: W - 16, height: max(dh - 4, 20))
         bar.isHidden = !Self.barOn || Self.searchTop != nil || layer_ == .numpad
         diagLabel.isHidden = diagnostics == nil || Self.searchTop != nil   // the emoji search field sits there
-        let barX = side + (langTop ? langTopWidth + 8 : 0)
-        let barY = langTop ? dh + side + Self.pillH / 2 - (Self.barH - 4) / 2 : dh + 2   // centred on the pill
+        let corner = cornerRect(m.top)
+        var barX = langTop ? corner.maxX + 8 : showsMore ? side + Self.moreW + 2 : side
+        if splitOn { barX = max(barX, splitRight) }   // the suggestions over the right half, like Apple's
+        let barY = langTop ? corner.midY - (Self.barH - 4) / 2 : dh + 2   // centred on the pill
         bar.frame = CGRect(x: barX, y: barY, width: W - side - barX, height: Self.barH - 4)
+        moreButton.isHidden = !showsMore
+        if showsMore { moreButton.frame = CGRect(x: side, y: corner.midY - 20, width: Self.moreW, height: 40) }
         bar.showsBrand = !Self.markOn
         mark.isHidden = !(Self.markOn && langTop)
         if !mark.isHidden {
@@ -381,11 +498,17 @@ final class KeyboardView: UIView {
                 v.normalColor = .clear; v.pressedColor = .clear; v.layer.shadowOpacity = 0
                 if v.backgroundColor != .clear { v.backgroundColor = .clear }
             }
-            mark.frame = CGRect(x: side, y: dh + side, width: W - 2 * side, height: Self.pillH)
+            mark.frame = CGRect(x: corner.minX, y: corner.minY, width: W - side - corner.minX, height: corner.height)
             mark.pillWidth = langTopWidth
             mark.dark = dark
             mark.setLanguage(vietnamese: languageShort == "VI", animated: false)
         }
+        // the keys' corners: Apple's are rounder on the Duo (Tony: "not as round as the iOS keyboard")
+        let radius = splitOn ? DuoLayout.Split.radius : duo?.radius ?? 8.5
+        for (def, v) in keys where !(def.kind == .language && langTop) && v.layer.cornerRadius != radius {
+            v.layer.cornerRadius = radius; v.setNeedsLayout()
+        }
+        laidOutSize = bounds.size
         letterRects = []; letterCaps = [:]
         for i in keys.indices where i < frames.count {
             keys[i].def.frame = frames[i]
@@ -394,10 +517,131 @@ final class KeyboardView: UIView {
             if layer_ == .letters, case .char(let c) = keys[i].def.kind, let ch = c.first, let a = ch.asciiValue, ch.isLetter {
                 let f = frames[i]
                 letterRects.append(VKKeyRect(letter: CChar(bitPattern: a), x: Float(f.minX), y: Float(f.minY), w: Float(f.width), h: Float(f.height)))
-                letterCaps[ch] = keys[i].view
+                letterCaps[ch, default: []].append(keys[i].view)
             }
         }
     }
+
+    /// The keys' frames on the Duo, as Apple's keyboard has them there (DuoLayout). In rowKinds() order.
+    private func duoFrames(_ d: DuoLayout, m: (top: CGFloat, keyH: CGFloat, pitch: CGFloat, bottom: CGFloat)) -> [CGRect] {
+        let W = bounds.width, side = d.side, gap = d.gap, key = d.key, fn = d.function, pitch = key + gap
+        var frames: [CGRect] = []
+        func rect(_ r: Int, _ x: CGFloat, _ w: CGFloat) -> CGRect { CGRect(x: x, y: m.top + CGFloat(r) * m.pitch, width: w, height: m.keyH) }
+        let corner = cornerRect(m.top)   // VI/EN, up in the strip
+        let layout = rowLayout()
+        splitShift = 0; splitMid = .infinity
+        if splitOn {
+            // Apple's split keyboard, measured: 47 pt keys on a 57 pt pitch at the full layout's sides; the second
+            // row moves in by half a key on each side, G and V on both halves
+            typealias S = DuoLayout.Split
+            let sp = S.pitch, right0 = W - side - 5 * S.key - 4 * S.gap
+            let leftEnd = side + sp / 2 + 4 * sp + S.key, rightStart = right0 - sp / 2
+            splitShift = right0 - (side + 5 * sp)      // the right block as if it went on from the left one
+            splitMid = (leftEnd + rightStart) / 2; splitRight = rightStart
+            let letters = layer_ == .letters
+            for (r, row) in layout.enumerated() {
+                switch r {
+                case 0, 1:
+                    let x0 = r == 1 && letters ? side + sp / 2 : side, x1 = r == 1 && letters ? rightStart : right0
+                    for i in row.left.indices { frames.append(rect(r, x0 + CGFloat(i) * sp, S.key)) }
+                    for i in row.right.indices { frames.append(rect(r, x1 + CGFloat(i) * sp, S.key)) }
+                case 2:
+                    // shift (#+=, 123), then keys from under Z; on the right keys from under G to M's edge, then delete
+                    let w = letters ? S.key : S.wide, p = w + S.gap
+                    let zX = leftEnd - 4 * sp + S.gap, mEnd = rightStart + 3 * sp + S.key
+                    frames.append(rect(r, side, S.function))
+                    for i in 0..<(row.left.count - 1) { frames.append(rect(r, zX + CGFloat(i) * p, w)) }
+                    let n = row.right.count - 1, x1 = mEnd - CGFloat(n) * p + S.gap
+                    for i in 0..<n { frames.append(rect(r, x1 + CGFloat(i) * p, w)) }
+                    frames.append(rect(r, W - side - S.function, S.function))
+                default:
+                    var x = side
+                    for kind in row.left {
+                        switch kind {
+                        case .language where langTop: frames.append(corner)
+                        case .space:   // to 3 pt short of T's right edge
+                            let end = side + 4 * sp + S.key - S.spaceInset
+                            frames.append(rect(r, x, max(S.small, end - x)))
+                        default: frames.append(rect(r, x, S.small)); x += S.small + S.gap
+                        }
+                    }
+                    // the space bar from 3 pt left of Y, any @ . keys after it, return at the right
+                    let ret = S.returnW, retX = W - side - ret
+                    let chars = row.right.filter(isChar).count, hasSpace = row.right.contains(.space)
+                    let charW = hasSpace ? S.small : (retX - S.gap - right0 - CGFloat(chars - 1) * S.gap) / CGFloat(max(1, chars))
+                    var cx = hasSpace ? retX - CGFloat(chars) * (S.small + S.gap) : right0
+                    for kind in row.right {
+                        switch kind {
+                        case .space:
+                            let x0 = right0 - S.spaceInset
+                            frames.append(rect(r, x0, cx - S.gap - x0))
+                        case .returnKey: frames.append(rect(r, retX, ret))
+                        default: frames.append(rect(r, cx, charW)); cx += charW + S.gap
+                        }
+                    }
+                }
+            }
+            return frames
+        }
+        for (r, pair) in layout.enumerated() {
+            let row = pair.left
+            switch r {
+            case 0, 1:
+                let x0 = r == 1 && row.count == 9 ? side + pitch / 2 : side
+                for i in row.indices { frames.append(rect(r, x0 + CGFloat(i) * pitch, key)) }
+            case 2:
+                frames.append(rect(r, side, fn))
+                let inner = row.count - 2
+                if inner == 7 {
+                    for i in 0..<7 { frames.append(rect(r, side + 1.5 * pitch + CGFloat(i) * pitch, key)) }
+                } else {   // 5 wide punctuation keys between the function keys
+                    let left = side + fn + gap * 2.5, right = W - side - fn - gap * 2.5
+                    let w = (right - left - CGFloat(inner - 1) * gap) / CGFloat(inner)
+                    for i in 0..<inner { frames.append(rect(r, left + CGFloat(i) * (w + gap), w)) }
+                }
+                frames.append(rect(r, W - side - fn, fn))
+            default:
+                let chars = row.filter(isChar).count, hasSpace = row.contains(.space)
+                if d.onGrid {
+                    // folded: on the letter columns. 123, globe, emoji a column each, return the last two columns, any
+                    // @ . keys a column each before it, the space bar the columns between (Apple's, measured)
+                    func col(_ c: Int) -> CGFloat { side + CGFloat(c) * pitch }
+                    let lead = row.filter { !($0 == .language && langTop) && !isChar($0) && $0 != .space && $0 != .returnKey }.count
+                    let retX = col(8), firstChar = hasSpace ? col(8 - chars) : col(lead)
+                    let charW = hasSpace ? key : (retX - gap - firstChar - CGFloat(chars - 1) * gap) / CGFloat(max(1, chars))
+                    var c = 0, cx = firstChar
+                    for kind in row {
+                        switch kind {
+                        case .language where langTop: frames.append(corner)
+                        case .space: frames.append(rect(r, col(c), firstChar - gap - col(c)))
+                        case .returnKey: frames.append(rect(r, retX, W - side - retX))
+                        case .char: frames.append(rect(r, cx, charW)); cx += charW + gap
+                        default: frames.append(rect(r, col(c), key)); c += 1
+                        }
+                    }
+                } else {
+                    // open: 123, globe and emoji a fixed width, return wider, the space bar the rest (Apple's gaps
+                    // here are whole points: 10 open sideways, where the letters' are 10.1)
+                    let ret = d.returnW, small = d.small, retX = W - side - ret, gap = gap.rounded()
+                    let lead = row.filter { !($0 == .language && langTop) && !isChar($0) && $0 != .space && $0 != .returnKey }.count
+                    let firstChar = hasSpace ? retX - CGFloat(chars) * (small + gap) : side + CGFloat(lead) * (small + gap)
+                    let charW = hasSpace ? small : (retX - gap - firstChar - CGFloat(chars - 1) * gap) / CGFloat(max(1, chars))
+                    var x = side, cx = firstChar
+                    for kind in row {
+                        switch kind {
+                        case .language where langTop: frames.append(corner)
+                        case .space: frames.append(rect(r, x, firstChar - gap - x))
+                        case .returnKey: frames.append(rect(r, retX, ret))
+                        case .char: frames.append(rect(r, cx, charW)); cx += charW + gap
+                        default: frames.append(rect(r, x, small)); x += small + gap
+                        }
+                    }
+                }
+            }
+        }
+        return frames
+    }
+    private func isChar(_ k: KeyKind) -> Bool { if case .char = k { return true }; return false }
 
     // MARK: appearance
 
@@ -420,7 +664,7 @@ final class KeyboardView: UIView {
 
     private func setFonts() {
         // Duo: letters 27 (cap height 19 pt against our 16.4 at 23), "123" 18.5 (measured, wide)
-        let w = wide, label: CGFloat = w ? 18.5 : 16
+        let w = wide, label: CGFloat = splitOn ? 15 : w ? 18.5 : 16   // split: Apple's 123 / ABC are smaller
         fontsWide = w
         for (def, v) in keys {
             switch def.kind {
@@ -514,9 +758,21 @@ final class KeyboardView: UIView {
         }
         popup.dark = dark
         alternates.dark = dark
+        moreButton.tintColor = dark ? UIColor(white: 1, alpha: 0.6) : UIColor(red: 0.47, green: 0.47, blue: 0.5, alpha: 1)
+        splitMenu.dark = dark
     }
 
     // MARK: touches
+
+    /// The keys where they are now. Right after the Duo folds, opens or turns, a touch can come before the layout pass
+    /// and find the old layout's keys: the open keyboard's N is under the folded one's delete (Tony: "delete types n").
+    func layoutForTouch() {
+        if bounds.size != laidOutSize {
+            if Diag.on { KBLog.add("touch before layout: \(Int(laidOutSize.width))x\(Int(laidOutSize.height)) → \(Int(bounds.width))x\(Int(bounds.height))") }
+            setNeedsLayout()
+        }
+        layoutIfNeeded()
+    }
 
     func capForTests(at p: CGPoint) -> KeyCap? { cap(at: p) }
     private func cap(at p: CGPoint) -> KeyCap? {
@@ -554,7 +810,8 @@ final class KeyboardView: UIView {
         // only on a letter key: the email/web . @ / .com keys on this page are never swapped for a letter (Tony: . gave n)
         if case .char(let ch) = k, ch.count == 1, ch.first?.isLetter == true, layer_ == .letters, let ctx = wordContext?(), !letterRects.isEmpty {
             let picked = ctx.prefix.lowercased().withCString { VKPickLetter(Float(p.x), Float(p.y), $0, ctx.vietnamese ? 1 : 0, letterRects, Int32(letterRects.count)) }
-            if picked != 0, let pc = letterCaps[Character(UnicodeScalar(UInt8(bitPattern: picked)))], let pk = kind(of: pc) { c = pc; k = pk }
+            if picked != 0, let pc = letterCaps[Character(UnicodeScalar(UInt8(bitPattern: picked)))]?.min(by: { dist($0, p) < dist($1, p) }),
+               let pk = kind(of: pc) { c = pc; k = pk }
         }
         return (c, k)
     }
@@ -585,6 +842,8 @@ final class KeyboardView: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         if CACurrentMediaTime() < quietUntil { return }
+        if !splitMenu.isHidden { splitMenu.isHidden = true; return }   // a tap beside the Full / Split menu closes it
+        layoutForTouch()
         for t in touches {
             let p = t.location(in: self)
             Diag.touches += 1
@@ -674,7 +933,7 @@ final class KeyboardView: UIView {
             switch k {
             case .backspace, .shift, .layer: break   // handled on touch-down
             default:
-                lastTapPoint = touchStart
+                lastTapPoint = joined(touchStart)
                 if Diag.on { Diag.noteTouch(touchStart, under: touchUnder, typed: k) }   // a slide may have moved it
                 delegate?.keyboard(self, didTap: k)
                 if wasSlide, case .char = k { delegate?.keyboard(self, didTap: .layer(.letters)) }
