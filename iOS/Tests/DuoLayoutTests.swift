@@ -234,6 +234,30 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(kb.keyRects.count, 26)
     }
 
+    /// Settings › Glass keys (iOS 26+): every key is glass, the colour only a tint under it; the corner VI/EN pill
+    /// keeps its own look. Off again: the white keys come back. Touches find the same keys either way.
+    func testGlassKeys() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("glass is iOS 26 and later") }
+        defer { KeyboardView.glassKeys = false }
+        for p in [Self.postures[0], Self.postures[3]] {
+            KeyboardView.glassKeys = false
+            let kb = keyboard(p)
+            let plain = kb.capFramesForTests.map { kb.key(at: CGPoint(x: $0.frame.midX, y: $0.frame.midY))?.kind }
+            KeyboardView.glassKeys = true
+            kb.refreshLook()
+            for (kind, f) in kb.capFramesForTests where kind != .language {
+                let cap = try XCTUnwrap(kb.capForTests(at: CGPoint(x: f.midX, y: f.midY)), "\(p.name) \(kind)")
+                XCTAssertTrue(cap.hasGlassForTests, "\(p.name) \(kind): glass")
+                if case .char = kind { XCTAssertEqual(cap.backgroundColor, .clear, "\(p.name) \(kind): the glass is the key") }
+                XCTAssertEqual(cap.layer.shadowOpacity, 0)
+            }
+            XCTAssertEqual(kb.capFramesForTests.map { kb.key(at: CGPoint(x: $0.frame.midX, y: $0.frame.midY))?.kind }, plain, "\(p.name): same keys")
+            KeyboardView.glassKeys = false
+            kb.refreshLook()
+            XCTAssertFalse(kb.capFramesForTests.contains { kb.capForTests(at: CGPoint(x: $0.frame.midX, y: $0.frame.midY))?.hasGlassForTests == true }, "\(p.name): off")
+        }
+    }
+
     /// Beside another app the window is narrower: not Apple's Duo layout, the keyboard's own.
     func testOtherWidthsKeepTheirLayout() {
         DuoLayout.screenForTests = CGSize(width: 669, height: 951)
