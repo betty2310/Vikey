@@ -33,6 +33,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var selection: String?
     private var selectionAt = ""            // the text just before it: the same word elsewhere is another selection
     private var proofreadPanel: ProofreadPanel?
+    /// Voice input (KeyboardDictation.swift): made when the mic is first tapped, or when a dictation is running.
+    private(set) var dictation: KeyboardDictation?
+    private var dictationPanel: DictationPanel?
+    #if DEBUG
+    private let testHooks = DarwinObserver()
+    #endif
+    var dictationPanelForTests: DictationPanel? { dictationPanel }
     /// Longer selections aren't offered: the model's window is small, and the app may hand over only part of them.
     static let proofreadLimit = 1500
     /// Wait before checking a selected word (handles may still be moving); tests set 0.
@@ -104,6 +111,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
+        keyboard.onMic = { [unowned self] in makeDictation().tapMic(fullAccess: dictationAccess) }
+        #if DEBUG
+        // simulator checks: `simctl spawn <sim> notifyutil -p com.devuap.vikey.test.mic` taps the mic, .done taps Done
+        testHooks.observe("com.devuap.vikey.test.mic") { [weak self] in guard let self else { return }; self.makeDictation().tapMic(fullAccess: self.dictationAccess) }
+        testHooks.observe("com.devuap.vikey.test.done") { [weak self] in self?.dictation?.done() }
+        #endif
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboard)
         NSLayoutConstraint.activate([
@@ -156,6 +169,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         loadSettings()
         startField()
         refresh()
+        if KeyboardView.dictationOn, dictationAccess { makeDictation().resume() }   // back from the app that's listening
         if keyboard.haptics { keyboard.feedback.start() }
         if Diag.on { startStallWatch() }
         if Diag.on {
@@ -234,7 +248,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         haptics = d.bool(forKey: VKSettings.Key.haptics)
         suggestionsOn = d.bool(forKey: VKSettings.Key.suggestions)
         autoCorrectOn = d.bool(forKey: VKSettings.Key.autoCorrect)
-        KeyboardView.barOn = suggestionsOn || autoCorrectOn
+        KeyboardView.dictationOn = d.bool(forKey: VKSettings.Key.dictation)
+        KeyboardView.barOn = suggestionsOn || autoCorrectOn || KeyboardView.dictationOn   // the mic sits in the strip
         KeyboardView.glassKeys = d.bool(forKey: VKSettings.Key.glassKeys)
         keyboard?.refreshLook()   // glass, and which keys get it: the VI/EN key moves to the strip's corner with the strip
         Diag.on = d.bool(forKey: VKSettings.Key.diagnostics)
@@ -1341,5 +1356,61 @@ extension KeyboardViewController {
         proofreadPanel?.removeFromSuperview(); proofreadPanel = nil
         keyboard.isHidden = false
         keyboard.ignoreTouches(for: 0.8)      // a double tap on Apply must not land on Return
+    }
+}
+
+// MARK: voice input
+extension KeyboardViewController {
+    /// Voice input needs Full Access (the app group's state file, opening the app). Debug simulator builds count as
+    /// having it: the simulator's Settings switch can't be scripted.
+    var dictationAccess: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return true
+        #else
+        return hasFullAccess
+        #endif
+    }
+
+    @discardableResult func makeDictation() -> KeyboardDictation {
+        if let d = dictation { return d }
+        let d = KeyboardDictation()
+        d.onShow = { [weak self] s in self?.showDictation(s) }
+        d.onInsert = { [weak self] t in self?.insertDictation(t) }
+        d.openApp = { [weak self] in self?.keyboard.openVikeyApp("dictate") }
+        dictation = d
+        return d
+    }
+
+    /// The panel takes the whole keyboard while dictating, like the proofread preview.
+    private func showDictation(_ s: KeyboardDictation.Show) {
+        guard s != .hidden else {
+            guard let p = dictationPanel else { return }
+            p.removeFromSuperview(); dictationPanel = nil
+            keyboard.isHidden = false
+            keyboard.ignoreTouches(for: 0.8)   // a double tap on Done must not land on Return
+            return
+        }
+        let panel = dictationPanel ?? DictationPanel()
+        panel.dark = keyboard.dark
+        if dictationPanel == nil {
+            panel.onDone = { [weak self] in self?.dictation?.done() }
+            panel.onCancel = { [weak self] in self?.dictation?.cancel() }
+            panel.onOpenApp = { [weak self] in self?.dictation?.close(); self?.keyboard.openVikeyApp("dictate") }
+            panel.frame = view.bounds
+            panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(panel); dictationPanel = panel
+            keyboard.isHidden = true
+        }
+        panel.set(s)
+    }
+
+    /// The final text, after the text before the cursor (a space between words).
+    private func insertDictation(_ text: String) {
+        let t = Dictation.joined(text, after: lastContext ?? proxy.documentContextBeforeInput ?? "")
+        guard !t.isEmpty else { return }
+        proxy.insertText(t)
+        driver.resetContext()
+        clearWord()
+        afterEdit(deleted: 0, inserted: t)
     }
 }

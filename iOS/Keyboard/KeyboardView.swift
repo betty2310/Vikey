@@ -192,6 +192,13 @@ final class KeyboardView: UIView {
 
     /// Settings › Glass keys (iOS 26 and later).
     static var glassKeys = false
+    /// Settings › Voice input: a mic at the strip's right end (KeyboardDictation.swift). It turns the strip on.
+    static var dictationOn = false
+    let micButton = UIButton(type: .system)
+    var onMic: (() -> Void)?
+    static let micW: CGFloat = 44
+    private var showsMic: Bool { Self.dictationOn && Self.barOn && Self.searchTop == nil && layer_ != .numpad }
+    @objc private func tapMic() { onMic?() }
     static let pillH: CGFloat = 38
     static let barH: CGFloat = 44
     /// The corner of the glass iOS puts the keyboard in (measured, iOS 26.5: 80 px at 3x). Anything in a corner
@@ -256,6 +263,10 @@ final class KeyboardView: UIView {
         moreButton.setImage(UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)), for: .normal)
         moreButton.addTarget(self, action: #selector(toggleSplitMenu), for: .touchUpInside)
         moreButton.accessibilityLabel = String(localized: "Bố cục bàn phím")
+        micButton.setImage(UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)), for: .normal)
+        micButton.addTarget(self, action: #selector(tapMic), for: .touchUpInside)
+        micButton.accessibilityLabel = String(localized: "Nhập bằng giọng nói")
+        micButton.accessibilityIdentifier = "dictation.mic"
         splitMenu.onPick = { [unowned self] split in
             splitMenu.isHidden = true
             guard split != Self.splitPref else { return }
@@ -358,6 +369,7 @@ final class KeyboardView: UIView {
         bar.onNudgeClosed = { [unowned self] k in self.onNudge?(k, false) }
         addSubview(mark)
         addSubview(moreButton)
+        addSubview(micButton)
         addSubview(popup); popup.isHidden = true
         addSubview(alternates); alternates.isHidden = true
         addSubview(splitMenu); splitMenu.isHidden = true
@@ -497,7 +509,10 @@ final class KeyboardView: UIView {
         var barX = langTop ? corner.maxX + 8 : showsMore ? side + Self.moreW + 2 : side
         if splitOn { barX = max(barX, splitRight) }   // the suggestions over the right half, like Apple's
         let barY = langTop ? corner.midY - (Self.barH - 4) / 2 : dh + 2   // centred on the pill
-        bar.frame = CGRect(x: barX, y: barY, width: W - side - barX, height: Self.barH - 4)
+        let micW: CGFloat = showsMic ? Self.micW : 0
+        bar.frame = CGRect(x: barX, y: barY, width: W - side - barX - micW, height: Self.barH - 4)
+        micButton.isHidden = !showsMic
+        if showsMic { micButton.frame = CGRect(x: W - side - micW, y: barY + (Self.barH - 4) / 2 - 20, width: micW, height: 40) }
         moreButton.isHidden = !showsMore
         if showsMore { moreButton.frame = CGRect(x: side, y: corner.midY - 20, width: Self.moreW, height: 40) }
         bar.showsBrand = !Self.markOn
@@ -800,6 +815,7 @@ final class KeyboardView: UIView {
         popup.dark = dark
         alternates.dark = dark
         moreButton.tintColor = dark ? UIColor(white: 1, alpha: 0.6) : UIColor(red: 0.47, green: 0.47, blue: 0.5, alpha: 1)
+        micButton.tintColor = dark ? .white : .black
         splitMenu.dark = dark
     }
 
