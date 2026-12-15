@@ -45,6 +45,7 @@ final class DictationService: ObservableObject {
     private var lastWrite = Date.distantPast
     private var ticker: Timer?
     private var finishTimer: Timer?
+    private var beginning = 0              // each begin(); cancel() moves it on, so a begin still asking for the mic stops
 
     private init() {
         #if DEBUG
@@ -90,10 +91,12 @@ final class DictationService: ObservableObject {
 
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.
     func begin() {
+        beginning += 1
+        let mine = beginning
         Task {
             guard await micAllowed() else { micDenied = true; fail(.noMic); return }
             micDenied = false
-            guard enabled else { return }   // turned off while iOS was asking
+            guard enabled, mine == beginning else { return }   // turned off, or cancelled, while iOS was asking
             do { try arm() } catch { fail(.noMic, detail: error.localizedDescription); return }
             if state.phase != .connecting && state.phase != .listening { start() }
         }
@@ -199,6 +202,7 @@ final class DictationService: ObservableObject {
     }
 
     func cancel() {
+        beginning += 1
         guard state.phase != .idle, state.phase != .done, state.phase != .failed else { return }
         listening = false
         closeSocket()

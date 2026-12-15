@@ -110,6 +110,7 @@ final class KeyboardDictation {
 
     func cancel() {
         if case .offer = show { inserted = offered }   // thrown away: it doesn't come back
+        if session != 0 { inserted = session }         // even if the app finishes it before it hears Cancel
         if session != 0 || requested { post(Dictation.cancel) }
         close()
     }

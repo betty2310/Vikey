@@ -271,6 +271,22 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), [])
     }
 
+    /// Cancel while finishing, and the app finishes before it hears it: the text never goes in.
+    func testCancelWhileFinishing() {
+        let app = FakeApp()
+        app.state = state(15, .listening, "abc", app)
+        let (d, _, inserted) = make(app)
+        d.origin = .init(id: "field-A", before: "")
+        d.resume()
+        d.done()
+        XCTAssertEqual(d.show, .finishing("abc"))
+        d.cancel()
+        app.state = state(15, .done, "Abc.", app)
+        d.resume()                                 // back in the same field
+        XCTAssertEqual(inserted(), [])
+        XCTAssertEqual(d.show, .hidden)
+    }
+
     /// The app went quiet (killed, crashed): after 4 s without a word from it the panel says so.
     func testTheAppGoingQuietIsNoticed() {
         let app = FakeApp()
