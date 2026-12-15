@@ -25,8 +25,12 @@ struct OnboardingView: View {
                 .tabViewStyle(.page(indexDisplayMode: .always))
                 .indexViewStyle(.page(backgroundDisplayMode: .always))
                 // .page doesn't size its pages: each takes this width (the window's, not the screen's: on the
-                // iPhone Duo the app can share the screen, and folding it changes the size)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                // iPhone Duo the app can share the screen, and folding it changes the size). Minus the side
+                // safe-area insets: folded, iOS 27 puts the Duo's status bar in a column on the right (~85 pt),
+                // and pages as wide as the whole window ran under it and off the left edge.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width - $0.safeAreaInsets.leading - $0.safeAreaInsets.trailing
+                } action: { width = $0 }
                 Button {
                     if page < 2 { withAnimation { page += 1 } } else { done() }
                 } label: {
@@ -48,26 +52,39 @@ struct OnboardingView: View {
     /// The widest a page's text runs: on the open iPhone Duo (about 670 pt) the pages keep a phone's column.
     private static let column: CGFloat = 520
 
+    /// Short screens (the folded iPhone Duo, an iPhone SE) drop the logo before anything runs off the page.
     private var intro: some View {
-        VStack(spacing: 22) {
-            Spacer()
-            Image("Logo").resizable().frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .shadow(color: Color.brand.opacity(0.3), radius: 14, y: 6)
-            VStack(spacing: 10) {
-                Text("Tự chuyển Anh/Việt\nkhi bạn gõ").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                Text("Gõ tiếng Anh giữa câu tiếng Việt, Vikey tự sửa và chuyển chế độ cho bạn.")
-                    .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-            DemoCard().padding(.top, 8)
-            Spacer(); Spacer()
+        ViewThatFits(in: .vertical) {
+            introPage(logo: true)
+            introPage(logo: false)
         }
         .padding(.horizontal, 24).frame(maxWidth: Self.column).frame(width: width > 0 ? width : nil)
+    }
+
+    private func introPage(logo: Bool) -> some View {
+        VStack(spacing: 22) {
+            Spacer(minLength: 0)
+            if logo {
+                Image("Logo").resizable().frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .shadow(color: Color.brand.opacity(0.3), radius: 14, y: 6)
+            }
+            VStack(spacing: 10) {
+                Text("Tự chuyển Anh/Việt\nkhi bạn gõ").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)   // never "…": short screens (the folded Duo) give up the spacers first
+                Text("Gõ tiếng Anh giữa câu tiếng Việt, Vikey tự sửa và chuyển chế độ cho bạn.")
+                    .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            DemoCard().padding(.top, 8)
+            Spacer(minLength: 0); Spacer(minLength: 0)
+        }
+        .padding(.bottom, 40)   // the page dots sit over the page's bottom edge
     }
 
     private var addKeyboard: some View {
         VStack(alignment: .leading, spacing: 22) {
             Spacer()
-            Text("Thêm bàn phím Vikey").font(.largeTitle.bold())
+            Text("Thêm bàn phím Vikey").font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 16) {
                 Step(n: 1, text: "Mở Cài đặt của Vikey")
                 Step(n: 2, text: "Chọn Bàn phím")
@@ -94,7 +111,7 @@ struct OnboardingView: View {
             Spacer()
             Text("Thử ngay").font(.largeTitle.bold())
             Text("Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextField("Gõ ở đây", text: $sample, axis: .vertical)
                 .lineLimit(3...6)
                 .padding(14)
