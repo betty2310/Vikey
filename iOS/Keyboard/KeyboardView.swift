@@ -1049,13 +1049,14 @@ final class KeyCap: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
     /// Glass keys (Settings, iOS 26 and later; Tony, 2026-12-15): the key is Liquid Glass, its colour a tint under it.
+    /// Clear glass, not regular: Tony picked it ("Clear one looks better").
     var glass = false { didSet { if glass != oldValue { makeGlass() } } }
     private var glassView: UIVisualEffectView?
     var hasGlassForTests: Bool { glassView != nil }
     private func makeGlass() {
         glassView?.removeFromSuperview(); glassView = nil
         if glass, #available(iOS 26, *) {
-            let g = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+            let g = UIVisualEffectView(effect: UIGlassEffect(style: .clear))
             g.isUserInteractionEnabled = false
             insertSubview(g, at: 0)
             glassView = g
