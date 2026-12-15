@@ -62,6 +62,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
     var touchVibrationOff by remember { mutableStateOf(touchVibrationOff(ctx)) }
     val feedback = remember { KeyHaptics(ctx) }
     var diagnostics by remember { pref(Settings.DIAGNOSTICS) }
+    var floatingPanel by remember { pref(Settings.FLOATING_PANEL) }
     var suggestions by remember { pref(Settings.SUGGESTIONS) }
     var autoCorrect by remember { pref(Settings.AUTO_CORRECT) }
     fun save(key: String, v: Boolean) = prefs.edit().putBoolean(key, v).apply()
@@ -197,6 +198,13 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
                     Text(stringResource(R.string.quick_phrases), Modifier.weight(1f))
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        item {
+            SectionTitle(stringResource(R.string.sec_experimental))
+            Card {
+                ToggleRow(R.string.floating_panel, R.string.floating_panel_tip, floatingPanel, last = true) { floatingPanel = it; save(Settings.FLOATING_PANEL, it) }
             }
             Spacer(Modifier.height(16.dp))
         }

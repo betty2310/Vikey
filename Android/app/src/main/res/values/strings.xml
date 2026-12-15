@@ -98,6 +98,9 @@
     <string name="ack_test">Test data</string>
     <string name="ack_test_note">Used only to measure and improve accuracy; not in the app.</string>
     <string name="feedback_short">Feedback</string>
+    <string name="sec_experimental">Experimental</string>
+    <string name="floating_panel">Floating panel</string>
+    <string name="floating_panel_tip">The keys sit on a rounded panel inside a darker rim, like the Raycast keyboard. The keyboard gets a little taller.</string>
     <string name="sec_hidden">Hidden menu</string>
     <string name="show_review_nudge">Show the review invite</string>
     <string name="hide_menu">Hide this menu</string>

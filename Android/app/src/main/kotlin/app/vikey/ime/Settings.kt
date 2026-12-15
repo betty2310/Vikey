@@ -23,6 +23,8 @@ object Settings {
     const val DIAGNOSTICS = "KeyboardDiagnostics"
     const val SUGGESTIONS = "Suggestions"
     const val AUTO_CORRECT = "AutoCorrect"
+    /** Experimental: the keys on a rounded panel inside a rim, like Raycast's keyboard (KeyboardView.panelOn). */
+    const val FLOATING_PANEL = "FloatingPanel"
     const val LANGUAGE = "Language"
     const val DID_ONBOARD = "didOnboard"
     const val EMOJI_TONE = "emojiTone"
@@ -34,7 +36,7 @@ object Settings {
     val defaults = mapOf(
         AUTO_SWITCH to true, PAUSE_AFTER_MANUAL to true, MODERN_ORTHOGRAPHY to true, SPELLING to true,
         RESTORE_IF_INVALID to true, ENGLISH_FOR_WEB_FIELDS to true, AUTO_CAPITALIZE to true, DOUBLE_SPACE_PERIOD to true,
-        KEY_SOUND to false, DIAGNOSTICS to false, SUGGESTIONS to true, AUTO_CORRECT to true,
+        KEY_SOUND to false, DIAGNOSTICS to false, SUGGESTIONS to true, AUTO_CORRECT to true, FLOATING_PANEL to false,
     )
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("vikey", Context.MODE_PRIVATE)

@@ -156,11 +156,11 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         clearWord(); driver.resetContext()
         val v = clipView ?: ClipboardView(this) { str(it) }.also { v ->
             v.listener = this
-            root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
+            root.addView(v, insidePanel(heightPx()))
             clipView = v
         }
         v.dark = keyboard.dark; v.panelColor = android.graphics.Color.TRANSPARENT   // the window draws the surface under it
-        v.layoutParams = v.layoutParams.apply { height = heightPx() }
+        v.layoutParams = insidePanel(heightPx())
         v.tab = tab; v.reset(); showClips(); v.showPhrases(PhraseBook.get(this).entries)
         keyboard.visibility = View.INVISIBLE
         v.visibility = View.VISIBLE
@@ -247,8 +247,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 textReplacements = i.getStringExtra("replace")!!.split(";").filter { "=" in it }.associate { val (k, v) = it.split("=", limit = 2); k.lowercase() to v }
             }
             fun set(extra: String, key: String) { if (i.hasExtra(extra)) Settings.prefs(c).edit().putBoolean(key, i.getBooleanExtra(extra, true)).commit() }
-            set("autocap", Settings.AUTO_CAPITALIZE); set("autocorrect", Settings.AUTO_CORRECT); set("suggestions", Settings.SUGGESTIONS)
-            if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions")) && ::keyboard.isInitialized) { loadSettings(); updateAutoShift(lastContext ?: "") }
+            set("autocap", Settings.AUTO_CAPITALIZE); set("autocorrect", Settings.AUTO_CORRECT); set("suggestions", Settings.SUGGESTIONS); set("panel", Settings.FLOATING_PANEL)
+            if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions") || i.hasExtra("panel")) && ::keyboard.isInitialized) { loadSettings(); refresh(); updateAutoShift(lastContext ?: "") }
             // the tap model off measures the engine's pick alone; nudges on demand (tests and screenshots)
             if (i.hasExtra("tapmodel")) KeyboardView.tapModelOn = i.getBooleanExtra("tapmodel", true)
             if (i.hasExtra("nudgeEnglish")) NudgeView.englishForTests = i.getBooleanExtra("nudgeEnglish", false)
@@ -311,7 +311,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         root.setOnApplyWindowInsetsListener { v, insets ->   // keep the keys above the gesture bar
             // gesture nav: the IME's own back/switcher strip comes as captionBar, taller than the navigationBars handle
             val b = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.captionBar()).bottom else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-            navInset = b; v.setPadding(0, 0, 0, b); insets
+            navInset = b; v.setPadding(0, 0, 0, b); paintSurface(); insets
         }
         keyboard = KeyboardView(this)
         keyboard.listener = this
@@ -322,7 +322,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         }
         keyboard.wordEnds = { letter -> !isPasswordField && wordEnds(letter) }
         keyboard.onNudge = { k, acted -> if (acted) { nudges.acted(k); openNudge() } else nudges.closed(k) }
-        root.setBackgroundColor(keyboard.surface)   // the system keyboard's background
+        surface = KeyboardSurface(keyboard); root.background = surface; paintSurface()
         root.addView(keyboard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
         emojiView = null; clipView = null; autofillRow = null
         // draw under the navigation bar: the keyboard's colour goes down to the screen's edge, so the bar below the keys
@@ -332,6 +332,19 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     }
 
     private var navInset = 0   // the system bar under the keys (px), kept for the next view
+    private lateinit var surface: KeyboardSurface
+
+    private fun paintSurface() {
+        if (!::surface.isInitialized) return
+        surface.rim = keyboard.surface; surface.panel = keyboard.panelSurface; surface.bottomInset = navInset
+        surface.invalidateSelf()
+    }
+
+    /** The clipboard and emoji panels fill the rounded panel, not the rim around it (the whole window without it). */
+    private fun insidePanel(h: Int): FrameLayout.LayoutParams {
+        val p = (KeyboardView.panelInset * resources.displayMetrics.density).toInt()
+        return FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h - 2 * p).apply { setMargins(p, p, p, p) }
+    }
 
     /** Pro Max-size phones get taller keys (KeyboardView.tallKeys): the phone's width in portrait, in dp. */
     private fun updatePortraitWidth() { val c = resources.configuration; KeyboardView.portraitWidth = min(c.screenWidthDp, c.screenHeightDp).toFloat() }
@@ -342,8 +355,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun heightPx() = (KeyboardView.keyboardHeight(compact) * resources.displayMetrics.density).toInt()
     private fun applyHeight() {
         keyboard.layoutParams = keyboard.layoutParams.apply { height = heightPx() }
-        emojiView?.let { if (browsingEmoji) it.layoutParams = it.layoutParams.apply { height = emojiHeightPx() } }
-        clipView?.let { it.layoutParams = it.layoutParams.apply { height = heightPx() } }
+        emojiView?.let { if (browsingEmoji) it.layoutParams = insidePanel(emojiHeightPx()) }
+        clipView?.let { it.layoutParams = insidePanel(heightPx()) }
         keyboard.relayout(); root.requestLayout()
         syncAutofill()
     }
@@ -539,6 +552,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         suggestionsOn = b(Settings.SUGGESTIONS)
         autoCorrectOn = b(Settings.AUTO_CORRECT)
         Diag.on = b(Settings.DIAGNOSTICS)
+        KeyboardView.panelOn = b(Settings.FLOATING_PANEL)   // applyHeight below lays the keys out for it
         keyboard.diagnostics = if (Diag.on) str(R.string.diag_hint) else null
         keyboard.showsGlobe = if (Build.VERSION.SDK_INT >= 28) shouldOfferSwitchingToNextInputMethod() else true
         applyHeight()
@@ -636,7 +650,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun refresh() {
         keyboard.dark = isDark
         keyboard.frosted = blurOn
-        root.setBackgroundColor(keyboard.surface)
+        paintSurface()
         window.window?.let { w ->
             if (Build.VERSION.SDK_INT >= 31) {   // the app behind shows through, blurred; with no blur the keyboard stays solid
                 if (blurOn) { w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)); w.setFormat(android.graphics.PixelFormat.TRANSLUCENT) }
@@ -1357,7 +1371,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         driver.resetContext()
         val ev = emojiView ?: EmojiKeyboardView(this).also { v ->
             v.listener = this
-            root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
+            root.addView(v, insidePanel(heightPx()))
             emojiView = v
         }
         ev.dark = keyboard.dark; ev.feedback = keyboard.feedback
@@ -1373,7 +1387,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.visibility = View.INVISIBLE
         ev.visibility = View.VISIBLE
         syncAutofill()
-        ev.layoutParams = ev.layoutParams.apply { height = emojiHeightPx() }
+        ev.layoutParams = insidePanel(emojiHeightPx())
         ev.setSearching(false)
     }
 
@@ -1401,7 +1415,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.visibility = View.VISIBLE
         keyboard.layer = KeyboardView.Layer.LETTERS
         keyboard.shift = KeyboardView.Shift.OFF
-        ev.layoutParams = ev.layoutParams.apply { height = (EmojiKeyboardView.SEARCH_HEIGHT * resources.displayMetrics.density).toInt() }
+        ev.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (EmojiKeyboardView.SEARCH_HEIGHT * resources.displayMetrics.density).toInt())   // over the keys: the whole width
         ev.bringToFront()
         ev.setSearching(true)
         emojiQuery = ""
@@ -1456,4 +1470,26 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             else index.search(emojiQuery, 80)
         ev.setQuery(shown, found)
     }
+}
+
+/** The keyboard window's background: the rim to the screen's edges (under the navigation bar too), and the rounded
+ *  panel the keys sit on, above the navigation bar. Its bottom corners are concentric with the keys, its top ones
+ *  with the top bar's pills. */
+private class KeyboardSurface(private val keyboard: KeyboardView) : android.graphics.drawable.Drawable() {
+    var rim = 0; var panel = 0; var bottomInset = 0
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val path = android.graphics.Path()
+    private val r = android.graphics.RectF()
+
+    override fun draw(c: android.graphics.Canvas) {
+        val d = keyboard.resources.displayMetrics.density; val p = KeyboardView.panelInset * d; val b = bounds
+        paint.color = rim; c.drawRect(b, paint)
+        r.set(b.left + p, b.top + p, b.right - p, b.bottom - bottomInset - p)
+        val top = keyboard.panelTopRadius * d; val bottom = (KeyboardView.KEY_R + KeyboardView.keyMargin - KeyboardView.panelInset) * d
+        path.reset(); path.addRoundRect(r, floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom), android.graphics.Path.Direction.CW)
+        paint.color = panel; c.drawPath(path, paint)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }

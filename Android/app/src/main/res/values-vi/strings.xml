@@ -96,6 +96,9 @@
     <string name="ack_test">Dữ liệu kiểm thử</string>
     <string name="ack_test_note">Chỉ dùng để đo và cải thiện độ chính xác, không có trong ứng dụng.</string>
     <string name="feedback_short">Góp ý</string>
+    <string name="sec_experimental">Thử nghiệm</string>
+    <string name="floating_panel">Khung phím nổi</string>
+    <string name="floating_panel_tip">Các phím nằm trên một khung bo tròn, có viền tối bao quanh, giống bàn phím Raycast. Bàn phím cao hơn một chút.</string>
     <string name="sec_hidden">Menu ẩn</string>
     <string name="show_review_nudge">Hiện lời mời đánh giá</string>
     <string name="hide_menu">Ẩn menu này</string>

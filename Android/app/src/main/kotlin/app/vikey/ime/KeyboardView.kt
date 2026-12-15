@@ -123,6 +123,20 @@ class KeyboardView(ctx: Context) : View(ctx) {
     companion object {
         const val BAR_H = 44f
         const val PILL_H = 38f
+        /** Experimental (Settings.FLOATING_PANEL, off by default): the keys sit on a rounded panel 8 dp inside the
+         *  window's edges, with a darker rim around it, like Raycast's keyboard (betty2310). VikeyIME draws both
+         *  (KeyboardSurface) under the keys and the panels. */
+        var panelOn = false
+        /** The panel's inset from the window's edges (dp); 0 without the panel. */
+        val panelInset get() = if (panelOn) 8f else 0f
+        /** The keys' and the top bar's margin from the window's edges: 6.67 as measured on iOS, or the panel's inset
+         *  and 4.67 inside it (dp). */
+        val keyMargin get() = if (panelOn) panelInset + 4.67f else 6.67f
+        /** The panel's extra room on top, and at the bottom, over the iOS measurements (dp). */
+        private val moreTop get() = keyMargin - 6.67f
+        private val moreBottom get() = if (panelOn) keyMargin - 3f else 0f
+        /** The keys' corner radius (dp). */
+        const val KEY_R = 8.5f
         /** The language switch in the corner: 🇻🇳 and 🇬🇧 side by side (dp). */
         const val LANG_TOP_W = 84f
         /** The grid at the end of the suggestions (dp). */
@@ -139,13 +153,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
         data class Metrics(val top: Float, val keyH: Float, val pitch: Float, val bottom: Float)
         fun metrics(compact: Boolean): Metrics {
             val keyH = if (tallKeys) 45f else 43f; val pitch = if (tallKeys) 56f else 54f
-            searchTop?.let { t -> return if (compact) Metrics(t, 34f, 40f, 4f) else Metrics(t, keyH, pitch, 3f) }
+            // the panel takes more room on top and at the bottom, so the keys keep 4.67 from its edges
+            searchTop?.let { t -> return if (compact) Metrics(t, 34f, 40f, 4f + moreBottom) else Metrics(t, keyH, pitch, 3f + moreBottom) }
             // the top bar is always there: it holds the suggestions or the tools (VI/EN, clipboard, emoji, globe)
             val extra = diagH(compact) + BAR_H
-            if (compact) return Metrics(8f + extra, 34f, 40f, 4f)
+            if (compact) return Metrics(8f + moreTop + extra, 34f, 40f, 4f + moreBottom)
             // Pro Max: rows 51.33 below the keyboard's top edge, 2.67 higher than with a 3 bottom (measured on iOS 26.5)
-            if (tallKeys) return Metrics(11f + extra - 3.67f, keyH, pitch, 5.67f)
-            return Metrics(11f + extra - 3f, keyH, pitch, 3f)
+            if (tallKeys) return Metrics(11f + moreTop + extra - 3.67f, keyH, pitch, 5.67f + moreBottom)
+            return Metrics(11f + moreTop + extra - 3f, keyH, pitch, 3f + moreBottom)
         }
         /** Keyboard height in dp. */
         fun keyboardHeight(compact: Boolean): Float { val m = metrics(compact); return m.top + 3 * m.pitch + m.keyH + m.bottom }
@@ -251,6 +266,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         touchKey = null; popupKey = null; alternatesFor = null
         layoutKeys()
         invalidate()
+        (parent as? View)?.invalidate()   // the window's panel rounds its top corners after the top bar (none on the number pad)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys() }
@@ -265,14 +281,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
         // measured on the iOS 26.5 system keyboard at 402 and 440 pt: the side margin and the gaps don't scale, the
         // letter keys take the rest; function keys grow with the width
         val s = W / 402
-        val side = 6.67f; val gap = 6f
+        val side = keyMargin; val gap = 6f
         val key = (W - 2 * side - 9 * gap) / 10
         fun lerp(at402: Float, at440: Float) = at402 + (W - 402) * (at440 - at402) / 38
         val rows = rowKinds()
         val frames = ArrayList<RectF>()
         val dh = diagH(compact)
         if (layer == Layer.NUMPAD) {   // 3 × 4, the whole height, like the system number pad
-            val g = 6 * s; val top = 8f; val bottomPad = 4f
+            val g = 6 * s; val top = if (panelOn) keyMargin else 8f; val bottomPad = if (panelOn) keyMargin else 4f
             val n = if (numpadReturn) 4 else 3
             val kw = (W - 2 * side - (n - 1) * g) / n; val kh = (height / d - top - bottomPad - 3 * g) / 4
             for ((r, row) in rows.withIndex()) {
@@ -349,10 +365,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     private var tapKeys: List<Pair<KeyKind, RectF>> = emptyList()
 
-    val sideInset get() = 6.67f * d
+    val sideInset get() = keyMargin * d
     /** The strip: right of the corner element, centred on it, and left of the grid while words show (px). */
     private fun barRect(): RectF {
-        val dh = diagH(compact); val side = 6.67f
+        val dh = diagH(compact); val side = keyMargin
         val barX = side + LANG_TOP_W + 6
         val barY = dh + side + PILL_H / 2 - (BAR_H - 4) / 2
         val right = side + (if (gridShown) GRID_W + 4 else 0f)
@@ -392,22 +408,28 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     // MARK: drawing
 
-    /** Raycast-style: near-black (dark) or soft grey (light) behind the keys. The same colour is drawn under the
-     *  system navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
-    val background get() = if (dark) Color.rgb(12, 12, 14) else Color.rgb(236, 237, 241)
+    /** The rim around the keys' panel: near-black (dark) or grey (light). The same colour is drawn under the system
+     *  navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
+    val background get() = if (panelOn) (if (dark) Color.rgb(8, 8, 10) else Color.rgb(205, 208, 215)) else (if (dark) Color.rgb(12, 12, 14) else Color.rgb(236, 237, 241))
+    /** The rounded panel the keys sit on, inside that rim: lighter than it, like Raycast's. */
+    val panel get() = if (dark) Color.rgb(36, 36, 40) else Color.rgb(236, 237, 241)
+    /** The panel's top corners: concentric with the top bar's pills, or with the keys when there is no top bar (dp). */
+    val panelTopRadius get() = (if (barVisible) PILL_H / 2 else KEY_R) + keyMargin - panelInset
     /** The background is see-through over a blur of the app behind (VikeyIME turns it on where Android blurs behind
      *  windows: Android 12 and later, not in power saving), like Raycast's keyboard (betty2310). */
     var frosted = false
         set(v) { if (field != v) { field = v; invalidate() } }
     /** What the keyboard's window draws behind the keys and panels. */
-    val surface get() = if (frosted) (background and 0xFFFFFF) or ((if (dark) 0xB8 else 0xC2) shl 24) else background
+    val surface get() = if (frosted) (background and 0xFFFFFF) or ((if (panelOn) 0x8C else if (dark) 0xB8 else 0xC2) shl 24) else background
+    /** Over the rim: together they let less through on the panel (82%) than on the rim (55%). */
+    val panelSurface get() = if (!panelOn) Color.TRANSPARENT else if (frosted) (panel and 0xFFFFFF) or (0x99 shl 24) else panel
     private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
     /** Filled marks with white on them (the Go key, the chosen accent): Vikey's indigo in both themes. */
     private val indigo = Color.rgb(79, 70, 229)
     // the keys stand out from the background (betty2310: "more float"): lighter in dark mode, with a soft shadow
     private val keyColor get() = if (dark) Color.rgb(48, 48, 53) else Color.WHITE
     /** Shift, delete, 123, , . return, and the top bar's pills: quieter than the letters. */
-    private val fnColor get() = if (dark) Color.rgb(32, 32, 36) else Color.rgb(211, 214, 221)
+    private val fnColor get() = if (dark) (if (panelOn) Color.rgb(12, 12, 14) else Color.rgb(32, 32, 36)) else Color.rgb(211, 214, 221)   // panel: below it, like Raycast's
     private val fnText get() = if (dark) Color.rgb(178, 178, 184) else Color.rgb(60, 60, 67)
     private val pressedColor get() = if (dark) Color.rgb(78, 78, 84) else Color.rgb(190, 194, 203)
     private val raisedColor get() = if (dark) Color.rgb(66, 66, 72) else Color.WHITE   // popups, the strip's highlighted cell
@@ -429,7 +451,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val lines = it.split("\n")
             for ((i, l) in lines.withIndex()) c.drawText(l, W / 2, (12 + i * 14) * d, text)
         } }
-        val r = 8.5f * d
+        val r = KEY_R * d
         for (k in keys) {
             if (hidden(k)) continue
             if (k.kind == KeyKind.Language && barVisible) {   // the corner element draws it (it dims on touch); the key stays a tap area

@@ -24,4 +24,17 @@ class SettingsTests {
         assertEquals(Settings.STRONG, Settings.vibration(prefs(Settings.HAPTICS to false, Settings.VIBRATION to Settings.STRONG)))
         assertEquals(Settings.OFF, Settings.vibration(prefs(Settings.HAPTICS to true, Settings.VIBRATION to Settings.OFF)))
     }
+
+    @Test fun floatingPanelIsOffByDefaultAndLeavesTheKeyboardAsMeasured() {
+        assertEquals(false, Settings.defaults[Settings.FLOATING_PANEL])
+        KeyboardView.portraitWidth = 400f; KeyboardView.searchTop = null
+        try {
+            // off: the iOS 26.5 keyboard, 52 to the first row, 3 rows 54 apart, a 43 key, 3 below it
+            KeyboardView.panelOn = false
+            assertEquals(260f, KeyboardView.keyboardHeight(false), 0.01f)
+            // on: 6 more on top, and the keys 4.67 inside a panel 8 inside the window at the bottom (12.67)
+            KeyboardView.panelOn = true
+            assertEquals(275.67f, KeyboardView.keyboardHeight(false), 0.01f)
+        } finally { KeyboardView.panelOn = false }
+    }
 }
