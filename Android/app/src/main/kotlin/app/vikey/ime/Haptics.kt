@@ -34,7 +34,7 @@ class KeyHaptics(ctx: Context) {
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     /** The phone maker's tuned primitives: they stop sharply (no ringing), and they take a scale for the strength. */
     val primitives = Build.VERSION.SDK_INT >= 31 && vibrator?.areAllPrimitivesSupported(PRIMITIVE_CLICK, PRIMITIVE_TICK, PRIMITIVE_LOW_TICK) == true
-    /** The motor can play a set strength (Strong's pulse then runs at full power, not the phone's default). */
+    /** The motor can play a set strength (Strong's pulse then runs at [STRONG_AMPLITUDE], not the phone's default). */
     val amplitudeControl = vibrator?.hasAmplitudeControl() == true
     private val effects = HashMap<Feel, VibrationEffect?>()
     private var last = 0L
@@ -75,13 +75,13 @@ class KeyHaptics(ctx: Context) {
         val s = strength.coerceIn(Settings.LIGHT, Settings.STRONG)
         val key = floatArrayOf(0.5f, 0.75f, 1f)[s - 1]
         val function = minOf(key + 0.25f, 1f)
-        // Strong: a pulse at the motor's full power, as Gboard plays with its own strength set. The click primitive at
-        // 1.0 felt weaker than Gboard on Betty's Samsung. 20 ms is the top of a key click (Android's haptics guide).
+        // Strong: a short pulse, as Gboard plays with its own strength set. On Betty's Samsung the click primitive at
+        // 1.0 felt weaker than Gboard, and a 20 ms pulse at full power felt too strong; 14 ms at 60% is between them.
         if (s == Settings.STRONG) when (feel) {
-            Feel.KEY -> return pulse(20)
-            Feel.FUNCTION_KEY -> return pulse(25)
-            Feel.LONG_PRESS -> return pulse(30)
-            else -> {}   // the light ticks stay ticks: a full-power pulse per cursor step would buzz
+            Feel.KEY -> return pulse(14)
+            Feel.FUNCTION_KEY -> return pulse(16)
+            Feel.LONG_PRESS -> return pulse(20)
+            else -> {}   // the light ticks stay ticks: a pulse per cursor step would buzz
         }
         if (primitives) return VibrationEffect.startComposition().apply {
             when (feel) {
@@ -111,9 +111,10 @@ class KeyHaptics(ctx: Context) {
         return VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
     }
 
-    private fun pulse(ms: Long) = VibrationEffect.createOneShot(ms, if (amplitudeControl) 255 else VibrationEffect.DEFAULT_AMPLITUDE)
+    private fun pulse(ms: Long) = VibrationEffect.createOneShot(ms, if (amplitudeControl) STRONG_AMPLITUDE else VibrationEffect.DEFAULT_AMPLITUDE)
 
     private companion object {
+        const val STRONG_AMPLITUDE = 153   // 60% of 255
         val sonification: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     }
