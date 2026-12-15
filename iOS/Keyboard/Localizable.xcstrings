@@ -720,6 +720,22 @@
      }
     }
    }
+  },
+  "Không mở được ứng dụng Vikey. Chạm micro để thử lại." : {
+   "localizations" : {
+    "en" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Couldn't open the Vikey app. Tap the mic to try again."
+     }
+    },
+    "vi" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Không mở được ứng dụng Vikey. Chạm micro để thử lại."
+     }
+    }
+   }
   }
  },
  "version": "1.0"

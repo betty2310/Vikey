@@ -1380,10 +1380,7 @@ extension KeyboardViewController {
     @discardableResult func makeDictation() -> KeyboardDictation {
         if let d = dictation { return d }
         let d = KeyboardDictation()
-        d.field = { [weak self] in
-            guard let p = self?.proxy else { return nil }
-            return .init(id: p.documentIdentifier.uuidString, before: String((p.documentContextBeforeInput ?? "").suffix(64)))
-        }
+        d.document = { [weak self] in self?.proxy.documentIdentifier.uuidString }
         d.onShow = { [weak self] s in self?.showDictation(s) }
         d.onInsert = { [weak self] t in self?.insertDictation(t) }
         d.openApp = { [weak self] in self?.keyboard.openVikeyApp("dictate") }

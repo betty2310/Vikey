@@ -72,7 +72,6 @@ final class DictationTests: XCTestCase {
         var state: Dictation.State?
         var clock = Date(timeIntervalSince1970: 1_000_000)
         var field = "field-A"   // the text field being typed in
-        var before = ""
     }
 
     private func make(_ app: FakeApp) -> (KeyboardDictation, () -> [KeyboardDictation.Show], () -> [String]) {
@@ -80,7 +79,7 @@ final class DictationTests: XCTestCase {
         var shows: [KeyboardDictation.Show] = [], inserted: [String] = []
         d.post = { app.posts.append($0) }
         d.request = { app.requests += 1 }
-        d.field = { .init(id: app.field, before: app.before) }
+        d.document = { app.field }
         d.read = { app.state }
         d.now = { app.clock }
         d.onShow = { shows.append($0) }
@@ -144,6 +143,9 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(d.show, .opening)
         d.appReady()   // a late pong changes nothing
         XCTAssertFalse(app.posts.contains(Dictation.start))
+        app.clock = app.clock.addingTimeInterval(KeyboardDictation.openTimeout + 1); d.tick()   // it never opened
+        if case .failed(_, let open) = d.show { XCTAssertFalse(open) } else { XCTFail("\(d.show)") }
+        XCTAssertFalse(app.posts.contains(Dictation.cancel))
     }
 
     /// Back from the app that opened and is listening: a new keyboard picks the dictation up; a stale one doesn't.
@@ -169,7 +171,7 @@ final class DictationTests: XCTestCase {
         app.state = state(7, .done, "Hẹn gặp lại.", app)
         app.clock = app.clock.addingTimeInterval(60)
         let (d, _, inserted) = make(app)
-        d.origin = .init(id: "field-A", before: "")
+        d.origin = "field-A"
         d.resume()
         XCTAssertEqual(inserted(), ["Hẹn gặp lại."])
         XCTAssertEqual(d.show, .hidden)
@@ -178,7 +180,7 @@ final class DictationTests: XCTestCase {
         app2.state = state(70, .done, "cũ", app2)
         app2.clock = app2.clock.addingTimeInterval(KeyboardDictation.keepDone + 1)
         let (d2, _, inserted2) = make(app2)
-        d2.origin = .init(id: "field-A", before: "")
+        d2.origin = "field-A"
         d2.resume()
         XCTAssertEqual(inserted2(), [])
         XCTAssertEqual(d2.show, .hidden)
@@ -189,7 +191,7 @@ final class DictationTests: XCTestCase {
         let app = FakeApp()
         app.state = state(12, .done, "Gửi chị Lan.", app)
         let (d, _, inserted) = make(app)
-        d.origin = .init(id: "field-A", before: "Chào"); app.field = "field-B"; app.before = "Dear team,"
+        d.origin = "field-A"; app.field = "field-B"
         d.resume()
         XCTAssertEqual(d.show, .offer("Gửi chị Lan."))
         XCTAssertEqual(inserted(), [])
@@ -208,28 +210,15 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), ["Gửi chị Lan."])
     }
 
-    /// iOS gives the field a new identifier when the keyboard comes back: the same text before the cursor still
-    /// counts as the same field.
-    func testSameFieldWithANewIdentifier() {
+    /// A new identifier can't prove it's the same field (not even the same text before the cursor: two fields can
+    /// both say "Hello"), so it's asked.
+    func testANewIdentifierIsAsked() {
         let app = FakeApp()
-        app.before = "Chào chị Lan,"
         let (d, _, inserted) = make(app)
         d.tapMic(fullAccess: true)                  // remembers the field
         d.close()
-        app.field = "field-A2"                     // the keyboard came back
-        app.state = state(14, .done, "hẹn gặp chiều nay.", app)
-        d.resume()
-        XCTAssertEqual(inserted(), ["hẹn gặp chiều nay."])
-    }
-
-    /// A new identifier and no text before the cursor: can't tell it's the same field, so it's asked.
-    func testAnEmptyFieldWithANewIdentifierIsAsked() {
-        let app = FakeApp()
-        let (d, _, inserted) = make(app)
-        d.tapMic(fullAccess: true)
-        d.close()
-        app.field = "field-other"
-        app.state = state(16, .done, "Xin chào.", app)
+        app.field = "field-A2"
+        app.state = state(14, .done, "Xin chào.", app)
         d.resume()
         XCTAssertEqual(d.show, .offer("Xin chào."))
         XCTAssertEqual(inserted(), [])
@@ -289,7 +278,7 @@ final class DictationTests: XCTestCase {
         let app = FakeApp()
         app.state = state(15, .listening, "abc", app)
         let (d, _, inserted) = make(app)
-        d.origin = .init(id: "field-A", before: "")
+        d.origin = "field-A"
         d.resume()
         d.done()
         XCTAssertEqual(d.show, .finishing("abc"))

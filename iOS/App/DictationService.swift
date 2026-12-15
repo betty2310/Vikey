@@ -94,9 +94,10 @@ final class DictationService: ObservableObject {
         beginning += 1
         let mine = beginning
         Task {
-            guard await micAllowed() else { micDenied = true; fail(.noMic); return }
-            micDenied = false
+            let allowed = await micAllowed()
             guard enabled, mine == beginning else { return }   // turned off, or cancelled, while iOS was asking
+            micDenied = !allowed
+            guard allowed else { fail(.noMic); return }
             do { try arm() } catch { fail(.noMic, detail: error.localizedDescription); return }
             if state.phase != .connecting && state.phase != .listening { start() }
         }
@@ -274,7 +275,7 @@ final class DictationService: ObservableObject {
             if stopWhenReady { stopWhenReady = false; send(json: Self.commit) }
             publish()
         case .delta(let item, let text):
-            if live[item] == nil, finals[item] == nil { order.append(item) }
+            if !order.contains(item) { order.append(item) }   // a delta can come after its item's commit
             live[item, default: ""] += text
             state.text = Dictation.combine(order.map { finals[$0] ?? live[$0] ?? "" })
             publish(throttled: true)
