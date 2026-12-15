@@ -688,6 +688,38 @@
      }
     }
    }
+  },
+  "Chữ bạn vừa nói" : {
+   "localizations" : {
+    "en" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Your Dictation"
+     }
+    },
+    "vi" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Chữ bạn vừa nói"
+     }
+    }
+   }
+  },
+  "Chèn" : {
+   "localizations" : {
+    "en" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Insert"
+     }
+    },
+    "vi" : {
+     "stringUnit" : {
+      "state" : "translated",
+      "value" : "Chèn"
+     }
+    }
+   }
   }
  },
  "version": "1.0"

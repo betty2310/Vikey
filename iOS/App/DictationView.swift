@@ -40,7 +40,7 @@ struct DictationScreen: View {
         case .failed:
             Label("Chưa nghe được", systemImage: "exclamationmark.triangle").font(.title3.weight(.semibold))
             Text(DictationText.failure(s.failure, detail: s.detail)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Thử lại") { service.start() }.buttonStyle(.borderedProminent).disabled(!service.armed)
+            Button("Thử lại") { service.begin() }.buttonStyle(.borderedProminent)
         case .connecting, .listening, .finishing:
             listening(s)
         case .done, .idle:
@@ -98,15 +98,17 @@ struct DictationScreen: View {
                 .foregroundStyle(.secondary)
             SecureField("sk-…", text: $key)
                 .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .disabled(checking)
                 .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(Color(.secondarySystemBackground)))
             if let keyError { Text(keyError).font(.footnote).foregroundStyle(.red) }
             Button {
                 Task {
+                    let k = key   // the key that gets checked is the one saved
                     checking = true; keyError = nil
-                    let r = await OpenAIKey.check(key)
+                    let r = await OpenAIKey.check(k)
                     checking = false
                     switch r {
-                    case .ok: OpenAIKey.save(key); key = ""; service.start()
+                    case .ok: OpenAIKey.save(k); key = ""; service.begin()   // the microphone may have gone off meanwhile
                     case .bad: keyError = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
                     case .offline: keyError = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
                     }
@@ -173,13 +175,15 @@ struct DictationSettings: View {
                 } else {
                     SecureField("Khoá OpenAI API (sk-…)", text: $key)
                         .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .disabled(checking)
                     Button {
                         Task {
+                            let k = key
                             checking = true; note = nil
-                            let r = await OpenAIKey.check(key)
+                            let r = await OpenAIKey.check(k)
                             checking = false
                             switch r {
-                            case .ok: OpenAIKey.save(key); saved = OpenAIKey.load(); key = ""; note = "Đã lưu khoá."
+                            case .ok: OpenAIKey.save(k); saved = OpenAIKey.load(); key = ""; note = "Đã lưu khoá."
                             case .bad: note = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
                             case .offline: note = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
                             }
@@ -205,5 +209,6 @@ struct DictationSettings: View {
                 }
             }
         }
+        .onChange(of: on) { _, v in if !v { service.cancel(); service.disarm() } }   // off means off, right away
     }
 }

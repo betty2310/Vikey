@@ -57,6 +57,26 @@ enum Dictation {
         try? data.write(to: url, options: .atomic)
     }
 
+    /// The keyboard asked for a dictation: written by Vikey's keyboard (it needs Full Access to write the app group)
+    /// just before it opens the app or posts `start`. The app listens only for a fresh request, so a vikey://dictate
+    /// link on a web page, or another app posting `start`, can't turn the microphone on.
+    static var requestURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: VKSettings.group)?.appendingPathComponent("dictation-request")
+    }
+
+    static func request(at url: URL? = requestURL, now: Date = Date()) {
+        guard let url else { return }
+        try? Data(String(now.timeIntervalSince1970).utf8).write(to: url, options: .atomic)
+    }
+
+    /// A request from the last `maxAge` seconds, used up.
+    static func takeRequest(at url: URL? = requestURL, now: Date = Date(), maxAge: TimeInterval = 20) -> Bool {
+        guard let url, let data = try? Data(contentsOf: url), let t = Double(String(decoding: data, as: UTF8.self)) else { return false }
+        try? FileManager.default.removeItem(at: url)
+        let age = now.timeIntervalSince1970 - t
+        return age >= 0 && age < maxAge
+    }
+
     static func post(_ name: String) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString), nil, nil, true)
     }

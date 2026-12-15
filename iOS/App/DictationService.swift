@@ -60,7 +60,10 @@ final class DictationService: ObservableObject {
             guard let self, self.armed else { return }
             Dictation.post(Dictation.pong)
         } }
-        darwin.observe(Dictation.start) { [weak self] in MainActor.assumeIsolated { self?.lastKeyboard = Date(); self?.start() } }
+        darwin.observe(Dictation.start) { [weak self] in MainActor.assumeIsolated {
+            guard let self, Dictation.takeRequest() else { return }   // any app can post this: only Vikey's keyboard writes the request
+            self.lastKeyboard = Date(); self.start()
+        } }
         darwin.observe(Dictation.stop) { [weak self] in MainActor.assumeIsolated { self?.stop() } }
         darwin.observe(Dictation.cancel) { [weak self] in MainActor.assumeIsolated { self?.cancel() } }
         darwin.observe(Dictation.alive) { [weak self] in MainActor.assumeIsolated { self?.lastKeyboard = Date() } }
@@ -76,17 +79,28 @@ final class DictationService: ObservableObject {
 
     // MARK: the keyboard opened the app
 
-    /// vikey://dictate: start listening right away (the user tapped the keyboard's mic to talk).
+    /// vikey://dictate: start listening right away (the user tapped the keyboard's mic to talk). Only with Voice on and
+    /// a fresh request from the keyboard: anyone can open the link.
     func openedFromKeyboard() {
+        guard enabled, Dictation.takeRequest() else { return }
         showScreen = true
         lastKeyboard = Date()
+        begin()
+    }
+
+    /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.
+    func begin() {
         Task {
             guard await micAllowed() else { micDenied = true; fail(.noMic); return }
             micDenied = false
+            guard enabled else { return }   // turned off while iOS was asking
             do { try arm() } catch { fail(.noMic, detail: error.localizedDescription); return }
             if state.phase != .connecting && state.phase != .listening { start() }
         }
     }
+
+    /// Settings › Voice. Off: nothing listens, nothing starts.
+    private var enabled: Bool { VKSettings.defaults.bool(forKey: VKSettings.Key.dictation) }
 
     private func micAllowed() async -> Bool {
         switch AVAudioApplication.shared.recordPermission {
@@ -105,13 +119,21 @@ final class DictationService: ObservableObject {
         // mixWithOthers: music or a video keeps playing while the microphone is ready
         try s.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker])
         try s.setActive(true)
-        let input = engine.inputNode, format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "Vikey", code: 1) }
-        tap.prepare(from: format)
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: format) { [tap] buffer, _ in tap.process(buffer) }
-        engine.prepare()
-        try engine.start()
+        do {
+            let input = engine.inputNode, format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { throw NSError(domain: "Vikey", code: 1) }
+            tap.prepare(from: format)
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: format) { [tap] buffer, _ in tap.process(buffer) }
+            engine.prepare()
+            try engine.start()
+        } catch {   // not armed: give the tap and the audio session back
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            try? s.setActive(false, options: .notifyOthersOnDeactivation)
+            armedUntil = .distantPast
+            throw error
+        }
         armed = true
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
@@ -132,6 +154,7 @@ final class DictationService: ObservableObject {
     private func tick() {
         let now = Date()
         let busy = state.phase == .connecting || state.phase == .listening || state.phase == .finishing
+        if !enabled { if busy { cancel() }; disarm(); return }   // Voice turned off
         if busy {
             if now.timeIntervalSince(started) > Self.maxLength { stop() }
             else if listening, UIApplication.shared.applicationState == .background, now.timeIntervalSince(lastKeyboard) > Self.keyboardGone { cancel() }
@@ -151,7 +174,7 @@ final class DictationService: ObservableObject {
     // MARK: a dictation
 
     func start() {
-        guard armed else { return }
+        guard armed, enabled else { return }
         closeSocket()
         armedUntil = Date().addingTimeInterval(Self.armFor)
         started = Date()
@@ -176,7 +199,7 @@ final class DictationService: ObservableObject {
     }
 
     func cancel() {
-        guard state.phase != .idle else { return }
+        guard state.phase != .idle, state.phase != .done, state.phase != .failed else { return }
         listening = false
         closeSocket()
         state = Dictation.State(session: state.session, phase: .idle)

@@ -111,10 +111,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
-        keyboard.onMic = { [unowned self] in makeDictation().tapMic(fullAccess: dictationAccess) }
+        keyboard.onMic = { [unowned self] in startDictation() }
         #if DEBUG
         // simulator checks: `simctl spawn <sim> notifyutil -p com.devuap.vikey.test.mic` taps the mic, .done taps Done
-        testHooks.observe("com.devuap.vikey.test.mic") { [weak self] in guard let self else { return }; self.makeDictation().tapMic(fullAccess: self.dictationAccess) }
+        testHooks.observe("com.devuap.vikey.test.mic") { [weak self] in self?.startDictation() }
         testHooks.observe("com.devuap.vikey.test.done") { [weak self] in self?.dictation?.done() }
         #endif
         keyboard.translatesAutoresizingMaskIntoConstraints = false
@@ -1371,9 +1371,19 @@ extension KeyboardViewController {
         #endif
     }
 
+    /// The mic: a proofread still coming must not open its preview over the dictation panel.
+    func startDictation() {
+        if aiState != .none { setAI(.none) }
+        makeDictation().tapMic(fullAccess: dictationAccess)
+    }
+
     @discardableResult func makeDictation() -> KeyboardDictation {
         if let d = dictation { return d }
         let d = KeyboardDictation()
+        d.field = { [weak self] in
+            guard let p = self?.proxy else { return nil }
+            return .init(id: p.documentIdentifier.uuidString, before: String((p.documentContextBeforeInput ?? "").suffix(64)))
+        }
         d.onShow = { [weak self] s in self?.showDictation(s) }
         d.onInsert = { [weak self] t in self?.insertDictation(t) }
         d.openApp = { [weak self] in self?.keyboard.openVikeyApp("dictate") }
@@ -1395,7 +1405,7 @@ extension KeyboardViewController {
         if dictationPanel == nil {
             panel.onDone = { [weak self] in self?.dictation?.done() }
             panel.onCancel = { [weak self] in self?.dictation?.cancel() }
-            panel.onOpenApp = { [weak self] in self?.dictation?.close(); self?.keyboard.openVikeyApp("dictate") }
+            panel.onOpenApp = { [weak self] in self?.dictation?.openAppNow() }
             panel.frame = view.bounds
             panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.addSubview(panel); dictationPanel = panel

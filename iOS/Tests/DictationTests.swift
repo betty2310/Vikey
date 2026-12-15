@@ -4,7 +4,11 @@ import UIKit
 /// Voice input (Shared/Dictation.swift, Keyboard/KeyboardDictation.swift): OpenAI's events, the state file, and the
 /// keyboard's side of the conversation with the app, with the Darwin posts and the state file faked.
 final class DictationTests: XCTestCase {
-    override func setUp() { super.setUp(); UserDefaults.standard.removeObject(forKey: "dictationInserted") }
+    override func setUp() {
+        super.setUp()
+        UserDefaults.standard.removeObject(forKey: "dictationInserted")
+        UserDefaults.standard.removeObject(forKey: "dictationOrigin")
+    }
 
     // MARK: OpenAI's server events (the Realtime API's transcription session; examples from OpenAI's guide)
 
@@ -64,14 +68,19 @@ final class DictationTests: XCTestCase {
 
     private final class FakeApp {
         var posts: [String] = []
+        var requests = 0
         var state: Dictation.State?
         var clock = Date(timeIntervalSince1970: 1_000_000)
+        var field = "field-A"   // the text field being typed in
+        var before = ""
     }
 
     private func make(_ app: FakeApp) -> (KeyboardDictation, () -> [KeyboardDictation.Show], () -> [String]) {
         let d = KeyboardDictation(observe: false)
         var shows: [KeyboardDictation.Show] = [], inserted: [String] = []
         d.post = { app.posts.append($0) }
+        d.request = { app.requests += 1 }
+        d.field = { .init(id: app.field, before: app.before) }
         d.read = { app.state }
         d.now = { app.clock }
         d.onShow = { shows.append($0) }
@@ -101,6 +110,7 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(app.posts, [Dictation.ping])
         d.appReady()
         XCTAssertEqual(app.posts, [Dictation.ping, Dictation.start])
+        XCTAssertEqual(app.requests, 1)              // written before start: the app only starts for a fresh one
         d.apply(state(1, .done, "earlier", app))   // the old dictation's state: not ours
         XCTAssertEqual(d.show, .waiting)
         d.apply(state(2, .connecting, "", app))
@@ -130,6 +140,7 @@ final class DictationTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
         wait(for: [e], timeout: 2)
         XCTAssertEqual(opened, 1)
+        XCTAssertEqual(app.requests, 1)
         XCTAssertEqual(d.show, .opening)
         d.appReady()   // a late pong changes nothing
         XCTAssertFalse(app.posts.contains(Dictation.start))
@@ -151,14 +162,101 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(d2.show, .hidden)
     }
 
-    /// Done in the app (its own Done button): the keyboard that comes back types it in.
+    /// Done in the app (its own Done button): the keyboard that comes back in the same field types it in, even a
+    /// minute later; after 2 minutes it's gone (the app's Copy still has it).
     func testDoneInTheAppGoesInWhenTheKeyboardIsBack() {
         let app = FakeApp()
         app.state = state(7, .done, "Hẹn gặp lại.", app)
+        app.clock = app.clock.addingTimeInterval(60)
         let (d, _, inserted) = make(app)
+        d.origin = .init(id: "field-A", before: "")
         d.resume()
         XCTAssertEqual(inserted(), ["Hẹn gặp lại."])
         XCTAssertEqual(d.show, .hidden)
+
+        let app2 = FakeApp()
+        app2.state = state(70, .done, "cũ", app2)
+        app2.clock = app2.clock.addingTimeInterval(KeyboardDictation.keepDone + 1)
+        let (d2, _, inserted2) = make(app2)
+        d2.origin = .init(id: "field-A", before: "")
+        d2.resume()
+        XCTAssertEqual(inserted2(), [])
+        XCTAssertEqual(d2.show, .hidden)
+    }
+
+    /// Finished in the app, but the keyboard came back in another field: offered, never typed in by surprise.
+    func testDoneInAnotherFieldIsOffered() {
+        let app = FakeApp()
+        app.state = state(12, .done, "Gửi chị Lan.", app)
+        let (d, _, inserted) = make(app)
+        d.origin = .init(id: "field-A", before: "Chào"); app.field = "field-B"; app.before = "Dear team,"
+        d.resume()
+        XCTAssertEqual(d.show, .offer("Gửi chị Lan."))
+        XCTAssertEqual(inserted(), [])
+        d.done()                                   // Insert
+        XCTAssertEqual(inserted(), ["Gửi chị Lan."])
+        XCTAssertEqual(d.show, .hidden)
+        d.resume()                                 // once
+        XCTAssertEqual(inserted(), ["Gửi chị Lan."])
+
+        app.state = state(13, .done, "Bỏ đi.", app)
+        d.resume()
+        XCTAssertEqual(d.show, .offer("Bỏ đi."))
+        d.cancel()                                 // thrown away: not offered again
+        d.resume()
+        XCTAssertEqual(d.show, .hidden)
+        XCTAssertEqual(inserted(), ["Gửi chị Lan."])
+    }
+
+    /// iOS gives the field a new identifier when the keyboard comes back: the same text before the cursor still
+    /// counts as the same field.
+    func testSameFieldWithANewIdentifier() {
+        let app = FakeApp()
+        app.before = "Chào chị Lan,"
+        let (d, _, inserted) = make(app)
+        d.tapMic(fullAccess: true)                  // remembers the field
+        d.close()
+        app.field = "field-A2"                     // the keyboard came back
+        app.state = state(14, .done, "hẹn gặp chiều nay.", app)
+        d.resume()
+        XCTAssertEqual(inserted(), ["hẹn gặp chiều nay."])
+    }
+
+    /// Cancel right after start, before the app's first state: the app still hears it (it would keep sending audio).
+    func testCancelBeforeTheFirstState() {
+        let app = FakeApp()
+        let (d, _, _) = make(app)
+        d.tapMic(fullAccess: true)
+        d.appReady()
+        d.cancel()
+        XCTAssertEqual(app.posts.last, Dictation.cancel)
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// The app answered but never started (gone right after): the panel doesn't wait forever.
+    func testTheAppNotStartingIsNoticed() {
+        let app = FakeApp()
+        let (d, _, _) = make(app)
+        d.tapMic(fullAccess: true)
+        d.appReady()
+        app.clock = app.clock.addingTimeInterval(3); d.tick()
+        XCTAssertEqual(d.show, .waiting)
+        app.clock = app.clock.addingTimeInterval(KeyboardDictation.startTimeout); d.tick()
+        if case .failed(_, let open) = d.show { XCTAssertFalse(open) } else { XCTFail("\(d.show)") }
+        XCTAssertEqual(app.posts.last, Dictation.cancel)   // in case it starts after all
+    }
+
+    /// Only a fresh request from the keyboard starts the app's microphone, and it's used once.
+    func testTheRequestStamp() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-request-test")
+        let t = Date(timeIntervalSince1970: 2_000_000)
+        Dictation.request(at: url, now: t)
+        XCTAssertTrue(Dictation.takeRequest(at: url, now: t.addingTimeInterval(1)))
+        XCTAssertFalse(Dictation.takeRequest(at: url, now: t.addingTimeInterval(1)))   // used up
+        Dictation.request(at: url, now: t)
+        XCTAssertFalse(Dictation.takeRequest(at: url, now: t.addingTimeInterval(60)))  // too old
+        XCTAssertFalse(Dictation.takeRequest(at: nil))
+        try? FileManager.default.removeItem(at: url)
     }
 
     func testCancel() {
