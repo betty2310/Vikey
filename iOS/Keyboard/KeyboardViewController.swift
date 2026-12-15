@@ -58,6 +58,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// where each was touched and how many were capitals.
     private var wordPrefix = ""
     private var wordXs: [Float] = [], wordYs: [Float] = []
+    private var wordKeys: [CChar] = []   // the key each touch stays on when the keys move (0: not moved yet)
     private var wordCaps = 0
     private var candidates: [VKCandidate] = []     // for the strip; [0] is what auto-correct would use
     private var willCorrect = false
@@ -99,6 +100,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             return self.vietnameseKeyOdds(compute: false).map { ($0, true) }
         }
         keyboard.wordEnds = { [unowned self] letter in self.wordEnds(before: letter) }
+        keyboard.globeMade = { [unowned self] b in
+            b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        }
+        keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboard)
         NSLayoutConstraint.activate([
@@ -154,7 +159,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if keyboard.haptics { keyboard.feedback.start() }
         if Diag.on { startStallWatch() }
         if Diag.on {
-            KBLog.add("open: fullAccess=\(hasFullAccess) haptics=\(keyboard.haptics) field=\(proxy.keyboardType?.rawValue ?? -1) return=\(proxy.returnKeyType?.rawValue ?? -1) width=\(Int(view.bounds.width)) screen=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
+            KBLog.add("open: fullAccess=\(hasFullAccess) haptics=\(keyboard.haptics) field=\(proxy.keyboardType?.rawValue ?? -1) return=\(proxy.returnKeyType?.rawValue ?? -1) width=\(Int(view.bounds.width)) screen=\(Int(DuoLayout.screen.width))x\(Int(DuoLayout.screen.height)) main=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
         }
     }
 
@@ -205,6 +210,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillLayoutSubviews() {
+        if let s = view.window?.screen.bounds.size, s.width > 0 { DuoLayout.windowScreen = s }   // before the height is worked out
         super.viewWillLayoutSubviews()
         keyboard.showsGlobe = needsInputModeSwitchKey
         if let g = keyboard.globeButton {
@@ -442,7 +448,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 wordPrefix.append(ch)
                 let t = keyboard.lastTapPoint ?? CGPoint(x: CGFloat.nan, y: .nan)
                 keyboard.lastTapPoint = nil
-                wordXs.append(Float(t.x)); wordYs.append(Float(t.y))
+                wordXs.append(Float(t.x)); wordYs.append(Float(t.y)); wordKeys.append(0)
                 if keyboard.layer_ == .letters && keyboard.shift != .off { wordCaps += 1 }
             } else { clearWord() }
             var s = c
@@ -548,7 +554,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func backspace() {
         if !wordPrefix.isEmpty {   // every delete shortens the word, a held Delete too ("isnt", held back to "i", + t is "it")
-            wordPrefix.removeLast(); wordXs.removeLast(); wordYs.removeLast()
+            wordPrefix.removeLast(); wordXs.removeLast(); wordYs.removeLast(); wordKeys.removeLast()
             wordCaps = min(wordCaps, wordPrefix.count)
         }
         let e = driver.backspace(at: now)
@@ -609,8 +615,33 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     // MARK: suggestions and auto-correct
 
+    /// The keys moved under a word being typed (Full ⇄ Split, the Duo folded, opened or turned): each touch moves
+    /// with the key it was on, to the same spot on it, so the word's touches and the keys they're scored on stay one
+    /// layout and keep what they say (CodeRabbit on #173).
+    private func moveTouches(from before: [VKKeyRect], to after: [VKKeyRect]) {
+        for i in wordXs.indices where !wordXs[i].isNaN && i < wordKeys.count {
+            guard let p = Self.moved(wordXs[i], wordYs[i], key: &wordKeys[i], from: before, to: after) else { continue }
+            wordXs[i] = p.x; wordYs[i] = p.y
+        }
+    }
+    /// A touch at (x, y) on the keys `before`: the same spot on the same key in `after`. `key` is that key's letter,
+    /// found once (the key the touch is in, else the nearest) and kept: moved there and back, a touch is back where
+    /// it was, even near a corner, closer to another key's centre (CodeRabbit on #173).
+    static func moved(_ x: Float, _ y: Float, key: inout CChar, from before: [VKKeyRect], to after: [VKKeyRect]) -> (x: Float, y: Float)? {
+        if key == 0 {
+            func d(_ k: VKKeyRect) -> Float { hypotf(k.x + k.w / 2 - x, k.y + k.h / 2 - y) }
+            let inside = before.first { x >= $0.x && x < $0.x + $0.w && y >= $0.y && y < $0.y + $0.h }
+            guard let k = inside ?? before.min(by: { d($0) < d($1) }) else { return nil }
+            key = k.letter
+        }
+        let letter = key
+        guard let k = before.first(where: { $0.letter == letter }), k.w > 0, k.h > 0,
+              let n = after.first(where: { $0.letter == letter }) else { return nil }
+        return (n.x + (x - k.x) / k.w * n.w, n.y + (y - k.y) / k.h * n.h)
+    }
+
     private func clearWord() {
-        wordPrefix = ""; wordXs = []; wordYs = []; wordCaps = 0
+        wordPrefix = ""; wordXs = []; wordYs = []; wordKeys = []; wordCaps = 0
         candidates = []; willCorrect = false; pendingFix = nil
         keyboard?.suggestions = []
     }
