@@ -35,6 +35,7 @@ final class KeyboardDictation {
     var read: () -> Dictation.State? = { Dictation.read() }
     /// Tells the app the request is really from this keyboard (Dictation.request).
     var request: (Dictation.Ask) -> Void = { Dictation.request($0) }
+    var withdraw: () -> Void = { Dictation.withdrawRequest() }
     /// The text field being typed in (the proxy's documentIdentifier). iOS may give the same field a new one when the
     /// keyboard comes back (the simulator does): then the text is offered rather than typed in.
     var document: () -> String? = { nil }
@@ -112,6 +113,7 @@ final class KeyboardDictation {
         if case .offer(let t) = show { inserted = offered; onInsert?(t); close(); return }
         guard session != 0 else { close(); return }
         post(Dictation.stop)
+        offerWhenDone = 0   // Done here: the user chose this field
         if case .live(let t, _, _) = show { show = .finishing(t); finishIn = document() }
         lastUpdate = now()
     }
@@ -120,11 +122,12 @@ final class KeyboardDictation {
         if case .offer = show { inserted = offered }   // thrown away: it doesn't come back
         if session != 0 { inserted = session }         // even if the app finishes it before it hears Cancel
         if session != 0 || requested { post(Dictation.cancel) }
+        if asking || requested { withdraw() }   // a request the app hasn't taken yet can't start anything later
         close()
     }
 
     func close() {
-        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0; finishIn = nil
+        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0; finishIn = nil; asked = 0
         timer?.invalidate(); timer = nil
         show = .hidden
     }
@@ -182,9 +185,10 @@ final class KeyboardDictation {
         known = s.session
         session = s.session
         post(Dictation.alive)   // back: before the app, now in the background, gives up on the keyboard
-        // Still listening: the user is talking into this field. Already finishing (stopped from the app, or Done and
-        // then another field): the words weren't said here, so unless this is the mic's field they're offered.
-        if s.phase == .finishing, origin == nil || origin != document() { offerWhenDone = s.session }
+        // Not the mic's field (another app or field, or iOS gave it a new identifier): the words weren't said here
+        // for sure, so they're offered when they come, unless the user presses Done here (a take that ends by itself,
+        // at the time limit or stopped from the app, isn't typed into whatever field happens to be open).
+        if origin == nil || origin != document() { offerWhenDone = s.session }
         watch()
         apply(s)
     }
@@ -217,6 +221,7 @@ final class KeyboardDictation {
             }
             close()
         case .failed:
+            asked = 0   // shown: not again in the next keyboard
             show = .failed(DictationText.failure(s.failure, detail: s.detail), openApp: s.failure == .noKey || s.failure == .badKey || s.failure == .noMic)
             session = 0; timer?.invalidate(); timer = nil
         case .idle:

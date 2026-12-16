@@ -82,6 +82,12 @@ enum Dictation {
         return age >= 0 && age < maxAge
     }
 
+    /// The keyboard's Cancel before the app took the request: nothing may start from it any more.
+    static func withdrawRequest(at url: URL? = requestURL) {
+        guard let url else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     /// A request of that kind from the last `maxAge` seconds, used up. One of the other kind stays.
     static func takeRequest(_ ask: Ask = .dictate, at url: URL? = requestURL, now: Date = Date(), maxAge: TimeInterval = 20) -> Bool {
         guard hasRequest(ask, at: url, now: now, maxAge: maxAge), let url else { return false }
