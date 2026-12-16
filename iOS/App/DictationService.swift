@@ -66,9 +66,10 @@ final class DictationService: ObservableObject {
         darwin.observe(Dictation.ping) { [weak self] in MainActor.assumeIsolated {
             guard let self else { return }
             // Typing in Vikey itself (Try the keyboard): the app is in front, so the microphone turns on right here,
-            // and the keyboard listens with no screen over the field
+            // and the keyboard listens with no screen over the field. Only for a real mic tap: any app can post the
+            // ping, but only Vikey's keyboard writes the request (just before it pings).
             if !self.armed, self.enabled, UIApplication.shared.applicationState == .active,
-               AVAudioApplication.shared.recordPermission == .granted { try? self.arm() }
+               AVAudioApplication.shared.recordPermission == .granted, Dictation.hasRequest(.dictate) { try? self.arm() }
             guard self.armed else { return }
             Dictation.post(Dictation.pong)
         } }
@@ -105,13 +106,19 @@ final class DictationService: ObservableObject {
     /// vikey://dictate/fix: the keyboard's Open Vikey after a failure (no key, a bad key, no microphone). The screen
     /// shows what went wrong and how to fix it; nothing starts, and nothing goes back.
     func openedToFix() {
-        guard enabled, Dictation.takeRequest() else { return }
+        guard enabled, Dictation.takeRequest(.fix) else { return }
         showScreen = true
         lastKeyboard = Date()
         // A new app (it was closed since the keyboard showed the failure): find what's wrong again, without listening
         guard state.phase != .failed else { return }
         if AVAudioApplication.shared.recordPermission == .denied { fail(.noMic) }
-        else if OpenAIKey.load() == nil { fail(.noKey) }
+        else if let key = OpenAIKey.load() {
+            // a key OpenAI turned down is still saved: ask again (nothing is used), unless something changed meanwhile
+            Task {
+                guard await OpenAIKey.check(key) == .bad, OpenAIKey.load() == key, showScreen, state.phase == .idle else { return }
+                fail(.badKey)
+            }
+        } else { fail(.noKey) }
     }
 
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.

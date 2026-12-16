@@ -8,6 +8,7 @@ final class DictationTests: XCTestCase {
         super.setUp()
         UserDefaults.standard.removeObject(forKey: "dictationInserted")
         UserDefaults.standard.removeObject(forKey: "dictationOrigin")
+        UserDefaults.standard.removeObject(forKey: "dictationAsked")
     }
 
     // MARK: OpenAI's server events (the Realtime API's transcription session; examples from OpenAI's guide)
@@ -69,6 +70,7 @@ final class DictationTests: XCTestCase {
     private final class FakeApp {
         var posts: [String] = []
         var requests = 0
+        var asks: [Dictation.Ask] = []
         var state: Dictation.State?
         var clock = Date(timeIntervalSince1970: 1_000_000)
         var field = "field-A"   // the text field being typed in
@@ -78,7 +80,7 @@ final class DictationTests: XCTestCase {
         let d = KeyboardDictation(observe: false)
         var shows: [KeyboardDictation.Show] = [], inserted: [String] = []
         d.post = { app.posts.append($0) }
-        d.request = { app.requests += 1 }
+        d.request = { app.requests += 1; app.asks.append($0) }
         d.document = { app.field }
         d.read = { app.state }
         d.now = { app.clock }
@@ -109,7 +111,7 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(app.posts, [Dictation.ping])
         d.appReady()
         XCTAssertEqual(app.posts, [Dictation.ping, Dictation.start])
-        XCTAssertEqual(app.requests, 1)              // written before start: the app only starts for a fresh one
+        XCTAssertEqual(app.asks, [.dictate, .dictate])   // before the ping (the app arms for it only then) and before start
         d.apply(state(1, .done, "earlier", app))   // the old dictation's state: not ours
         XCTAssertEqual(d.show, .waiting)
         d.apply(state(2, .connecting, "", app))
@@ -188,6 +190,44 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(d2.show, .opening)
     }
 
+    /// iOS makes a new keyboard after the app: a failure the app wrote after this keyboard's mic tap still shows there
+    /// (with Open Vikey), once; one from before the tap doesn't.
+    func testAFailureShowsInTheNewKeyboardAfterTheApp() {
+        let app = FakeApp()
+        app.state = state(7, .idle, "", app)
+        let (d, _, _) = make(app)
+        d.openApp = {}
+        d.tapMic(fullAccess: true)
+        let e = expectation(description: "opened")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        d.pause()
+        app.clock = app.clock.addingTimeInterval(3)
+        app.state = state(8, .failed, "", app, failure: .noKey)
+        app.clock = app.clock.addingTimeInterval(40)
+        let (fresh, _, _) = make(app)   // the new keyboard: nothing on its panel, no session
+        fresh.resume()
+        if case .failed(_, let open) = fresh.show { XCTAssertTrue(open) } else { XCTFail("\(fresh.show)") }
+        let (again, _, _) = make(app)   // the next keyboard: already shown, not again
+        again.resume()
+        XCTAssertEqual(again.show, .hidden)
+
+        // a failure from before the tap: not this keyboard's
+        let app2 = FakeApp()
+        app2.state = state(9, .failed, "", app2, failure: .noKey)
+        app2.clock = app2.clock.addingTimeInterval(5)
+        let (d2, _, _) = make(app2)
+        d2.openApp = {}
+        d2.tapMic(fullAccess: true)
+        let e2 = expectation(description: "opened2")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e2.fulfill() }
+        wait(for: [e2], timeout: 2)
+        d2.pause()
+        let (fresh2, _, _) = make(app2)
+        fresh2.resume()
+        XCTAssertEqual(fresh2.show, .hidden)
+    }
+
     /// No answer from the app: the keyboard opens it (it starts listening as it opens).
     func testNoAnswerOpensTheApp() {
         let app = FakeApp()
@@ -199,7 +239,7 @@ final class DictationTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
         wait(for: [e], timeout: 2)
         XCTAssertEqual(opened, 1)
-        XCTAssertEqual(app.requests, 1)
+        XCTAssertEqual(app.asks, [.dictate, .dictate])
         XCTAssertEqual(d.show, .opening)
         d.appReady()   // a late pong changes nothing
         XCTAssertFalse(app.posts.contains(Dictation.start))
@@ -415,6 +455,15 @@ final class DictationTests: XCTestCase {
         Dictation.request(at: url, now: t)
         XCTAssertFalse(Dictation.takeRequest(at: url, now: t.addingTimeInterval(60)))  // too old
         XCTAssertFalse(Dictation.takeRequest(at: nil))
+        // Open Vikey's request opens the app on what to fix: it never starts listening, and the ping can't arm for it
+        Dictation.request(.fix, at: url, now: t)
+        XCTAssertFalse(Dictation.hasRequest(.dictate, at: url, now: t.addingTimeInterval(1)))
+        XCTAssertFalse(Dictation.takeRequest(.dictate, at: url, now: t.addingTimeInterval(1)))
+        XCTAssertTrue(Dictation.takeRequest(.fix, at: url, now: t.addingTimeInterval(1)))   // still there for the fix link
+        Dictation.request(.dictate, at: url, now: t)
+        XCTAssertTrue(Dictation.hasRequest(.dictate, at: url, now: t.addingTimeInterval(1)))
+        XCTAssertTrue(Dictation.hasRequest(.dictate, at: url, now: t.addingTimeInterval(1)))   // looking doesn't use it up
+        XCTAssertFalse(Dictation.takeRequest(.fix, at: url, now: t.addingTimeInterval(1)))
         try? FileManager.default.removeItem(at: url)
     }
 

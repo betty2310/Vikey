@@ -34,7 +34,7 @@ final class KeyboardDictation {
     var post: (String) -> Void = Dictation.post
     var read: () -> Dictation.State? = { Dictation.read() }
     /// Tells the app the request is really from this keyboard (Dictation.request).
-    var request: () -> Void = { Dictation.request() }
+    var request: (Dictation.Ask) -> Void = { Dictation.request($0) }
     /// The text field being typed in (the proxy's documentIdentifier). iOS may give the same field a new one when the
     /// keyboard comes back (the simulator does): then the text is offered rather than typed in.
     var document: () -> String? = { nil }
@@ -47,6 +47,13 @@ final class KeyboardDictation {
         get { UserDefaults.standard.string(forKey: "dictationOrigin") }
         set { UserDefaults.standard.set(newValue, forKey: "dictationOrigin") }
     }
+    /// When this keyboard last asked the app (the mic, Open Vikey), kept across keyboards: a failure the app wrote
+    /// after it is this keyboard's to show, even in the new keyboard iOS makes after the app switch.
+    var asked: Double {
+        get { UserDefaults.standard.double(forKey: "dictationAsked") }
+        set { UserDefaults.standard.set(newValue, forKey: "dictationAsked") }
+    }
+    static let keepAsked: TimeInterval = 600
 
     private(set) var show: Show = .hidden { didSet { if show != oldValue { onShow?(show) } } }
     private let darwin = DarwinObserver()
@@ -77,13 +84,15 @@ final class KeyboardDictation {
         session = 0
         asking = true
         show = .waiting
+        asked = now().timeIntervalSince1970
+        request(.dictate)   // before the ping: the app turns the mic on for a ping only with a request there
         post(Dictation.ping)
         after(0.4) { [weak self] in
             guard let self, self.asking else { return }
             self.asking = false
             self.show = .opening
             self.requested = true
-            self.request()
+            self.request(.dictate)
             self.openApp?()   // the app starts listening as it opens; we pick it up when the keyboard is back
             self.lastUpdate = self.now()
             self.watch()      // still here after openTimeout: it didn't open
@@ -94,7 +103,8 @@ final class KeyboardDictation {
     /// one starts listening and goes straight back here, before the user could fix anything.
     func openAppNow() {
         close()
-        request()
+        asked = now().timeIntervalSince1970
+        request(.fix)
         openFix?()
     }
 
@@ -126,7 +136,7 @@ final class KeyboardDictation {
         guard asking else { return }
         asking = false
         requested = true
-        request()
+        request(.dictate)
         post(Dictation.start)
         lastUpdate = now()
         watch()
@@ -158,7 +168,11 @@ final class KeyboardDictation {
         // The dictation this keyboard asked for failed while it was away (changes are ignored then): say why, however
         // long ago. The heartbeat is for a running dictation, not for a failure.
         if s.phase == .failed {
-            if s.session != known, show == .opening || show == .waiting || s.session == session {
+            let mine = s.session != known && (show == .opening || show == .waiting || s.session == session)
+            // a new keyboard (iOS made one after the app): the failure came after this keyboard's last ask
+            let afterAsk = asked > 0 && s.updated > asked && now().timeIntervalSince1970 - asked < Self.keepAsked
+            if mine || afterAsk {
+                asked = 0
                 session = s.session
                 apply(s)
             }
