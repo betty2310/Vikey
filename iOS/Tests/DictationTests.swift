@@ -240,6 +240,47 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(d.show, .hidden)
     }
 
+    /// A keyboard that found it finishing in another field, back in the mic's field once it's done: it goes in there
+    /// (the earlier "offer it" doesn't stick to a reused keyboard).
+    func testAReusedKeyboardDecidesAgain() {
+        let app = FakeApp()
+        app.state = state(17, .finishing, "Mai gặp", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"; app.field = "field-B"
+        d.resume()
+        app.field = "field-A"; app.state = state(17, .done, "Mai gặp nhé.", app)
+        d.resume()
+        XCTAssertEqual(inserted(), ["Mai gặp nhé."])
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// Done in one field, then another field before the words come back: offered there, not typed in.
+    func testMovedOnWhileFinishingIsOffered() {
+        let app = FakeApp()
+        let (d, _, inserted) = make(app)
+        d.tapMic(fullAccess: true); d.appReady()
+        d.apply(state(18, .listening, "Gửi chị", app))
+        d.done()
+        app.field = "field-B"
+        d.apply(state(18, .done, "Gửi chị Lan.", app))
+        XCTAssertEqual(d.show, .offer("Gửi chị Lan."))
+        XCTAssertEqual(inserted(), [])
+    }
+
+    /// The same after Turn Off Mic in the app, found finishing in the mic's field: moving on before the text comes
+    /// offers it.
+    func testFinishingFoundHereThenMovedOnIsOffered() {
+        let app = FakeApp()
+        app.state = state(19, .finishing, "Hẹn", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"
+        d.resume()
+        app.field = "field-B"
+        d.apply(state(19, .done, "Hẹn gặp.", app))
+        XCTAssertEqual(d.show, .offer("Hẹn gặp."))
+        XCTAssertEqual(inserted(), [])
+    }
+
     /// Still listening when the keyboard comes back (the mic opened the app, the user came back): the user is talking
     /// into this field, so the text goes in even if iOS gave the field a new identifier.
     func testListeningFoundGoesIn() {

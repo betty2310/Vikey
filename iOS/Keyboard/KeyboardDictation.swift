@@ -54,6 +54,7 @@ final class KeyboardDictation {
     private var requested = false    // asked the app to start: Cancel must reach it even before its first state
     private var offered = 0          // the finished dictation on offer
     private var offerWhenDone = 0    // found finishing in another field (Turn Off Mic, then a new field): offered, not typed in
+    private var finishIn: String?    // the field it was finishing in: if the user moves on before the text comes, offered
     private var lastUpdate = Date.distantPast
     private var timer: Timer?
 
@@ -97,7 +98,7 @@ final class KeyboardDictation {
         if case .offer(let t) = show { inserted = offered; onInsert?(t); close(); return }
         guard session != 0 else { close(); return }
         post(Dictation.stop)
-        if case .live(let t, _, _) = show { show = .finishing(t) }
+        if case .live(let t, _, _) = show { show = .finishing(t); finishIn = document() }
         lastUpdate = now()
     }
 
@@ -109,7 +110,7 @@ final class KeyboardDictation {
     }
 
     func close() {
-        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0
+        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0; finishIn = nil
         timer?.invalidate(); timer = nil
         show = .hidden
     }
@@ -136,6 +137,7 @@ final class KeyboardDictation {
     /// the app, which started listening, and the user came back). One finished in the app goes in when this is the
     /// field the mic was tapped in; in another field it's offered (Insert / Cancel), never typed in by surprise.
     func resume() {
+        offerWhenDone = 0; finishIn = nil   // decided again for this field (the controller can be a reused one)
         guard let s = read(), s.session != inserted, s.phase != .idle else { return }
         let age = now().timeIntervalSince1970 - s.updated
         if s.phase == .done {
@@ -164,12 +166,16 @@ final class KeyboardDictation {
         }
         guard s.session == session else { return }
         lastUpdate = now()
+        // finishing in one field, the text comes in another: the user moved on, so it's offered, not typed in there
+        let field = document()
+        let moved = finishIn != nil && field != nil && finishIn != field
         switch s.phase {
         case .connecting, .listening:
             show = .live(text: s.text, level: s.level, connecting: s.phase == .connecting)
         case .finishing:
+            if finishIn == nil { finishIn = document() }   // stopped from the app: where the user is now
             show = .finishing(s.text)
-        case .done where s.session == offerWhenDone:
+        case .done where s.session == offerWhenDone || moved:
             session = 0; timer?.invalidate(); timer = nil
             if s.session == inserted || s.text.isEmpty { close(); return }
             offered = s.session; show = .offer(s.text)

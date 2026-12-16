@@ -185,7 +185,8 @@ final class DictationService: ObservableObject {
     // MARK: a dictation
 
     func start() {
-        guard armed, enabled else { return }
+        // finishing (Done, Turn Off Mic): its words are still coming back, and a new dictation would take their place
+        guard armed, enabled, state.phase != .finishing else { return }
         closeSocket()
         armedUntil = Date().addingTimeInterval(Self.armFor)
         started = Date()
@@ -232,8 +233,12 @@ final class DictationService: ObservableObject {
     /// until finish() or fail(); if iOS ends it first, the text so far goes in.
     private func keepRunning() {
         guard finishTask == .invalid else { return }
+        let session = state.session
         finishTask = UIApplication.shared.beginBackgroundTask(withName: "Dictation finish") { [weak self] in
-            MainActor.assumeIsolated { self?.finish() }
+            MainActor.assumeIsolated {   // only the dictation it was for
+                guard let self else { return }
+                if self.state.session == session, self.state.phase == .finishing { self.finish() } else { self.endKeepRunning() }
+            }
         }
     }
 
