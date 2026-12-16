@@ -25,6 +25,7 @@ struct RootView: View {
             if url.scheme == "vikey", url.host == "dictate" { dictation.openedFromKeyboard() }
             else { ReviewPrompt.handle(url, openURL: openURL) }
         }
+        .safeAreaInset(edge: .bottom) { MicOnBar() }   // the microphone is on: one tap turns it off, on any screen
         .sheet(isPresented: $dictation.showScreen) { DictationScreen() }
     }
 }

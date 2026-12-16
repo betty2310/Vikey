@@ -280,7 +280,7 @@ final class DictationPanel: UIView {
             heading = String(localized: "Đang bật micro…"); body = String(localized: "Hãy nói…"); placeholder = true; doneOn = false
         case .opening:
             heading = String(localized: "Đang mở Vikey…")
-            body = String(localized: "Vikey mở ra để bật micro. Chạm ◀ ở góc trên bên trái để quay lại đây và nói.")
+            body = String(localized: "Vikey mở ra để bật micro. Vuốt sang phải ở cạnh dưới màn hình (hoặc chạm ◀ ở góc trên bên trái) để quay lại đây và nói.")
             doneOn = false
         case .live(let t, let level, let connecting):
             heading = connecting ? String(localized: "Đang kết nối…") : String(localized: "Đang nghe")

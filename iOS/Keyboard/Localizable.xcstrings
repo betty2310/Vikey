@@ -545,18 +545,18 @@
     }
    }
   },
-  "Vikey mở ra để bật micro. Chạm ◀ ở góc trên bên trái để quay lại đây và nói." : {
+  "Vikey mở ra để bật micro. Vuốt sang phải ở cạnh dưới màn hình (hoặc chạm ◀ ở góc trên bên trái) để quay lại đây và nói." : {
    "localizations" : {
     "en" : {
      "stringUnit" : {
       "state" : "translated",
-      "value" : "Vikey opens to turn on the mic. Tap ◀ in the top-left corner to come back here and speak."
+      "value" : "Vikey opens to turn on the mic. Swipe right along the bottom edge of the screen (or tap ◀ in the top-left corner) to come back here and speak."
      }
     },
     "vi" : {
      "stringUnit" : {
       "state" : "translated",
-      "value" : "Vikey mở ra để bật micro. Chạm ◀ ở góc trên bên trái để quay lại đây và nói."
+      "value" : "Vikey mở ra để bật micro. Vuốt sang phải ở cạnh dưới màn hình (hoặc chạm ◀ ở góc trên bên trái) để quay lại đây và nói."
      }
     }
    }
