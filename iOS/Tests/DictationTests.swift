@@ -353,4 +353,15 @@ final class DictationTests: XCTestCase {
         kb.setNeedsLayout(); kb.layoutIfNeeded()
         XCTAssertTrue(kb.micButton.isHidden)
     }
+
+    /// A field with no documentIdentifier (iOS can give none): the mic must not crash the keyboard.
+    func testNoDocumentIdentifierIsNil() {
+        final class Field: NSObject { @objc var documentIdentifier: NSUUID? }
+        let f = Field()
+        XCTAssertNil(KeyboardViewController.documentID(of: f))
+        let id = UUID()
+        f.documentIdentifier = id as NSUUID
+        XCTAssertEqual(KeyboardViewController.documentID(of: f), id.uuidString)
+        XCTAssertNotNil(KeyboardViewController.documentID(of: CursorProxy()))
+    }
 }
