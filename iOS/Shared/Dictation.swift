@@ -159,7 +159,7 @@ enum DictationText {
         case .badKey: return String(localized: "Khoá OpenAI không đúng. Kiểm tra lại trong ứng dụng Vikey.")
         case .noMic: return String(localized: "Vikey chưa được dùng micro. Bật trong Cài đặt › Vikey.")
         case .network: return String(localized: "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại.")
-        case .quota: return String(localized: "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn.")
+        case .quota: return String(localized: "Hết phút Vikey Voice. Mở Vikey để mua thêm.")
         case .server, .none: return String(localized: "OpenAI báo lỗi: \(detail ?? "")")
         }
     }

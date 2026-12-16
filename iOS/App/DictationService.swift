@@ -120,7 +120,13 @@ final class DictationService: ObservableObject {
                 guard await OpenAIKey.check(key) == .bad, OpenAIKey.load() == key, showScreen, state.phase == .idle else { return }
                 fail(.badKey)
             }
-        } else { fail(.noKey) }
+        }   // no key isn't a failure: Vikey Voice
+    }
+
+    /// The plans sheet closed: bought from the out-of-minutes screen, so talk now.
+    func paywallClosed() {
+        guard showScreen, state.phase == .failed, state.failure == .quota, VoicePlan.shared.subscription != nil else { return }
+        begin()
     }
 
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.

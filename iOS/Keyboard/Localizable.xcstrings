@@ -1,18 +1,18 @@
 {
  "sourceLanguage": "vi",
  "strings": {
-  "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn." : {
+  "Hết phút Vikey Voice. Mở Vikey để mua thêm." : {
    "localizations" : {
     "en" : {
      "stringUnit" : {
       "state" : "translated",
-      "value" : "Out of Vikey Voice minutes. Open Vikey to get more, or use your own OpenAI key."
+      "value" : "Out of Vikey Voice minutes. Open Vikey to get more."
      }
     },
     "vi" : {
      "stringUnit" : {
       "state" : "translated",
-      "value" : "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn."
+      "value" : "Hết phút Vikey Voice. Mở Vikey để mua thêm."
      }
     }
    }

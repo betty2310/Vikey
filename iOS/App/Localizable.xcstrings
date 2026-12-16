@@ -129,18 +129,18 @@
         }
       }
     },
-    "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn.": {
+    "Hết phút Vikey Voice. Mở Vikey để mua thêm.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Out of Vikey Voice minutes. Open Vikey to get more, or use your own OpenAI key."
+            "value": "Out of Vikey Voice minutes. Open Vikey to get more."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn."
+            "value": "Hết phút Vikey Voice. Mở Vikey để mua thêm."
           }
         }
       }
@@ -193,18 +193,18 @@
         }
       }
     },
-    "Mua gói để nói tiếp, hoặc dùng khoá OpenAI của bạn.": {
+    "Mua gói để nói tiếp.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get a plan to keep talking, or use your own OpenAI key."
+            "value": "Get a plan to keep talking."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mua gói để nói tiếp, hoặc dùng khoá OpenAI của bạn."
+            "value": "Mua gói để nói tiếp."
           }
         }
       }
@@ -257,18 +257,18 @@
         }
       }
     },
-    "Phút mới từ %@. Mua gói để nói tiếp ngay, hoặc dùng khoá OpenAI của bạn.": {
+    "Phút mới từ %@. Mua gói để nói tiếp ngay.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New minutes from %@. Get a plan to keep talking now, or use your own OpenAI key."
+            "value": "New minutes from %@. Get a plan to keep talking now."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phút mới từ %@. Mua gói để nói tiếp ngay, hoặc dùng khoá OpenAI của bạn."
+            "value": "Phút mới từ %@. Mua gói để nói tiếp ngay."
           }
         }
       }
@@ -433,18 +433,18 @@
         }
       }
     },
-    "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại. Có khoá OpenAI API? Dán vào để nói không giới hạn, trả thẳng cho OpenAI.": {
+    "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vikey Voice sends your audio through Vikey's server to OpenAI to turn it into text, and doesn't keep it. Have an OpenAI API key? Paste it to talk without limits, paying OpenAI directly."
+            "value": "Vikey Voice sends your audio through Vikey's server to OpenAI to turn it into text, and doesn't keep it."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại. Có khoá OpenAI API? Dán vào để nói không giới hạn, trả thẳng cho OpenAI."
+            "value": "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại."
           }
         }
       }

@@ -16,6 +16,8 @@ final class VoicePlan: ObservableObject {
     @Published var usage: VoiceRelay.Usage?
     /// The relay was asked at least once (answered or not): Settings stops showing a spinner.
     @Published private(set) var usageAsked = false
+    /// The plans sheet, shown from the app's root (RootView), so a redraw of the screen asking for it can't close it.
+    @Published var paywallShown = false
 
     private var updates: Task<Void, Never>?
 
