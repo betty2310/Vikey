@@ -1387,22 +1387,6 @@
         }
       }
     },
-    "Hãy nói…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start speaking…"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hãy nói…"
-          }
-        }
-      }
-    },
     "Khoá OpenAI": {
       "localizations": {
         "en": {
@@ -1803,22 +1787,6 @@
         }
       }
     },
-    "Đang hoàn tất…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finishing…"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đang hoàn tất…"
-          }
-        }
-      }
-    },
     "Đang kết nối…": {
       "localizations": {
         "en": {
@@ -1867,22 +1835,6 @@
         }
       }
     },
-    "Quay lại ứng dụng": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back to the app"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quay lại ứng dụng"
-          }
-        }
-      }
-    },
     "Micro đã tắt": {
       "localizations": {
         "en": {
@@ -1915,18 +1867,34 @@
         }
       }
     },
-    "Để quay lại, vuốt sang phải ở cạnh dưới màn hình.": {
+    "Micro đã sẵn sàng": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To go back, swipe right along the bottom edge of the screen."
+            "value": "Microphone is ready"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Để quay lại, vuốt sang phải ở cạnh dưới màn hình."
+            "value": "Micro đã sẵn sàng"
+          }
+        }
+      }
+    },
+    "Quay lại ứng dụng trước để bắt đầu nói.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back to the previous app to start talking."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quay lại ứng dụng trước để bắt đầu nói."
           }
         }
       }

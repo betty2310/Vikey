@@ -1,12 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// What the app shows when the keyboard's mic opened it (vikey://dictate) and Vikey couldn't go straight back: it's
-/// listening, what it hears, and the way back to the app being typed in. One layout whatever the microphone does, so
-/// nothing swaps or jumps while the user reads it (Tony, 2026-12-16).
+/// What the app shows when the keyboard's mic opened it (vikey://dictate) and Vikey couldn't go straight back: the
+/// microphone is ready, go back to the app being typed in. One layout whatever the microphone does, so nothing swaps
+/// or jumps while the user reads it (Tony, 2026-12-16).
 struct DictationScreen: View {
     @ObservedObject var service = DictationService.shared
-    @Environment(\.dismiss) private var dismiss
     @State private var key = ""
     @State private var checking = false
     @State private var keyError: LocalizedStringKey?
@@ -21,12 +20,13 @@ struct DictationScreen: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Đóng") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Đóng") { service.showScreen = false } }
             }
             .navigationTitle("Nhập bằng giọng nói")
             .navigationBarTitleDisplayMode(.inline)
         }
         .tint(Color.brand)
+        .background(Color(.systemBackground).ignoresSafeArea())
     }
 
     @ViewBuilder private var content: some View {
@@ -47,55 +47,22 @@ struct DictationScreen: View {
         }
     }
 
+    /// Just a message: the microphone is ready, go back. No words (they only ever show in the keyboard, the one place
+    /// the user dictates) and no buttons (Tony, 2026-12-16). Vikey shows it only when it can't go back by itself.
     private func mic(_ s: Dictation.State) -> some View {
-        // Just opened by the keyboard, the microphone a moment from listening: already looks it (no "off" flash, and
-        // not a previous dictation's text)
+        // Just opened by the keyboard, the microphone a moment from on: already says ready (no "off" flash)
         let starting = !service.backKnown && (s.phase == .idle || s.phase == .done)
-        let on = service.armed || starting, listening = starting || s.phase == .connecting || s.phase == .listening
-        let text = starting ? "" : s.text
-        let title: LocalizedStringKey = listening ? "Đang nghe" : s.phase == .finishing ? "Đang hoàn tất…" : on ? "Micro đang bật" : "Micro đã tắt"
-        let hint: LocalizedStringKey = listening ? "Hãy nói…" : "Chạm micro trên bàn phím để nói."
-        return VStack(spacing: 16) {
+        let on = service.armed || starting
+        return VStack(spacing: 14) {
             Image(systemName: on ? "mic.fill" : "mic.slash.fill")
                 .font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 72, height: 72)
                 .background(Circle().fill(on ? Color.orange : Color(.systemGray3)))
-                .symbolEffect(.pulse, isActive: listening)
-                .padding(.top, 8)
-            Text(title).font(.title2.weight(.bold))
-            LevelMeter(level: s.level, active: s.phase == .listening).frame(height: 28).opacity(on ? 1 : 0.3)
-            ScrollView {
-                Group { if text.isEmpty { Text(hint).foregroundStyle(.secondary) } else { Text(text).textSelection(.enabled) } }
-                    .font(.title3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(14)
-            .frame(height: 150)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
-            back.frame(height: 52)
-            Button("Tắt micro", role: .destructive) { service.disarm() }
-                .frame(height: 32)
-                .opacity(on ? 1 : 0).disabled(!on)
+                .padding(.top, 24)
+            Text(on ? "Micro đã sẵn sàng" : "Micro đã tắt").font(.title2.weight(.bold))
+            Text(on ? "Quay lại ứng dụng trước để bắt đầu nói." : "Chạm micro trên bàn phím để nói.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
-    }
-
-    /// The way back: a button when Vikey knows the app, else how to swipe back. Its place stays empty while Vikey
-    /// is still finding out (a moment after it opens), so the button fades in instead of pushing anything.
-    private var back: some View {
-        ZStack {
-            if let t = service.backTo {
-                Button {
-                    if HostReturn.shared.go(t) { service.showScreen = false }
-                } label: {
-                    Text("Quay lại ứng dụng").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-            } else if service.backKnown {
-                Text("Để quay lại, vuốt sang phải ở cạnh dưới màn hình.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: service.backKnown)
     }
 
     private var keyForm: some View {
@@ -166,23 +133,6 @@ struct MicOnBar: View {
             }
         }
         .animation(.snappy, value: service.armed)
-    }
-}
-
-/// Bars that move with the microphone's level.
-struct LevelMeter: View {
-    var level: Float
-    var active: Bool
-    @State private var history: [Float] = Array(repeating: 0, count: 28)
-    var body: some View {
-        HStack(alignment: .center, spacing: 3) {
-            ForEach(history.indices, id: \.self) { i in
-                Capsule().fill(Color.brand.opacity(active ? 0.9 : 0.35))
-                    .frame(width: 4, height: max(4, CGFloat(history[i]) * 44))
-            }
-        }
-        .animation(.easeOut(duration: 0.1), value: history)
-        .onChange(of: level) { _, l in history = Array(history.dropFirst()) + [l] }
     }
 }
 

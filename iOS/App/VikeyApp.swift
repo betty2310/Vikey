@@ -31,6 +31,7 @@ struct RootView: View {
             else { ReviewPrompt.handle(url, openURL: openURL) }
         }
         .safeAreaInset(edge: .bottom) { MicOnBar() }   // the microphone is on: one tap turns it off, on any screen
-        .sheet(isPresented: $dictation.showScreen) { DictationScreen() }
+        // Over the whole app, already there as Vikey appears: not a sheet sliding up over it (Tony, 2026-12-16)
+        .overlay { if dictation.showScreen { DictationScreen() } }
     }
 }

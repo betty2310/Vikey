@@ -293,12 +293,8 @@ final class DictationPanel: UIView {
             heading = String(localized: "Cần Truy cập đầy đủ")
             body = String(localized: "Để nói thay vì gõ, bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Bàn phím không bao giờ gửi chữ bạn gõ ra khỏi máy.")
             doneTitle = String(localized: "Đóng")
-        case .waiting:
+        case .waiting, .opening:   // the same while Vikey opens to turn the mic on: nothing swaps (Tony, 2026-12-16)
             heading = String(localized: "Đang bật micro…"); body = String(localized: "Hãy nói…"); placeholder = true; doneOn = false
-        case .opening:
-            heading = String(localized: "Đang mở Vikey…")
-            body = String(localized: "Vikey mở ra để bật micro. Vuốt sang phải ở cạnh dưới màn hình (hoặc chạm ◀ ở góc trên bên trái) để quay lại đây và nói.")
-            doneOn = false
         case .live(let t, let level, let connecting):
             heading = connecting ? String(localized: "Đang kết nối…") : String(localized: "Đang nghe")
             body = t.isEmpty ? String(localized: "Hãy nói…") : t; placeholder = t.isEmpty

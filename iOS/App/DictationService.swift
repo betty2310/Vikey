@@ -1,5 +1,4 @@
 import AVFoundation
-import SwiftUI
 import Foundation
 import UIKit
 
@@ -20,10 +19,8 @@ final class DictationService: ObservableObject {
     /// The keyboard opened the app for this (vikey://dictate): the listening screen shows.
     @Published var showScreen = false
     @Published private(set) var micDenied = false
-    /// Where "Back to the app" goes: the bundle id of the app being typed in, when Vikey can go back to it.
-    @Published private(set) var backTo: String?
-    /// Vikey has looked for that app (iOS says which it is a moment after the keyboard opens Vikey): until then the
-    /// screen keeps the button's place empty, so nothing jumps when it comes.
+    /// Vikey has looked for the app being typed in (iOS says which it is a moment after the keyboard opens Vikey), to
+    /// go back to it. Until then the screen already says the microphone is ready.
     @Published private(set) var backKnown = true
 
     /// How long the microphone stays ready after a dictation.
@@ -95,9 +92,8 @@ final class DictationService: ObservableObject {
     /// a fresh request from the keyboard: anyone can open the link.
     func openedFromKeyboard() {
         guard enabled, Dictation.takeRequest() else { return }
-        backTo = nil; backKnown = false
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) { showScreen = true }   // already there as Vikey appears: no sheet sliding up over the app
+        backKnown = false
+        showScreen = true
         lastKeyboard = Date()
         openedAt = Date()
         begin()
@@ -129,7 +125,7 @@ final class DictationService: ObservableObject {
             // Opened by the keyboard's mic: it's listening already, so back in the app being typed in the words are
             // coming in, with no second tap on the mic (Tony, 2026-12-16). Vikey goes back there by itself if it can.
             let target = await HostReturn.shared.target(since: back)
-            backTo = target; backKnown = true
+            backKnown = true
             guard mine == beginning else { return }   // turned off meanwhile: stay
             if let target, state.phase == .connecting || state.phase == .listening, HostReturn.shared.go(target) {
                 showScreen = false
