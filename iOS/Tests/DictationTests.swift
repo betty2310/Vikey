@@ -8,6 +8,7 @@ final class DictationTests: XCTestCase {
         super.setUp()
         UserDefaults.standard.removeObject(forKey: "dictationInserted")
         UserDefaults.standard.removeObject(forKey: "dictationOrigin")
+        UserDefaults.standard.removeObject(forKey: "dictationAsked")
     }
 
     // MARK: OpenAI's server events (the Realtime API's transcription session; examples from OpenAI's guide)
@@ -69,6 +70,8 @@ final class DictationTests: XCTestCase {
     private final class FakeApp {
         var posts: [String] = []
         var requests = 0
+        var asks: [Dictation.Ask] = []
+        var withdrawn = 0
         var state: Dictation.State?
         var clock = Date(timeIntervalSince1970: 1_000_000)
         var field = "field-A"   // the text field being typed in
@@ -78,7 +81,8 @@ final class DictationTests: XCTestCase {
         let d = KeyboardDictation(observe: false)
         var shows: [KeyboardDictation.Show] = [], inserted: [String] = []
         d.post = { app.posts.append($0) }
-        d.request = { app.requests += 1 }
+        d.request = { app.requests += 1; app.asks.append($0) }
+        d.withdraw = { app.withdrawn += 1 }
         d.document = { app.field }
         d.read = { app.state }
         d.now = { app.clock }
@@ -109,7 +113,7 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(app.posts, [Dictation.ping])
         d.appReady()
         XCTAssertEqual(app.posts, [Dictation.ping, Dictation.start])
-        XCTAssertEqual(app.requests, 1)              // written before start: the app only starts for a fresh one
+        XCTAssertEqual(app.asks, [.dictate, .dictate])   // before the ping (the app arms for it only then) and before start
         d.apply(state(1, .done, "earlier", app))   // the old dictation's state: not ours
         XCTAssertEqual(d.show, .waiting)
         d.apply(state(2, .connecting, "", app))
@@ -128,6 +132,170 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), ["Xin chào các bạn."])
     }
 
+    /// The mic opened the app, which started listening; the keyboard, off screen, heard that, then iOS put it to
+    /// sleep while the user read Vikey's screen. Waking up when the user swipes back must not call the app gone and
+    /// cancel the dictation: it's picked up, listening, and the app hears the keyboard is back.
+    func testAKeyboardAsleepWhileTheAppOpensDoesNotCancelIt() {
+        let app = FakeApp()
+        let (d, _, _) = make(app)
+        d.openApp = {}
+        d.tapMic(fullAccess: true)
+        let e = expectation(description: "opened")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        XCTAssertEqual(d.show, .opening)
+        app.state = state(30, .listening, "", app)
+        d.apply(app.state!)                          // heard just before going off screen
+        d.pause()
+        app.clock = app.clock.addingTimeInterval(20)  // asleep: no updates, the clock jumps
+        app.state = state(30, .listening, "", app)
+        d.tick(); d.changed()                         // a late timer, a late notification: nothing decided
+        XCTAssertFalse(app.posts.contains(Dictation.cancel))
+        d.resume()
+        XCTAssertEqual(d.show, .live(text: "", level: 0.3, connecting: false))
+        XCTAssertEqual(app.posts.last, Dictation.alive)
+        app.clock = app.clock.addingTimeInterval(2); d.tick()
+        XCTAssertFalse(app.posts.contains(Dictation.cancel))
+    }
+
+    /// The app it opened failed (no key) while the keyboard was away and ignoring changes; the user comes back 20 s
+    /// later. The failure shows, with Open Vikey, not a wait for "couldn't open the Vikey app".
+    func testAFailureWhileAwayShowsWhenBack() {
+        let app = FakeApp()
+        app.state = state(1, .idle, "", app)
+        let (d, _, _) = make(app)
+        d.openApp = {}
+        d.tapMic(fullAccess: true)
+        let e = expectation(description: "opened")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        d.pause()
+        app.state = state(40, .failed, "", app, failure: .noKey)
+        d.changed()
+        XCTAssertEqual(d.show, .opening)
+        app.clock = app.clock.addingTimeInterval(20)
+        d.resume()
+        if case .failed(_, let open) = d.show { XCTAssertTrue(open) } else { XCTFail("\(d.show)") }
+
+        // an old failure (from before this mic tap) isn't shown again
+        let app2 = FakeApp()
+        app2.state = state(41, .failed, "", app2, failure: .noKey)
+        let (d2, _, _) = make(app2)
+        d2.openApp = {}
+        d2.tapMic(fullAccess: true)
+        let e2 = expectation(description: "opened2")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e2.fulfill() }
+        wait(for: [e2], timeout: 2)
+        d2.pause()
+        app2.clock = app2.clock.addingTimeInterval(20)
+        d2.resume()
+        XCTAssertEqual(d2.show, .opening)
+    }
+
+    /// Cancel before the app answered: the request written for the ping is taken back, so a vikey://dictate link
+    /// opened a moment later can't start the abandoned take.
+    func testCancelBeforeTheAppAnswersWithdrawsTheRequest() {
+        let app = FakeApp()
+        let (d, _, _) = make(app)
+        d.tapMic(fullAccess: true)
+        XCTAssertEqual(app.asks, [.dictate])
+        d.cancel()
+        XCTAssertEqual(app.withdrawn, 1)
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// A failure shown while the keyboard was on screen, then closed: the next keyboard doesn't show it again.
+    func testAFailureSeenLiveIsNotShownAgain() {
+        let app = FakeApp()
+        app.state = state(3, .idle, "", app)
+        let (d, _, _) = make(app)
+        d.tapMic(fullAccess: true)
+        d.appReady()
+        app.clock = app.clock.addingTimeInterval(1)
+        app.state = state(4, .failed, "", app, failure: .noMic)
+        d.apply(app.state!)
+        if case .failed = d.show {} else { XCTFail("\(d.show)") }
+        d.cancel()
+        let (next, _, _) = make(app)
+        next.resume()
+        XCTAssertEqual(next.show, .hidden)
+    }
+
+    /// A take still running, picked up in a field that isn't the mic's: if it ends by itself (time limit, stopped
+    /// from the app) its words are offered, not typed in; Done pressed here types them in this field.
+    func testALiveTakeInAnotherFieldIsOfferedUnlessDoneHere() {
+        let app = FakeApp()
+        app.state = state(10, .idle, "", app)
+        let (d, _, _) = make(app)
+        d.tapMic(fullAccess: true)
+        d.appReady()
+        d.apply(state(11, .listening, "xin", app))
+        d.pause()
+        app.field = "field-B"
+        app.state = state(11, .listening, "xin chào", app)
+        let (b, shows, inserted) = make(app)
+        b.resume()
+        XCTAssertEqual(b.show, .live(text: "xin chào", level: 0.3, connecting: false))
+        b.apply(state(11, .finishing, "xin chào", app))
+        b.apply(state(11, .done, "Xin chào.", app))
+        XCTAssertEqual(inserted(), [])
+        XCTAssertEqual(b.show, .offer("Xin chào."))
+        _ = shows
+
+        let app2 = FakeApp()
+        app2.state = state(20, .idle, "", app2)
+        let (d2, _, _) = make(app2)
+        d2.tapMic(fullAccess: true)
+        d2.appReady()
+        d2.apply(state(21, .listening, "một", app2))
+        d2.pause()
+        app2.field = "field-B"
+        app2.state = state(21, .listening, "một hai", app2)
+        let (b2, _, inserted2) = make(app2)
+        b2.resume()
+        b2.done()
+        b2.apply(state(21, .done, "Một hai.", app2))
+        XCTAssertEqual(inserted2(), ["Một hai."])
+    }
+
+    /// iOS makes a new keyboard after the app: a failure the app wrote after this keyboard's mic tap still shows there
+    /// (with Open Vikey), once; one from before the tap doesn't.
+    func testAFailureShowsInTheNewKeyboardAfterTheApp() {
+        let app = FakeApp()
+        app.state = state(7, .idle, "", app)
+        let (d, _, _) = make(app)
+        d.openApp = {}
+        d.tapMic(fullAccess: true)
+        let e = expectation(description: "opened")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        d.pause()
+        app.clock = app.clock.addingTimeInterval(3)
+        app.state = state(8, .failed, "", app, failure: .noKey)
+        app.clock = app.clock.addingTimeInterval(40)
+        let (fresh, _, _) = make(app)   // the new keyboard: nothing on its panel, no session
+        fresh.resume()
+        if case .failed(_, let open) = fresh.show { XCTAssertTrue(open) } else { XCTFail("\(fresh.show)") }
+        let (again, _, _) = make(app)   // the next keyboard: already shown, not again
+        again.resume()
+        XCTAssertEqual(again.show, .hidden)
+
+        // a failure from before the tap: not this keyboard's
+        let app2 = FakeApp()
+        app2.state = state(9, .failed, "", app2, failure: .noKey)
+        app2.clock = app2.clock.addingTimeInterval(5)
+        let (d2, _, _) = make(app2)
+        d2.openApp = {}
+        d2.tapMic(fullAccess: true)
+        let e2 = expectation(description: "opened2")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e2.fulfill() }
+        wait(for: [e2], timeout: 2)
+        d2.pause()
+        let (fresh2, _, _) = make(app2)
+        fresh2.resume()
+        XCTAssertEqual(fresh2.show, .hidden)
+    }
+
     /// No answer from the app: the keyboard opens it (it starts listening as it opens).
     func testNoAnswerOpensTheApp() {
         let app = FakeApp()
@@ -139,7 +307,7 @@ final class DictationTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
         wait(for: [e], timeout: 2)
         XCTAssertEqual(opened, 1)
-        XCTAssertEqual(app.requests, 1)
+        XCTAssertEqual(app.asks, [.dictate, .dictate])
         XCTAssertEqual(d.show, .opening)
         d.appReady()   // a late pong changes nothing
         XCTAssertFalse(app.posts.contains(Dictation.start))
@@ -295,14 +463,16 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), [])
     }
 
-    /// Still listening when the keyboard comes back (the mic opened the app, the user came back): the user is talking
-    /// into this field, so the text goes in even if iOS gave the field a new identifier.
+    /// Still listening when the keyboard comes back (the mic opened the app, the user came back): Done here types it
+    /// in, even if iOS gave the field a new identifier. (Ending by itself, it's offered: see
+    /// testALiveTakeInAnotherFieldIsOfferedUnlessDoneHere.)
     func testListeningFoundGoesIn() {
         let app = FakeApp()
         app.state = state(17, .listening, "Xin", app)
         let (d, _, inserted) = make(app)
         d.origin = "field-A"; app.field = "field-A2"
         d.resume()
+        d.done()
         d.apply(state(17, .done, "Xin chào.", app))
         XCTAssertEqual(inserted(), ["Xin chào."])
     }
@@ -355,6 +525,15 @@ final class DictationTests: XCTestCase {
         Dictation.request(at: url, now: t)
         XCTAssertFalse(Dictation.takeRequest(at: url, now: t.addingTimeInterval(60)))  // too old
         XCTAssertFalse(Dictation.takeRequest(at: nil))
+        // Open Vikey's request opens the app on what to fix: it never starts listening, and the ping can't arm for it
+        Dictation.request(.fix, at: url, now: t)
+        XCTAssertFalse(Dictation.hasRequest(.dictate, at: url, now: t.addingTimeInterval(1)))
+        XCTAssertFalse(Dictation.takeRequest(.dictate, at: url, now: t.addingTimeInterval(1)))
+        XCTAssertTrue(Dictation.takeRequest(.fix, at: url, now: t.addingTimeInterval(1)))   // still there for the fix link
+        Dictation.request(.dictate, at: url, now: t)
+        XCTAssertTrue(Dictation.hasRequest(.dictate, at: url, now: t.addingTimeInterval(1)))
+        XCTAssertTrue(Dictation.hasRequest(.dictate, at: url, now: t.addingTimeInterval(1)))   // looking doesn't use it up
+        XCTAssertFalse(Dictation.takeRequest(.fix, at: url, now: t.addingTimeInterval(1)))
         try? FileManager.default.removeItem(at: url)
     }
 
@@ -406,6 +585,13 @@ final class DictationTests: XCTestCase {
         d.appReady()
         d.apply(state(10, .failed, "", app, failure: .noKey))
         if case .failed(_, let open) = d.show { XCTAssertTrue(open) } else { XCTFail("\(d.show)") }
+        var fixes = 0, opens = 0
+        d.openFix = { fixes += 1 }
+        d.openApp = { opens += 1 }
+        d.openAppNow()   // the app opens on the problem: not the mic's link, which would start and come straight back
+        XCTAssertEqual(fixes, 1)
+        XCTAssertEqual(opens, 0)
+        XCTAssertEqual(d.show, .hidden)
     }
 
     // MARK: the keyboard
@@ -431,6 +617,7 @@ final class DictationTests: XCTestCase {
         d.resume()
         XCTAssertNotNil(vc.dictationPanelForTests)
         XCTAssertTrue(vc.keyboardViewForTests.isHidden)
+        d.done()
         d.apply(state(11, .done, "Xin chào.", app))
         XCTAssertEqual(p.text, "Hello Xin chào.")   // (auto-capitalized at the start)
         XCTAssertNil(vc.dictationPanelForTests)

@@ -27,12 +27,15 @@ final class KeyboardDictation {
     var onShow: ((Show) -> Void)?
     var onInsert: ((String) -> Void)?
     var openApp: (() -> Void)?
+    /// Opens the app on what to fix (vikey://dictate/fix): it shows the problem and doesn't start listening or go back.
+    var openFix: (() -> Void)?
     /// For tests: the clock, Darwin posts, and the state file.
     var now: () -> Date = Date.init
     var post: (String) -> Void = Dictation.post
     var read: () -> Dictation.State? = { Dictation.read() }
     /// Tells the app the request is really from this keyboard (Dictation.request).
-    var request: () -> Void = { Dictation.request() }
+    var request: (Dictation.Ask) -> Void = { Dictation.request($0) }
+    var withdraw: () -> Void = { Dictation.withdrawRequest() }
     /// The text field being typed in (the proxy's documentIdentifier). iOS may give the same field a new one when the
     /// keyboard comes back (the simulator does): then the text is offered rather than typed in.
     var document: () -> String? = { nil }
@@ -45,6 +48,13 @@ final class KeyboardDictation {
         get { UserDefaults.standard.string(forKey: "dictationOrigin") }
         set { UserDefaults.standard.set(newValue, forKey: "dictationOrigin") }
     }
+    /// When this keyboard last asked the app (the mic, Open Vikey), kept across keyboards: a failure the app wrote
+    /// after it is this keyboard's to show, even in the new keyboard iOS makes after the app switch.
+    var asked: Double {
+        get { UserDefaults.standard.double(forKey: "dictationAsked") }
+        set { UserDefaults.standard.set(newValue, forKey: "dictationAsked") }
+    }
+    static let keepAsked: TimeInterval = 600
 
     private(set) var show: Show = .hidden { didSet { if show != oldValue { onShow?(show) } } }
     private let darwin = DarwinObserver()
@@ -57,6 +67,7 @@ final class KeyboardDictation {
     private var finishIn: String?    // the field it was finishing in: if the user moves on before the text comes, offered
     private var lastUpdate = Date.distantPast
     private var timer: Timer?
+    private var away = false   // off screen: see pause()
 
     init(observe: Bool = true) {
         guard observe else { return }
@@ -74,30 +85,35 @@ final class KeyboardDictation {
         session = 0
         asking = true
         show = .waiting
+        asked = now().timeIntervalSince1970
+        request(.dictate)   // before the ping: the app turns the mic on for a ping only with a request there
         post(Dictation.ping)
         after(0.4) { [weak self] in
             guard let self, self.asking else { return }
             self.asking = false
             self.show = .opening
             self.requested = true
-            self.request()
+            self.request(.dictate)
             self.openApp?()   // the app starts listening as it opens; we pick it up when the keyboard is back
             self.lastUpdate = self.now()
             self.watch()      // still here after openTimeout: it didn't open
         }
     }
 
-    /// The failed panel's Open Vikey (no key, no microphone): the app opens on what to fix.
+    /// The failed panel's Open Vikey (no key, no microphone): the app opens on what to fix. Not the mic's link: that
+    /// one starts listening and goes straight back here, before the user could fix anything.
     func openAppNow() {
         close()
-        request()
-        openApp?()
+        asked = now().timeIntervalSince1970
+        request(.fix)
+        openFix?()
     }
 
     func done() {
         if case .offer(let t) = show { inserted = offered; onInsert?(t); close(); return }
         guard session != 0 else { close(); return }
         post(Dictation.stop)
+        offerWhenDone = 0   // Done here: the user chose this field
         if case .live(let t, _, _) = show { show = .finishing(t); finishIn = document() }
         lastUpdate = now()
     }
@@ -106,11 +122,12 @@ final class KeyboardDictation {
         if case .offer = show { inserted = offered }   // thrown away: it doesn't come back
         if session != 0 { inserted = session }         // even if the app finishes it before it hears Cancel
         if session != 0 || requested { post(Dictation.cancel) }
+        if asking || requested { withdraw() }   // a request the app hasn't taken yet can't start anything later
         close()
     }
 
     func close() {
-        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0; finishIn = nil
+        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0; finishIn = nil; asked = 0
         timer?.invalidate(); timer = nil
         show = .hidden
     }
@@ -122,14 +139,14 @@ final class KeyboardDictation {
         guard asking else { return }
         asking = false
         requested = true
-        request()
+        request(.dictate)
         post(Dictation.start)
         lastUpdate = now()
         watch()
     }
 
     func changed() {
-        guard let s = read() else { return }
+        guard !away, let s = read() else { return }
         apply(s)
     }
 
@@ -138,6 +155,10 @@ final class KeyboardDictation {
     /// field the mic was tapped in; in another field it's offered (Insert / Cancel), never typed in by surprise.
     func resume() {
         offerWhenDone = 0; finishIn = nil   // decided again for this field (the controller can be a reused one)
+        if away {   // back on screen: the app is judged from now, not from before the keyboard was put to sleep
+            away = false
+            if session != 0 || show == .waiting || show == .opening { lastUpdate = now(); watch() }
+        }
         guard let s = read(), s.session != inserted, s.phase != .idle else { return }
         let age = now().timeIntervalSince1970 - s.updated
         if s.phase == .done {
@@ -147,12 +168,27 @@ final class KeyboardDictation {
             else { offered = s.session; show = .offer(s.text) }
             return
         }
+        // The dictation this keyboard asked for failed while it was away (changes are ignored then): say why, however
+        // long ago. The heartbeat is for a running dictation, not for a failure.
+        if s.phase == .failed {
+            let mine = s.session != known && (show == .opening || show == .waiting || s.session == session)
+            // a new keyboard (iOS made one after the app): the failure came after this keyboard's last ask
+            let afterAsk = asked > 0 && s.updated > asked && now().timeIntervalSince1970 - asked < Self.keepAsked
+            if mine || afterAsk {
+                asked = 0
+                session = s.session
+                apply(s)
+            }
+            return
+        }
         guard age < Self.heartbeat else { return }
         known = s.session
         session = s.session
-        // Still listening: the user is talking into this field. Already finishing (stopped from the app, or Done and
-        // then another field): the words weren't said here, so unless this is the mic's field they're offered.
-        if s.phase == .finishing, origin == nil || origin != document() { offerWhenDone = s.session }
+        post(Dictation.alive)   // back: before the app, now in the background, gives up on the keyboard
+        // Not the mic's field (another app or field, or iOS gave it a new identifier): the words weren't said here
+        // for sure, so they're offered when they come, unless the user presses Done here (a take that ends by itself,
+        // at the time limit or stopped from the app, isn't typed into whatever field happens to be open).
+        if origin == nil || origin != document() { offerWhenDone = s.session }
         watch()
         apply(s)
     }
@@ -185,11 +221,21 @@ final class KeyboardDictation {
             }
             close()
         case .failed:
+            asked = 0   // shown: not again in the next keyboard
             show = .failed(DictationText.failure(s.failure, detail: s.detail), openApp: s.failure == .noKey || s.failure == .badKey || s.failure == .noMic)
             session = 0; timer?.invalidate(); timer = nil
         case .idle:
             close()
         }
+    }
+
+    /// The keyboard went off screen: the mic opened the app, or the user switched apps. iOS soon suspends it, so no
+    /// updates arrive and its clock jumps: judged on waking, the app would look gone and the dictation be cancelled
+    /// just as the user comes back to talk (swiping back from Vikey, 2026-12-16). Nothing is decided while away;
+    /// resume() picks up whatever the app is doing.
+    func pause() {
+        away = true
+        timer?.invalidate(); timer = nil
     }
 
     /// While the panel shows a dictation: tell the app we're still here, and notice if it's gone quiet.
@@ -199,6 +245,7 @@ final class KeyboardDictation {
     }
 
     func tick() {
+        guard !away else { return }
         guard session != 0 || show == .waiting || show == .opening else { timer?.invalidate(); timer = nil; return }
         post(Dictation.alive)
         let quiet = now().timeIntervalSince(lastUpdate)
@@ -290,12 +337,8 @@ final class DictationPanel: UIView {
             heading = String(localized: "Cần Truy cập đầy đủ")
             body = String(localized: "Để nói thay vì gõ, bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Bàn phím không bao giờ gửi chữ bạn gõ ra khỏi máy.")
             doneTitle = String(localized: "Đóng")
-        case .waiting:
+        case .waiting, .opening:   // the same while Vikey opens to turn the mic on: nothing swaps (Tony, 2026-12-16)
             heading = String(localized: "Đang bật micro…"); body = String(localized: "Hãy nói…"); placeholder = true; doneOn = false
-        case .opening:
-            heading = String(localized: "Đang mở Vikey…")
-            body = String(localized: "Vikey mở ra để bật micro. Vuốt sang phải ở cạnh dưới màn hình (hoặc chạm ◀ ở góc trên bên trái) để quay lại đây và nói.")
-            doneOn = false
         case .live(let t, let level, let connecting):
             heading = connecting ? String(localized: "Đang kết nối…") : String(localized: "Đang nghe")
             body = t.isEmpty ? String(localized: "Hãy nói…") : t; placeholder = t.isEmpty

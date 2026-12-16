@@ -19,6 +19,8 @@ final class DictationService: ObservableObject {
     /// The keyboard opened the app for this (vikey://dictate): the listening screen shows.
     @Published var showScreen = false
     @Published private(set) var micDenied = false
+    /// Just opened by the keyboard's mic, the microphone a moment from on: the screen already says it's ready.
+    @Published private(set) var opening = false
 
     /// How long the microphone stays ready after a dictation.
     static let armFor: TimeInterval = 300
@@ -49,6 +51,7 @@ final class DictationService: ObservableObject {
     private var beginning = 0              // each begin(); cancel() moves it on, so a begin still asking for the mic stops
     /// Each time the microphone goes off. Work that would start it later (a key being checked) gives up if this moved.
     private(set) var offs = 0
+    /// The keyboard's mic opened Vikey at this time: once the microphone is on, go back to the app being typed in.
 
     private init() {
         #if DEBUG
@@ -61,7 +64,13 @@ final class DictationService: ObservableObject {
         #endif
         // (Darwin notifications come on the main thread)
         darwin.observe(Dictation.ping) { [weak self] in MainActor.assumeIsolated {
-            guard let self, self.armed else { return }
+            guard let self else { return }
+            // Typing in Vikey itself (Try the keyboard): the app is in front, so the microphone turns on right here,
+            // and the keyboard listens with no screen over the field. Only for a real mic tap: any app can post the
+            // ping, but only Vikey's keyboard writes the request (just before it pings).
+            if !self.armed, self.enabled, UIApplication.shared.applicationState == .active,
+               AVAudioApplication.shared.recordPermission == .granted, Dictation.hasRequest(.dictate) { try? self.arm() }
+            guard self.armed else { return }
             Dictation.post(Dictation.pong)
         } }
         darwin.observe(Dictation.start) { [weak self] in MainActor.assumeIsolated {
@@ -87,9 +96,29 @@ final class DictationService: ObservableObject {
     /// a fresh request from the keyboard: anyone can open the link.
     func openedFromKeyboard() {
         guard enabled, Dictation.takeRequest() else { return }
-        showScreen = true
+        opening = true
+        // Already in front (typing in Vikey itself, the microphone not yet allowed): no screen over the field
+        showScreen = UIApplication.shared.applicationState != .active
         lastKeyboard = Date()
         begin()
+    }
+
+    /// vikey://dictate/fix: the keyboard's Open Vikey after a failure (no key, a bad key, no microphone). The screen
+    /// shows what went wrong and how to fix it; nothing starts, and nothing goes back.
+    func openedToFix() {
+        guard enabled, Dictation.takeRequest(.fix) else { return }
+        showScreen = true
+        lastKeyboard = Date()
+        // A new app (it was closed since the keyboard showed the failure): find what's wrong again, without listening
+        guard state.phase != .failed else { return }
+        if AVAudioApplication.shared.recordPermission == .denied { fail(.noMic) }
+        else if let key = OpenAIKey.load() {
+            // a key OpenAI turned down is still saved: ask again (nothing is used), unless something changed meanwhile
+            Task {
+                guard await OpenAIKey.check(key) == .bad, OpenAIKey.load() == key, showScreen, state.phase == .idle else { return }
+                fail(.badKey)
+            }
+        } else { fail(.noKey) }
     }
 
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.
@@ -97,11 +126,13 @@ final class DictationService: ObservableObject {
         beginning += 1
         let mine = beginning
         Task {
+            defer { opening = false }
             let allowed = await micAllowed()
             guard enabled, mine == beginning else { return }   // turned off, or cancelled, while iOS was asking
             micDenied = !allowed
             guard allowed else { fail(.noMic); return }
             do { try arm() } catch { fail(.noMic, detail: error.localizedDescription); return }
+            // listening at once: back in the app being typed in, the words are already coming in (Tony, 2026-12-16)
             if state.phase != .connecting && state.phase != .listening { start() }
         }
     }
@@ -166,6 +197,8 @@ final class DictationService: ObservableObject {
         let now = Date()
         let busy = state.phase == .connecting || state.phase == .listening || state.phase == .finishing
         if !enabled { if busy { cancel() }; disarm(); return }   // Voice turned off
+        // Vikey in front: the user is reading its screen, not gone (they come back to the keyboard after)
+        if UIApplication.shared.applicationState == .active { lastKeyboard = now }
         if busy {
             if now.timeIntervalSince(started) > Self.maxLength { stop() }
             else if listening, UIApplication.shared.applicationState == .background, now.timeIntervalSince(lastKeyboard) > Self.keyboardGone { cancel() }

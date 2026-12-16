@@ -64,17 +64,35 @@ enum Dictation {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: VKSettings.group)?.appendingPathComponent("dictation-request")
     }
 
-    static func request(at url: URL? = requestURL, now: Date = Date()) {
+    /// What the keyboard asked for: to talk (the mic), or Open Vikey on what to fix. A fix request never starts
+    /// listening, even if something posts `start` while it's there.
+    enum Ask: String { case dictate, fix }
+
+    static func request(_ ask: Ask = .dictate, at url: URL? = requestURL, now: Date = Date()) {
         guard let url else { return }
-        try? Data(String(now.timeIntervalSince1970).utf8).write(to: url, options: .atomic)
+        try? Data("\(ask.rawValue) \(now.timeIntervalSince1970)".utf8).write(to: url, options: .atomic)
     }
 
-    /// A request from the last `maxAge` seconds, used up.
-    static func takeRequest(at url: URL? = requestURL, now: Date = Date(), maxAge: TimeInterval = 20) -> Bool {
-        guard let url, let data = try? Data(contentsOf: url), let t = Double(String(decoding: data, as: UTF8.self)) else { return false }
-        try? FileManager.default.removeItem(at: url)
+    /// A request of that kind from the last `maxAge` seconds, left there (the ping: is the mic tap real?).
+    static func hasRequest(_ ask: Ask = .dictate, at url: URL? = requestURL, now: Date = Date(), maxAge: TimeInterval = 20) -> Bool {
+        guard let url, let data = try? Data(contentsOf: url) else { return false }
+        let parts = String(decoding: data, as: UTF8.self).split(separator: " ")
+        guard parts.count == 2, parts[0] == ask.rawValue, let t = Double(parts[1]) else { return false }
         let age = now.timeIntervalSince1970 - t
         return age >= 0 && age < maxAge
+    }
+
+    /// The keyboard's Cancel before the app took the request: nothing may start from it any more.
+    static func withdrawRequest(at url: URL? = requestURL) {
+        guard let url else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// A request of that kind from the last `maxAge` seconds, used up. One of the other kind stays.
+    static func takeRequest(_ ask: Ask = .dictate, at url: URL? = requestURL, now: Date = Date(), maxAge: TimeInterval = 20) -> Bool {
+        guard hasRequest(ask, at: url, now: now, maxAge: maxAge), let url else { return false }
+        try? FileManager.default.removeItem(at: url)
+        return true
     }
 
     static func post(_ name: String) {

@@ -2,7 +2,9 @@ import SwiftUI
 
 @main
 struct VikeyApp: App {
-    init() { VKSettings.register() }
+    init() {
+        VKSettings.register()
+    }
     var body: some Scene {
         WindowGroup { RootView() }
     }
@@ -20,12 +22,18 @@ struct RootView: View {
                 OnboardingView { didOnboard = true }
             }
         }
+        // Under the voice screen nothing takes the keyboard: a field focused before (Try the keyboard) would bring
+        // Vikey's keyboard up over the screen and hide it (Tony, 2026-12-16)
+        .disabled(dictation.showScreen)
         // The keyboard's nudge: vikey://review (the App Store's review page). Its mic: vikey://dictate.
         .onOpenURL { url in
-            if url.scheme == "vikey", url.host == "dictate" { dictation.openedFromKeyboard() }
+            if url.scheme == "vikey", url.host == "dictate" {
+                if url.path == "/fix" { dictation.openedToFix() } else { dictation.openedFromKeyboard() }
+            }
             else { ReviewPrompt.handle(url, openURL: openURL) }
         }
         .safeAreaInset(edge: .bottom) { MicOnBar() }   // the microphone is on: one tap turns it off, on any screen
-        .sheet(isPresented: $dictation.showScreen) { DictationScreen() }
+        // Over the whole app, already there as Vikey appears: not a sheet sliding up over it (Tony, 2026-12-16)
+        .overlay { if dictation.showScreen { DictationScreen() } }
     }
 }
