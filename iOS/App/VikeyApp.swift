@@ -4,7 +4,6 @@ import SwiftUI
 struct VikeyApp: App {
     init() {
         VKSettings.register()
-        HostReturn.shared.start()   // which app the keyboard is in, to go back there after the mic turns on
     }
     var body: some Scene {
         WindowGroup { RootView() }

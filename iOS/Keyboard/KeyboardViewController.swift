@@ -185,6 +185,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        dictation?.pause()   // off screen, soon asleep: it mustn't call the app's dictation lost meanwhile
         stallWatch?.invalidate(); stallWatch = nil
         keyboard.feedback.stop()
         KBLog.flush()

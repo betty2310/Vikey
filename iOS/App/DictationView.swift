@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// What the app shows when the keyboard's mic opened it (vikey://dictate) and Vikey couldn't go straight back: the
-/// microphone is ready, go back to the app being typed in. One layout whatever the microphone does, so nothing swaps
+/// What the app shows when the keyboard's mic opened it (vikey://dictate): the microphone is ready, go back to the app
+/// being typed in, where it's already listening. One layout whatever the microphone does, so nothing swaps
 /// or jumps while the user reads it (Tony, 2026-12-16).
 struct DictationScreen: View {
     @ObservedObject var service = DictationService.shared
@@ -15,6 +15,7 @@ struct DictationScreen: View {
             VStack(spacing: 20) {
                 content
                 Spacer(minLength: 0)
+                if service.state.phase != .failed, SwipeBackHint.available { SwipeBackHint() }
             }
             .padding(20)
             .frame(maxWidth: 560)
@@ -48,10 +49,11 @@ struct DictationScreen: View {
     }
 
     /// Just a message: the microphone is ready, go back. No words (they only ever show in the keyboard, the one place
-    /// the user dictates) and no buttons (Tony, 2026-12-16). Vikey shows it only when it can't go back by itself.
+    /// the user dictates) and no buttons (Tony, 2026-12-16). Vikey doesn't go back by itself: the private way to do that
+    /// sent Tony's iPhone to the Home Screen (2026-12-16), so the user swipes back.
     private func mic(_ s: Dictation.State) -> some View {
         // Just opened by the keyboard, the microphone a moment from on: already says ready (no "off" flash)
-        let starting = !service.backKnown && (s.phase == .idle || s.phase == .done)
+        let starting = service.opening && (s.phase == .idle || s.phase == .done)
         let on = service.armed || starting
         return VStack(spacing: 14) {
             Image(systemName: on ? "mic.fill" : "mic.slash.fill")
@@ -62,6 +64,12 @@ struct DictationScreen: View {
             Text(on ? "Micro đã sẵn sàng" : "Micro đã tắt").font(.title2.weight(.bold))
             Text(on ? "Quay lại ứng dụng trước để bắt đầu nói." : "Chạm micro trên bàn phím để nói.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            // One tap to stop (opened from the orange mic indicator, say), high up: not where the thumb swipes back
+            // along the bottom edge. Its place stays when the mic is off, so nothing moves (Tony, 2026-12-16).
+            Button("Tắt micro", role: .destructive) { service.disarm() }
+                .buttonStyle(.bordered).controlSize(.large).tint(.red)
+                .padding(.top, 10)
+                .opacity(on ? 1 : 0).disabled(!on)
         }
     }
 
@@ -183,5 +191,47 @@ struct DictationSettings: View {
             }
         }
         .onChange(of: on) { _, v in if !v { service.cancel(); service.disarm() } }   // off means off, right away
+    }
+}
+
+/// Swipe right along the bottom edge: iOS's way back to the app the user came from. A finger slides along a home bar
+/// over and over, so the gesture is shown, not explained. Only on phones with that bar (none with a Home button).
+struct SwipeBackHint: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static var available: Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return (window?.safeAreaInsets.bottom ?? 0) > 0
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            TimelineView(.animation(paused: reduceMotion)) { context in
+                Canvas { g, size in
+                    let track: CGFloat = 150
+                    let x0 = (size.width - track) / 2
+                    let y = size.height / 2
+                    g.fill(Path(roundedRect: CGRect(x: x0, y: y - 2.5, width: track, height: 5), cornerRadius: 2.5),
+                           with: .color(.secondary.opacity(0.35)))
+                    // 0…1 slide, then a pause; still in the middle when motion is reduced
+                    let period = 2.2
+                    let t = reduceMotion ? 0.5 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / 1.4
+                    guard t <= 1 else { return }
+                    let p = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2   // ease in-out
+                    let fade = reduceMotion ? 1 : min(1, t * 8, (1 - t) * 8)
+                    let x = x0 + 14 + (track - 28) * p
+                    g.fill(Path(CGRect(x: x0 + 14, y: y - 2.5, width: x - x0 - 14, height: 5)),
+                           with: .color(Color.brand.opacity(0.35 * fade)))
+                    let finger = CGRect(x: x - 15, y: y - 15, width: 30, height: 30)
+                    g.fill(Path(ellipseIn: finger), with: .color(Color.brand.opacity(0.9 * fade)))
+                    g.stroke(Path(ellipseIn: finger), with: .color(.white.opacity(0.9 * fade)), lineWidth: 2.5)
+                }
+            }
+            .frame(height: 34)
+            Label("Vuốt sang phải ở cạnh dưới để quay lại", systemImage: "arrow.right")
+                .labelStyle(.titleAndIcon).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+        }
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
     }
 }

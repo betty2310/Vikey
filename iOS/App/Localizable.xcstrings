@@ -161,6 +161,22 @@
         }
       }
     },
+    "Vuốt sang phải ở cạnh dưới để quay lại": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe right along the bottom edge to go back"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuốt sang phải ở cạnh dưới để quay lại"
+          }
+        }
+      }
+    },
     "Đặt dấu": {
       "localizations": {
         "en": {

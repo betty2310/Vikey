@@ -19,9 +19,8 @@ final class DictationService: ObservableObject {
     /// The keyboard opened the app for this (vikey://dictate): the listening screen shows.
     @Published var showScreen = false
     @Published private(set) var micDenied = false
-    /// Vikey has looked for the app being typed in (iOS says which it is a moment after the keyboard opens Vikey), to
-    /// go back to it. Until then the screen already says the microphone is ready.
-    @Published private(set) var backKnown = true
+    /// Just opened by the keyboard's mic, the microphone a moment from on: the screen already says it's ready.
+    @Published private(set) var opening = false
 
     /// How long the microphone stays ready after a dictation.
     static let armFor: TimeInterval = 300
@@ -53,7 +52,6 @@ final class DictationService: ObservableObject {
     /// Each time the microphone goes off. Work that would start it later (a key being checked) gives up if this moved.
     private(set) var offs = 0
     /// The keyboard's mic opened Vikey at this time: once the microphone is on, go back to the app being typed in.
-    private var openedAt: Date?
 
     private init() {
         #if DEBUG
@@ -92,10 +90,9 @@ final class DictationService: ObservableObject {
     /// a fresh request from the keyboard: anyone can open the link.
     func openedFromKeyboard() {
         guard enabled, Dictation.takeRequest() else { return }
-        backKnown = false
+        opening = true
         showScreen = true
         lastKeyboard = Date()
-        openedAt = Date()
         begin()
     }
 
@@ -111,25 +108,15 @@ final class DictationService: ObservableObject {
     func begin() {
         beginning += 1
         let mine = beginning
-        let back = openedAt   // only this begin goes back (not a later Try again)
-        openedAt = nil
-        if back == nil { backKnown = true }   // Try again, a key just saved: no new looking
         Task {
+            defer { opening = false }
             let allowed = await micAllowed()
             guard enabled, mine == beginning else { return }   // turned off, or cancelled, while iOS was asking
             micDenied = !allowed
             guard allowed else { fail(.noMic); return }
             do { try arm() } catch { fail(.noMic, detail: error.localizedDescription); return }
-            if state.phase != .connecting && state.phase != .listening { start() }   // without a key, it shows what's missing
-            guard let back else { return }
-            // Opened by the keyboard's mic: it's listening already, so back in the app being typed in the words are
-            // coming in, with no second tap on the mic (Tony, 2026-12-16). Vikey goes back there by itself if it can.
-            let target = await HostReturn.shared.target(since: back)
-            backKnown = true
-            guard mine == beginning else { return }   // turned off meanwhile: stay
-            if let target, state.phase == .connecting || state.phase == .listening, HostReturn.shared.go(target) {
-                showScreen = false
-            }
+            // listening at once: back in the app being typed in, the words are already coming in (Tony, 2026-12-16)
+            if state.phase != .connecting && state.phase != .listening { start() }
         }
     }
 
@@ -193,6 +180,8 @@ final class DictationService: ObservableObject {
         let now = Date()
         let busy = state.phase == .connecting || state.phase == .listening || state.phase == .finishing
         if !enabled { if busy { cancel() }; disarm(); return }   // Voice turned off
+        // Vikey in front: the user is reading its screen, not gone (they come back to the keyboard after)
+        if UIApplication.shared.applicationState == .active { lastKeyboard = now }
         if busy {
             if now.timeIntervalSince(started) > Self.maxLength { stop() }
             else if listening, UIApplication.shared.applicationState == .background, now.timeIntervalSince(lastKeyboard) > Self.keyboardGone { cancel() }

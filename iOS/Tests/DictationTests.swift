@@ -128,6 +128,32 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), ["Xin chào các bạn."])
     }
 
+    /// The mic opened the app, which started listening; the keyboard, off screen, heard that, then iOS put it to
+    /// sleep while the user read Vikey's screen. Waking up when the user swipes back must not call the app gone and
+    /// cancel the dictation: it's picked up, listening, and the app hears the keyboard is back.
+    func testAKeyboardAsleepWhileTheAppOpensDoesNotCancelIt() {
+        let app = FakeApp()
+        let (d, _, _) = make(app)
+        d.openApp = {}
+        d.tapMic(fullAccess: true)
+        let e = expectation(description: "opened")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        XCTAssertEqual(d.show, .opening)
+        app.state = state(30, .listening, "", app)
+        d.apply(app.state!)                          // heard just before going off screen
+        d.pause()
+        app.clock = app.clock.addingTimeInterval(20)  // asleep: no updates, the clock jumps
+        app.state = state(30, .listening, "", app)
+        d.tick(); d.changed()                         // a late timer, a late notification: nothing decided
+        XCTAssertFalse(app.posts.contains(Dictation.cancel))
+        d.resume()
+        XCTAssertEqual(d.show, .live(text: "", level: 0.3, connecting: false))
+        XCTAssertEqual(app.posts.last, Dictation.alive)
+        app.clock = app.clock.addingTimeInterval(2); d.tick()
+        XCTAssertFalse(app.posts.contains(Dictation.cancel))
+    }
+
     /// No answer from the app: the keyboard opens it (it starts listening as it opens).
     func testNoAnswerOpensTheApp() {
         let app = FakeApp()

@@ -59,6 +59,7 @@ final class KeyboardDictation {
     private var finishIn: String?    // the field it was finishing in: if the user moves on before the text comes, offered
     private var lastUpdate = Date.distantPast
     private var timer: Timer?
+    private var away = false   // off screen: see pause()
 
     init(observe: Bool = true) {
         guard observe else { return }
@@ -132,7 +133,7 @@ final class KeyboardDictation {
     }
 
     func changed() {
-        guard let s = read() else { return }
+        guard !away, let s = read() else { return }
         apply(s)
     }
 
@@ -141,6 +142,10 @@ final class KeyboardDictation {
     /// field the mic was tapped in; in another field it's offered (Insert / Cancel), never typed in by surprise.
     func resume() {
         offerWhenDone = 0; finishIn = nil   // decided again for this field (the controller can be a reused one)
+        if away {   // back on screen: the app is judged from now, not from before the keyboard was put to sleep
+            away = false
+            if session != 0 || show == .waiting || show == .opening { lastUpdate = now(); watch() }
+        }
         guard let s = read(), s.session != inserted, s.phase != .idle else { return }
         let age = now().timeIntervalSince1970 - s.updated
         if s.phase == .done {
@@ -153,6 +158,7 @@ final class KeyboardDictation {
         guard age < Self.heartbeat else { return }
         known = s.session
         session = s.session
+        post(Dictation.alive)   // back: before the app, now in the background, gives up on the keyboard
         // Still listening: the user is talking into this field. Already finishing (stopped from the app, or Done and
         // then another field): the words weren't said here, so unless this is the mic's field they're offered.
         if s.phase == .finishing, origin == nil || origin != document() { offerWhenDone = s.session }
@@ -195,6 +201,15 @@ final class KeyboardDictation {
         }
     }
 
+    /// The keyboard went off screen: the mic opened the app, or the user switched apps. iOS soon suspends it, so no
+    /// updates arrive and its clock jumps: judged on waking, the app would look gone and the dictation be cancelled
+    /// just as the user comes back to talk (swiping back from Vikey, 2026-12-16). Nothing is decided while away;
+    /// resume() picks up whatever the app is doing.
+    func pause() {
+        away = true
+        timer?.invalidate(); timer = nil
+    }
+
     /// While the panel shows a dictation: tell the app we're still here, and notice if it's gone quiet.
     private func watch() {
         timer?.invalidate()
@@ -202,6 +217,7 @@ final class KeyboardDictation {
     }
 
     func tick() {
+        guard !away else { return }
         guard session != 0 || show == .waiting || show == .opening else { timer?.invalidate(); timer = nil; return }
         post(Dictation.alive)
         let quiet = now().timeIntervalSince(lastUpdate)
