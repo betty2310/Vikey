@@ -1946,6 +1946,86 @@
           }
         }
       }
+    },
+    "Micro đã bật": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone on"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro đã bật"
+          }
+        }
+      }
+    },
+    "Quay lại ứng dụng bạn đang gõ rồi chạm micro trên bàn phím Vikey để nói. Chữ hiện ngay trên bàn phím.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back to the app you're typing in and tap the mic on the Vikey keyboard to talk. The text appears right on the keyboard."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quay lại ứng dụng bạn đang gõ rồi chạm micro trên bàn phím Vikey để nói. Chữ hiện ngay trên bàn phím."
+          }
+        }
+      }
+    },
+    "Quay lại ứng dụng": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the app"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quay lại ứng dụng"
+          }
+        }
+      }
+    },
+    "Từ lần sau, Vikey tự quay lại ứng dụng đó ngay khi bật micro.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From next time, Vikey goes straight back to that app when it turns the mic on."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Từ lần sau, Vikey tự quay lại ứng dụng đó ngay khi bật micro."
+          }
+        }
+      }
+    },
+    "Cách quay lại: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To go back: swipe right along the bottom edge of the screen, or tap ◀ at the top left."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cách quay lại: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

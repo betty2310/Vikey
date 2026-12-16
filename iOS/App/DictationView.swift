@@ -45,7 +45,32 @@ struct DictationScreen: View {
         case .connecting, .listening, .finishing:
             listening(s)
         case .done, .idle:
-            ready(s)
+            if service.activated && service.armed { activated } else { ready(s) }
+        }
+    }
+
+    /// The keyboard's mic turned the microphone on: now go back and talk there (Vikey doesn't transcribe here).
+    private var activated: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "mic.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 76, height: 76).background(Circle().fill(Color.orange))
+                .symbolEffect(.pulse)
+                .padding(.top, 12)
+            Text("Micro đã bật").font(.title2.weight(.bold))
+            Text("Quay lại ứng dụng bạn đang gõ rồi chạm micro trên bàn phím Vikey để nói. Chữ hiện ngay trên bàn phím.")
+                .font(.callout).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            if let t = service.backTo {
+                Button {
+                    if HostReturn.shared.go(t) { service.showScreen = false }
+                } label: {
+                    Text("Quay lại ứng dụng").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                Text("Từ lần sau, Vikey tự quay lại ứng dụng đó ngay khi bật micro.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else {
+                BackHint(activated: true)
+            }
         }
     }
 
@@ -131,10 +156,12 @@ struct DictationScreen: View {
 private struct BackHint: View {
     /// Finished: the text goes in when the keyboard is back, and nothing is listening any more.
     var done = false
+    /// Only the microphone is on: the user talks once back.
+    var activated = false
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "arrow.uturn.left").font(.title2.weight(.semibold)).foregroundStyle(Color.brand)
-            Text(done ? String(localized: "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ.")
+            Text(activated ? String(localized: "Cách quay lại: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái.") : done ? String(localized: "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ.")
                       : String(localized: "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Vikey vẫn nghe, chữ hiện trên bàn phím."))
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
