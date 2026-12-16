@@ -220,6 +220,7 @@ final class DictationPanel: UIView {
     var onOpenApp: (() -> Void)?
     var dark = false { didSet { restyle() } }
     private let title = UILabel()
+    var titleForTests: NSAttributedString? { title.attributedText }
     private let text = UITextView()
     private let meter = MeterView()
     private let cancel = UIButton(type: .system)
@@ -304,7 +305,9 @@ final class DictationPanel: UIView {
             openApp = open
             doneTitle = open ? String(localized: "Mở Vikey") : String(localized: "Đóng")
         }
-        title.text = "🎙 " + heading.uppercased()
+        let color = title.textColor
+        title.attributedText = .symbol("mic.fill", heading.uppercased(), font: title.font)
+        title.textColor = color
         text.text = body
         text.textColor = placeholder ? fg.withAlphaComponent(0.4) : fg
         text.font = .systemFont(ofSize: body.count > 140 ? 17 : 20)

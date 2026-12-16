@@ -11,6 +11,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private let driver = VKDriver()
     private var keyboard: KeyboardView!
     var keyboardViewForTests: KeyboardView { keyboard }
+    var suggestionTitlesForTests: [NSAttributedString?] { keyboard.layoutIfNeeded(); keyboard.bar.layoutIfNeeded(); return keyboard.bar.titlesForTests }
     func setLanguageForTests(_ l: Int) { driver.language = l; driver.resetContext() }
     private var heightConstraint: NSLayoutConstraint?
     private var emojiView: EmojiKeyboardView?
@@ -310,6 +311,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.returnIsBlue = blue
         emojiView?.dark = keyboard.dark
         proofreadPanel?.dark = keyboard.dark
+        dictationPanel?.dark = keyboard.dark   // dark mode can switch while the voice panel is up
         if emojiView?.searching == true { updateEmojiQuery() }   // VI/EN changes how the query reads
     }
 

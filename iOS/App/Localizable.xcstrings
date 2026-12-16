@@ -65,18 +65,18 @@
         }
       }
     },
-    "Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ": {
+    "Chạm vào đây, chọn Vikey bằng %@ rồi gõ": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap here, pick Vikey with 🌐, and type"
+            "value": "Tap here, pick Vikey with %@, and type"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ"
+            "value": "Chạm vào đây, chọn Vikey bằng %@ rồi gõ"
           }
         }
       }
@@ -1089,18 +1089,18 @@
         }
       }
     },
-    "Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".": {
+    "Chạm vào ô bên dưới, giữ %@ để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the box below, hold 🌐 to pick Vikey, then try typing \"tooi ddi meeting nhes\"."
+            "value": "Tap the box below, hold %@ to pick Vikey, then try typing \"tooi ddi meeting nhes\"."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\"."
+            "value": "Chạm vào ô bên dưới, giữ %@ để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\"."
           }
         }
       }
