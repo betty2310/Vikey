@@ -42,6 +42,9 @@ final class HostReturn: NSObject {
     /// The app being typed in (its bundle id), if Vikey can go back to it. `since`: when the keyboard opened Vikey.
     /// iOS tells Vikey the app a moment after it opens: look for up to 2.5 s.
     @MainActor func target(since: Date) async -> String? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-NoHostReturn") { return nil }   // simulator checks: no way back
+        #endif
         guard workspace() != nil else { return nil }
         for _ in 0..<25 {
             if let host, seen > since.addingTimeInterval(-10) { return host }
@@ -52,6 +55,9 @@ final class HostReturn: NSObject {
 
     /// Opens that app as it was (same screen, same text field). true: on its way there.
     @MainActor func go(_ bundleID: String) -> Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-HostReturnFails") { return false }   // simulator checks: iOS says no
+        #endif
         guard let (ws, open) = workspace() else { return false }
         typealias Open = @convention(c) (NSObject, Selector, NSString) -> Bool
         return unsafeBitCast(ws.method(for: open), to: Open.self)(ws, open, bundleID as NSString)

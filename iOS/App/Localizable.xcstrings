@@ -1339,22 +1339,6 @@
         }
       }
     },
-    "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Vikey vẫn nghe, chữ hiện trên bàn phím.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Go back to the app you were typing in: swipe right along the bottom edge of the screen, or tap ◀ in the top-left corner. Vikey keeps listening and the text shows on the keyboard."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Vikey vẫn nghe, chữ hiện trên bàn phím."
-          }
-        }
-      }
-    },
     "Dùng mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn. Tạo khoá tại platform.openai.com.": {
       "localizations": {
         "en": {
@@ -1531,22 +1515,6 @@
         }
       }
     },
-    "Micro sẵn sàng tới %@. Chạm micro trên bàn phím để nói tiếp, không cần mở lại Vikey.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The mic stays ready until %@. Tap the mic on the keyboard to speak again without reopening Vikey."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Micro sẵn sàng tới %@. Chạm micro trên bàn phím để nói tiếp, không cần mở lại Vikey."
-          }
-        }
-      }
-    },
     "Micro đang sẵn sàng": {
       "localizations": {
         "en": {
@@ -1559,22 +1527,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Micro đang sẵn sàng"
-          }
-        }
-      }
-    },
-    "Micro đã tắt. Chạm micro trên bàn phím để nói.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The mic is off. Tap the mic on the keyboard to speak."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Micro đã tắt. Chạm micro trên bàn phím để nói."
           }
         }
       }
@@ -1639,22 +1591,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Bàn phím không bao giờ gửi chữ bạn gõ ra khỏi máy."
-          }
-        }
-      }
-    },
-    "Sao chép": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sao chép"
           }
         }
       }
@@ -1931,54 +1867,6 @@
         }
       }
     },
-    "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Go back to the app you were typing in: swipe right along the bottom edge of the screen, or tap ◀ in the top-left corner. The text goes in where you were typing."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ."
-          }
-        }
-      }
-    },
-    "Micro đã bật": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microphone on"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Micro đã bật"
-          }
-        }
-      }
-    },
-    "Quay lại ứng dụng bạn đang gõ rồi chạm micro trên bàn phím Vikey để nói. Chữ hiện ngay trên bàn phím.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Go back to the app you're typing in and tap the mic on the Vikey keyboard to talk. The text appears right on the keyboard."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quay lại ứng dụng bạn đang gõ rồi chạm micro trên bàn phím Vikey để nói. Chữ hiện ngay trên bàn phím."
-          }
-        }
-      }
-    },
     "Quay lại ứng dụng": {
       "localizations": {
         "en": {
@@ -1995,34 +1883,50 @@
         }
       }
     },
-    "Từ lần sau, Vikey tự quay lại ứng dụng đó ngay khi bật micro.": {
+    "Micro đã tắt": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From next time, Vikey goes straight back to that app when it turns the mic on."
+            "value": "Mic Off"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Từ lần sau, Vikey tự quay lại ứng dụng đó ngay khi bật micro."
+            "value": "Micro đã tắt"
           }
         }
       }
     },
-    "Cách quay lại: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái.": {
+    "Chạm micro trên bàn phím để nói.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To go back: swipe right along the bottom edge of the screen, or tap ◀ at the top left."
+            "value": "Tap the mic on the keyboard to speak."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cách quay lại: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái."
+            "value": "Chạm micro trên bàn phím để nói."
+          }
+        }
+      }
+    },
+    "Để quay lại, vuốt sang phải ở cạnh dưới màn hình.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To go back, swipe right along the bottom edge of the screen."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để quay lại, vuốt sang phải ở cạnh dưới màn hình."
           }
         }
       }

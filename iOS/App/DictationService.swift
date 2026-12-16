@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import Foundation
 import UIKit
 
@@ -19,11 +20,11 @@ final class DictationService: ObservableObject {
     /// The keyboard opened the app for this (vikey://dictate): the listening screen shows.
     @Published var showScreen = false
     @Published private(set) var micDenied = false
-    /// The keyboard's mic turned the microphone on and the user goes back to talk there (Vikey itself never
-    /// transcribes): the first time, so they learn how, and whenever Vikey can't take them back by itself.
-    @Published private(set) var activated = false
     /// Where "Back to the app" goes: the bundle id of the app being typed in, when Vikey can go back to it.
     @Published private(set) var backTo: String?
+    /// Vikey has looked for that app (iOS says which it is a moment after the keyboard opens Vikey): until then the
+    /// screen keeps the button's place empty, so nothing jumps when it comes.
+    @Published private(set) var backKnown = true
 
     /// How long the microphone stays ready after a dictation.
     static let armFor: TimeInterval = 300
@@ -94,7 +95,9 @@ final class DictationService: ObservableObject {
     /// a fresh request from the keyboard: anyone can open the link.
     func openedFromKeyboard() {
         guard enabled, Dictation.takeRequest() else { return }
-        showScreen = true
+        backTo = nil; backKnown = false
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { showScreen = true }   // already there as Vikey appears: no sheet sliding up over the app
         lastKeyboard = Date()
         openedAt = Date()
         begin()
@@ -114,40 +117,24 @@ final class DictationService: ObservableObject {
         let mine = beginning
         let back = openedAt   // only this begin goes back (not a later Try again)
         openedAt = nil
+        if back == nil { backKnown = true }   // Try again, a key just saved: no new looking
         Task {
             let allowed = await micAllowed()
             guard enabled, mine == beginning else { return }   // turned off, or cancelled, while iOS was asking
             micDenied = !allowed
             guard allowed else { fail(.noMic); return }
             do { try arm() } catch { fail(.noMic, detail: error.localizedDescription); return }
-            guard let back, OpenAIKey.load() != nil else {   // without a key, start() shows what's missing
-                if state.phase != .connecting && state.phase != .listening { start() }
-                return
-            }
-            // opened by the keyboard's mic: talking happens in the keyboard, not here
+            if state.phase != .connecting && state.phase != .listening { start() }   // without a key, it shows what's missing
+            guard let back else { return }
+            // Opened by the keyboard's mic: it's listening already, so back in the app being typed in the words are
+            // coming in, with no second tap on the mic (Tony, 2026-12-16). Vikey goes back there by itself if it can.
             let target = await HostReturn.shared.target(since: back)
-            guard enabled, mine == beginning, armed else { return }
-            if Self.learnedReturn, let target {   // since the second time: start listening and go straight back
-                if state.phase != .connecting && state.phase != .listening { start() }
-                if state.phase == .connecting || state.phase == .listening, HostReturn.shared.go(target) {
-                    showScreen = false
-                    return
-                }
-                cancel()
+            backTo = target; backKnown = true
+            guard mine == beginning else { return }   // turned off meanwhile: stay
+            if let target, state.phase == .connecting || state.phase == .listening, HostReturn.shared.go(target) {
+                showScreen = false
             }
-            guard state.phase != .connecting && state.phase != .listening else { return }   // the keyboard's mic was quicker
-            if target != nil { Self.learnedReturn = true }   // the screen told them: from next time, straight back
-            backTo = target
-            activated = true
-            state = Dictation.State(session: Int(Date().timeIntervalSince1970 * 1000), phase: .idle)
-            publish()   // the keyboard's "Opening Vikey…" closes: its mic now starts a dictation right away
         }
-    }
-
-    /// The user has seen the "Microphone on, go back" screen once: from then on Vikey goes back by itself.
-    static var learnedReturn: Bool {
-        get { UserDefaults.standard.bool(forKey: "dictationReturnLearned") }
-        set { UserDefaults.standard.set(newValue, forKey: "dictationReturnLearned") }
     }
 
     /// Settings › Voice. Off: nothing listens, nothing starts.
@@ -204,7 +191,6 @@ final class DictationService: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         armed = false
         armedUntil = .distantPast
-        activated = false
     }
 
     private func tick() {
@@ -232,7 +218,6 @@ final class DictationService: ObservableObject {
     func start() {
         // finishing (Done, Turn Off Mic): its words are still coming back, and a new dictation would take their place
         guard armed, enabled, state.phase != .finishing else { return }
-        activated = false
         closeSocket()
         armedUntil = Date().addingTimeInterval(Self.armFor)
         started = Date()
