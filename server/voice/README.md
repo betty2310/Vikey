@@ -121,6 +121,16 @@ say -o x.aiff "xin chào" && afconvert -f WAVE -d LEI16@24000 -c 1 x.aiff x.wav
 OPENAI_API_KEY=$(grep '^OPENAI_API_KEY=' ~/.secrets/openai_key | cut -d= -f2-) npm run e2e -- x.wav
 ```
 
+The iOS app against the same local relay, in the simulator: `test/e2e/serve.ts` keeps it running and prints a
+free-plan JWS and install id for a Debug build's launch arguments. `POST /__fill` (that local entry only, same
+headers as `/v1/usage`) uses up the minutes, to try the out-of-minutes path.
+
+```sh
+OPENAI_API_KEY=sk-... npx tsx test/e2e/serve.ts      # prints BASE, INSTALL, JWS
+xcrun simctl launch <sim> com.devuap.vikey.ios -VoiceRelayBase <BASE> -VoiceRelayJWS <JWS> -VoiceRelayInstall <INSTALL>
+curl -X POST <BASE>/__fill -H "Authorization: Bearer <JWS>" -H "X-Vikey-Install: <INSTALL>"
+```
+
 ## Deploy
 
 Cloudflare account "dedicated" (`~/.secrets/cloudflare_dedicated` holds `CLOUDFLARE_ACCOUNT_ID` and
