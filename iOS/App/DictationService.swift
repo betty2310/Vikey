@@ -46,6 +46,8 @@ final class DictationService: ObservableObject {
     private var ticker: Timer?
     private var finishTimer: Timer?
     private var beginning = 0              // each begin(); cancel() moves it on, so a begin still asking for the mic stops
+    /// Each time the microphone goes off. Work that would start it later (a key being checked) gives up if this moved.
+    private(set) var offs = 0
 
     private init() {
         #if DEBUG
@@ -145,6 +147,8 @@ final class DictationService: ObservableObject {
 
     /// Microphone off: the app can be suspended again.
     func disarm() {
+        offs += 1
+        beginning += 1   // a begin() still waiting on the permission prompt must not turn it back on
         if listening || state.phase == .connecting { cancel() }
         ticker?.invalidate(); ticker = nil
         guard armed else { return }

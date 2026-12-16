@@ -104,11 +104,14 @@ struct DictationScreen: View {
             Button {
                 Task {
                     let k = key   // the key that gets checked is the one saved
+                    let offs = service.offs   // Turn Off Mic while checking: save the key, don't start
                     checking = true; keyError = nil
                     let r = await OpenAIKey.check(k)
                     checking = false
                     switch r {
-                    case .ok: OpenAIKey.save(k); key = ""; service.begin()   // the microphone may have gone off meanwhile
+                    case .ok:
+                        OpenAIKey.save(k); key = ""
+                        if service.offs == offs { service.begin() }   // the microphone may have gone off meanwhile
                     case .bad: keyError = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
                     case .offline: keyError = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
                     }
@@ -147,7 +150,8 @@ struct MicOnBar: View {
     var body: some View {
         Group {
             if service.armed {
-                let listening = service.state.phase == .connecting || service.state.phase == .listening
+                let phase = service.state.phase
+                let listening = phase == .connecting || phase == .listening
                 HStack(spacing: 12) {
                     Image(systemName: "mic.fill").font(.body.weight(.semibold)).foregroundStyle(.white)
                         .frame(width: 34, height: 34).background(Circle().fill(Color.orange))
@@ -155,8 +159,10 @@ struct MicOnBar: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(listening ? String(localized: "Đang nghe") : String(localized: "Micro đang bật"))
                             .font(.subheadline.weight(.semibold))
-                        Text("Tự tắt lúc \(service.armedUntil.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if !listening && phase != .finishing {   // the idle timeout: it doesn't stop a dictation
+                            Text("Tự tắt lúc \(service.armedUntil.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength: 8)
                     Button("Tắt micro", role: .destructive) { service.disarm() }
