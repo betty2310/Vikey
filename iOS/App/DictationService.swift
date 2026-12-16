@@ -120,7 +120,15 @@ final class DictationService: ObservableObject {
                 guard await OpenAIKey.check(key) == .bad, OpenAIKey.load() == key, showScreen, state.phase == .idle else { return }
                 fail(.badKey)
             }
-        }   // no key isn't a failure: Vikey Voice
+        } else {
+            // no key isn't a failure (Vikey Voice), but minutes used up are: ask the relay
+            Task {
+                await VoicePlan.shared.refreshUsage()
+                guard let u = VoicePlan.shared.usage, u.limit - u.used < 1, OpenAIKey.load() == nil, showScreen,
+                      state.phase == .idle else { return }
+                fail(.quota)
+            }
+        }
     }
 
     /// The plans sheet closed: bought from the out-of-minutes screen, so talk now.

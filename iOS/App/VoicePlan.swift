@@ -97,8 +97,9 @@ struct VoicePaywall: View {
             VStack(spacing: 10) {
                 Image(systemName: "waveform").font(.system(size: 40, weight: .semibold)).foregroundStyle(Color.brand)
                 Text("Vikey Voice").font(.largeTitle.weight(.bold))
-                Text("Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím. Không cần khoá OpenAI.")
+                Text("Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím.")   // the key isn't offered (only in the hidden menu)
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)   // Change plan squeezed it to "…and the text a…"
             }
             .padding(.horizontal, 24)
         }

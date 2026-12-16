@@ -225,18 +225,18 @@
         }
       }
     },
-    "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím. Không cần khoá OpenAI.": {
+    "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speak Vietnamese or English and the text appears right on the keyboard. No OpenAI key needed."
+            "value": "Speak Vietnamese or English and the text appears right on the keyboard."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím. Không cần khoá OpenAI."
+            "value": "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím."
           }
         }
       }
