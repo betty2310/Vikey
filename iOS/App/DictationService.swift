@@ -206,6 +206,13 @@ final class DictationService: ObservableObject {
         finishTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finish() } }
     }
 
+    /// A failure that no longer applies (a key saved after the microphone went off): back to "Microphone off".
+    func clearFailure() {
+        guard state.phase == .failed else { return }
+        state = Dictation.State(session: state.session, phase: .idle)
+        publish()
+    }
+
     func cancel() {
         beginning += 1
         guard state.phase != .idle, state.phase != .done, state.phase != .failed else { return }

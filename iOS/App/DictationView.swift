@@ -111,7 +111,8 @@ struct DictationScreen: View {
                     switch r {
                     case .ok:
                         OpenAIKey.save(k); key = ""
-                        if service.offs == offs { service.begin() }   // the microphone may have gone off meanwhile
+                        if service.offs == offs { service.begin() }   // the microphone may have gone off meanwhile:
+                        else { service.clearFailure() }               // then "Microphone off", key saved
                     case .bad: keyError = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
                     case .offline: keyError = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
                     }
