@@ -8,6 +8,7 @@ final class ProofreadPanel: UIView {
     var onCancel: (() -> Void)?
     var dark = false { didSet { restyle() } }
     private let title = UILabel()
+    var titleForTests: NSAttributedString? { title.attributedText }
     private let text = UITextView()
     private let cancel = UIButton(type: .system)
     private let apply = UIButton(type: .system)
@@ -16,7 +17,7 @@ final class ProofreadPanel: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         title.font = .systemFont(ofSize: 13, weight: .semibold)
-        title.text = "✨ " + String(localized: "Bản đã sửa").uppercased()
+        title.attributedText = .symbol("sparkles", String(localized: "Bản đã sửa").uppercased(), font: title.font)
         text.isEditable = false; text.isSelectable = false
         text.backgroundColor = .clear
         text.textContainerInset = .zero; text.textContainer.lineFragmentPadding = 0

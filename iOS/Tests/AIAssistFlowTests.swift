@@ -57,6 +57,31 @@ final class AIAssistFlowTests: XCTestCase {
         XCTAssertFalse(strip(vc).isEmpty, "and the next ones")
     }
 
+    /// Icons are SF Symbols, never emoji (Tony, 2026-12-16): Proofread, its preview's title, Undo.
+    func testIconsAreSymbolsNotEmoji() {
+        AIAssist.stub = .init(proofread: { _ in "I have gone to the store." })
+        let (vc, p) = make()
+        p.text = "i has went to the store"; p.cursor = 0
+        select(p, vc, p.text)
+        settle { self.strip(vc).first?.kind == .proofread }
+        assertSymbol(vc.suggestionTitlesForTests.first ?? nil, "Proofread")
+        vc.keyboard(sender, pickSuggestion: 0)
+        settle { vc.proofreadPanelForTests != nil }
+        assertSymbol(vc.proofreadPanelForTests?.titleForTests, "the preview's title")
+        vc.proofreadPanelForTests?.onApply?()
+        settle { self.strip(vc).first?.kind == .undo }
+        assertSymbol(vc.suggestionTitlesForTests.first ?? nil, "Undo")
+    }
+
+    private func assertSymbol(_ s: NSAttributedString?, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let s else { return XCTFail("\(what): no title", file: file, line: line) }
+        var attachment = false
+        s.enumerateAttribute(.attachment, in: NSRange(location: 0, length: s.length)) { v, _, _ in if v != nil { attachment = true } }
+        XCTAssertTrue(attachment, "\(what): an SF Symbol", file: file, line: line)
+        let emoji = s.string.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }
+        XCTAssertFalse(emoji, "\(what): no emoji in \(s.string)", file: file, line: line)
+    }
+
     // proofread: preview, then apply or cancel
     func testProofreadPreviewThenApplyThenUndo() {
         AIAssist.stub = .init(proofread: { _ in "I have gone to the store." })

@@ -53,7 +53,7 @@ struct MainView: View {
                     }
                 }
                 Section("Thử bàn phím") {
-                    TextField("Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ", text: $sample, axis: .vertical)
+                    TextField("", text: $sample, prompt: Text("Chạm vào đây, chọn Vikey bằng \(Image(systemName: "globe")) rồi gõ"), axis: .vertical)
                         .lineLimit(2...5)
                         .focused($sampleFocused)
                         .onChange(of: sample) { _, t in

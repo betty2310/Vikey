@@ -210,6 +210,103 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), ["Gửi chị Lan."])
     }
 
+    /// Turn Off Mic in the app while finishing, then the keyboard in another field: the words weren't said there, so
+    /// they're offered when they come, not typed in.
+    func testFinishingFoundInAnotherFieldIsOffered() {
+        let app = FakeApp()
+        app.state = state(15, .finishing, "Gửi anh Nam", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"; app.field = "field-B"
+        d.resume()
+        XCTAssertEqual(d.show, .finishing("Gửi anh Nam"))
+        d.apply(state(15, .done, "Gửi anh Nam.", app))
+        XCTAssertEqual(d.show, .offer("Gửi anh Nam."))
+        XCTAssertEqual(inserted(), [])
+        d.done()                                   // Insert
+        XCTAssertEqual(inserted(), ["Gửi anh Nam."])
+        d.resume()                                 // once
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// The same, back in the mic's field: it goes in, as with Done.
+    func testFinishingFoundInTheMicsFieldGoesIn() {
+        let app = FakeApp()
+        app.state = state(16, .finishing, "Hẹn mai", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"
+        d.resume()
+        d.apply(state(16, .done, "Hẹn mai.", app))
+        XCTAssertEqual(inserted(), ["Hẹn mai."])
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// A keyboard that found it finishing in another field, back in the mic's field once it's done: it goes in there
+    /// (the earlier "offer it" doesn't stick to a reused keyboard).
+    func testAReusedKeyboardDecidesAgain() {
+        let app = FakeApp()
+        app.state = state(17, .finishing, "Mai gặp", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"; app.field = "field-B"
+        d.resume()
+        app.field = "field-A"; app.state = state(17, .done, "Mai gặp nhé.", app)
+        d.resume()
+        XCTAssertEqual(inserted(), ["Mai gặp nhé."])
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// Done in one field, then another field before the words come back: offered there, not typed in.
+    func testMovedOnWhileFinishingIsOffered() {
+        let app = FakeApp()
+        let (d, _, inserted) = make(app)
+        d.tapMic(fullAccess: true); d.appReady()
+        d.apply(state(18, .listening, "Gửi chị", app))
+        d.done()
+        app.field = "field-B"
+        d.apply(state(18, .done, "Gửi chị Lan.", app))
+        XCTAssertEqual(d.show, .offer("Gửi chị Lan."))
+        XCTAssertEqual(inserted(), [])
+    }
+
+    /// Moved on to a field iOS gives no identifier: it can't prove it's the same field, so offered too.
+    func testMovedOnToAFieldWithoutAnIdentifierIsOffered() {
+        let app = FakeApp()
+        let (d, _, inserted) = make(app)
+        d.document = { app.field.isEmpty ? nil : app.field }
+        d.tapMic(fullAccess: true); d.appReady()
+        d.apply(state(20, .listening, "Nhắn", app))
+        d.done()
+        app.field = ""
+        d.apply(state(20, .done, "Nhắn mẹ.", app))
+        XCTAssertEqual(d.show, .offer("Nhắn mẹ."))
+        XCTAssertEqual(inserted(), [])
+    }
+
+    /// The same after Turn Off Mic in the app, found finishing in the mic's field: moving on before the text comes
+    /// offers it.
+    func testFinishingFoundHereThenMovedOnIsOffered() {
+        let app = FakeApp()
+        app.state = state(19, .finishing, "Hẹn", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"
+        d.resume()
+        app.field = "field-B"
+        d.apply(state(19, .done, "Hẹn gặp.", app))
+        XCTAssertEqual(d.show, .offer("Hẹn gặp."))
+        XCTAssertEqual(inserted(), [])
+    }
+
+    /// Still listening when the keyboard comes back (the mic opened the app, the user came back): the user is talking
+    /// into this field, so the text goes in even if iOS gave the field a new identifier.
+    func testListeningFoundGoesIn() {
+        let app = FakeApp()
+        app.state = state(17, .listening, "Xin", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"; app.field = "field-A2"
+        d.resume()
+        d.apply(state(17, .done, "Xin chào.", app))
+        XCTAssertEqual(inserted(), ["Xin chào."])
+    }
+
     /// A new identifier can't prove it's the same field (not even the same text before the cursor: two fields can
     /// both say "Hello"), so it's asked.
     func testANewIdentifierIsAsked() {
@@ -352,5 +449,16 @@ final class DictationTests: XCTestCase {
         KeyboardView.dictationOn = false
         kb.setNeedsLayout(); kb.layoutIfNeeded()
         XCTAssertTrue(kb.micButton.isHidden)
+    }
+
+    /// A field with no documentIdentifier (iOS can give none): the mic must not crash the keyboard.
+    func testNoDocumentIdentifierIsNil() {
+        final class Field: NSObject { @objc var documentIdentifier: NSUUID? }
+        let f = Field()
+        XCTAssertNil(KeyboardViewController.documentID(of: f))
+        let id = UUID()
+        f.documentIdentifier = id as NSUUID
+        XCTAssertEqual(KeyboardViewController.documentID(of: f), id.uuidString)
+        XCTAssertNotNil(KeyboardViewController.documentID(of: CursorProxy()))
     }
 }

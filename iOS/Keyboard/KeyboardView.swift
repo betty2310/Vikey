@@ -1250,6 +1250,7 @@ final class SuggestionBar: UIView {
     private(set) var nudge: NudgeView.Kind?
     var dark = false { didSet { if dark != oldValue { restyle() } } }
     private var cells: [UIButton] = []
+    var titlesForTests: [NSAttributedString?] { cells.map { $0.attributedTitle(for: .normal) } }
     private var lines: [UIView] = []
     private var items: [Suggestion] = []
     /// The brand on the right of an empty strip (Tony): the icon and the wordmark, as in the Mac emoji panel.
@@ -1330,17 +1331,15 @@ final class SuggestionBar: UIView {
         nudgeView.dark = dark
         for (i, b) in cells.enumerated() {
             let it = i < items.count ? items[i] : nil
-            let title: String? = it.map {
-                switch $0.kind {
-                case .proofread: return "✨ " + $0.text
-                case .undo: return "↩︎ " + $0.text
-                default: return $0.quoted ? "\u{201C}\($0.text)\u{201D}" : $0.text
-                }
-            }
+            let title: String? = it.map { $0.quoted ? "\u{201C}\($0.text)\u{201D}" : $0.text }
             b.setTitle(title, for: .normal)
             let brand: UIColor = dark ? UIColor(red: 0.62, green: 0.60, blue: 1, alpha: 1) : UIColor(red: 0.31, green: 0.27, blue: 0.90, alpha: 1)
             b.setTitleColor(it?.kind == .busy ? fg.withAlphaComponent(0.45) : it?.kind == .proofread || it?.kind == .undo ? brand : fg, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: 17, weight: it?.kind == .proofread ? .semibold : .regular)
+            let font = UIFont.systemFont(ofSize: 17, weight: it?.kind == .proofread ? .semibold : .regular)
+            b.titleLabel?.font = font
+            // Proofread and Undo carry an SF Symbol (never an emoji as an icon).
+            let symbol: String? = it?.kind == .proofread ? "sparkles" : it?.kind == .undo ? "arrow.uturn.backward" : nil
+            b.setAttributedTitle(symbol.map { .symbol($0, it!.text, font: font, color: brand) }, for: .normal)
             b.backgroundColor = it?.highlighted == true ? (dark ? UIColor(white: 0.42, alpha: 1) : .white) : .clear
             b.isEnabled = it != nil && it?.kind != .busy
         }

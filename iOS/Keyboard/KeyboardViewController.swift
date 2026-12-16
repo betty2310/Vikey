@@ -11,6 +11,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private let driver = VKDriver()
     private var keyboard: KeyboardView!
     var keyboardViewForTests: KeyboardView { keyboard }
+    var suggestionTitlesForTests: [NSAttributedString?] { keyboard.layoutIfNeeded(); keyboard.bar.layoutIfNeeded(); return keyboard.bar.titlesForTests }
     func setLanguageForTests(_ l: Int) { driver.language = l; driver.resetContext() }
     private var heightConstraint: NSLayoutConstraint?
     private var emojiView: EmojiKeyboardView?
@@ -310,6 +311,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.returnIsBlue = blue
         emojiView?.dark = keyboard.dark
         proofreadPanel?.dark = keyboard.dark
+        dictationPanel?.dark = keyboard.dark   // dark mode can switch while the voice panel is up
         if emojiView?.searching == true { updateEmojiQuery() }   // VI/EN changes how the query reads
     }
 
@@ -1377,10 +1379,18 @@ extension KeyboardViewController {
         makeDictation().tapMic(fullAccess: dictationAccess)
     }
 
+    /// The field's documentIdentifier. Swift types it as a UUID that is always there, but iOS can give none (seen
+    /// in Messages when the mic is tapped in a field that just got the keyboard): read straight from Objective-C,
+    /// where none is nil, not a crash.
+    static func documentID(of proxy: AnyObject) -> String? {
+        guard let o = proxy as? NSObject, o.responds(to: NSSelectorFromString("documentIdentifier")) else { return nil }
+        return (o.value(forKey: "documentIdentifier") as? UUID)?.uuidString
+    }
+
     @discardableResult func makeDictation() -> KeyboardDictation {
         if let d = dictation { return d }
         let d = KeyboardDictation()
-        d.document = { [weak self] in self?.proxy.documentIdentifier.uuidString }
+        d.document = { [weak self] in self.flatMap { Self.documentID(of: $0.proxy) } }
         d.onShow = { [weak self] s in self?.showDictation(s) }
         d.onInsert = { [weak self] t in self?.insertDictation(t) }
         d.openApp = { [weak self] in self?.keyboard.openVikeyApp("dictate") }

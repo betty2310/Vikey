@@ -53,6 +53,8 @@ final class KeyboardDictation {
     private var asking = false       // pinged, no pong yet
     private var requested = false    // asked the app to start: Cancel must reach it even before its first state
     private var offered = 0          // the finished dictation on offer
+    private var offerWhenDone = 0    // found finishing in another field (Turn Off Mic, then a new field): offered, not typed in
+    private var finishIn: String?    // the field it was finishing in: if the user moves on before the text comes, offered
     private var lastUpdate = Date.distantPast
     private var timer: Timer?
 
@@ -96,7 +98,7 @@ final class KeyboardDictation {
         if case .offer(let t) = show { inserted = offered; onInsert?(t); close(); return }
         guard session != 0 else { close(); return }
         post(Dictation.stop)
-        if case .live(let t, _, _) = show { show = .finishing(t) }
+        if case .live(let t, _, _) = show { show = .finishing(t); finishIn = document() }
         lastUpdate = now()
     }
 
@@ -108,7 +110,7 @@ final class KeyboardDictation {
     }
 
     func close() {
-        asking = false; requested = false; session = 0; offered = 0
+        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0; finishIn = nil
         timer?.invalidate(); timer = nil
         show = .hidden
     }
@@ -135,6 +137,7 @@ final class KeyboardDictation {
     /// the app, which started listening, and the user came back). One finished in the app goes in when this is the
     /// field the mic was tapped in; in another field it's offered (Insert / Cancel), never typed in by surprise.
     func resume() {
+        offerWhenDone = 0; finishIn = nil   // decided again for this field (the controller can be a reused one)
         guard let s = read(), s.session != inserted, s.phase != .idle else { return }
         let age = now().timeIntervalSince1970 - s.updated
         if s.phase == .done {
@@ -147,6 +150,9 @@ final class KeyboardDictation {
         guard age < Self.heartbeat else { return }
         known = s.session
         session = s.session
+        // Still listening: the user is talking into this field. Already finishing (stopped from the app, or Done and
+        // then another field): the words weren't said here, so unless this is the mic's field they're offered.
+        if s.phase == .finishing, origin == nil || origin != document() { offerWhenDone = s.session }
         watch()
         apply(s)
     }
@@ -160,11 +166,18 @@ final class KeyboardDictation {
         }
         guard s.session == session else { return }
         lastUpdate = now()
+        // finishing in one field, the text comes in another: the user moved on, so it's offered, not typed in there
+        let moved = finishIn != nil && finishIn != document()   // a field without an identifier isn't the same one
         switch s.phase {
         case .connecting, .listening:
             show = .live(text: s.text, level: s.level, connecting: s.phase == .connecting)
         case .finishing:
+            if finishIn == nil { finishIn = document() }   // stopped from the app: where the user is now
             show = .finishing(s.text)
+        case .done where s.session == offerWhenDone || moved:
+            session = 0; timer?.invalidate(); timer = nil
+            if s.session == inserted || s.text.isEmpty { close(); return }
+            offered = s.session; show = .offer(s.text)
         case .done:
             if s.session != inserted {
                 inserted = s.session
@@ -212,6 +225,7 @@ final class DictationPanel: UIView {
     var onOpenApp: (() -> Void)?
     var dark = false { didSet { restyle() } }
     private let title = UILabel()
+    var titleForTests: NSAttributedString? { title.attributedText }
     private let text = UITextView()
     private let meter = MeterView()
     private let cancel = UIButton(type: .system)
@@ -280,7 +294,7 @@ final class DictationPanel: UIView {
             heading = String(localized: "Đang bật micro…"); body = String(localized: "Hãy nói…"); placeholder = true; doneOn = false
         case .opening:
             heading = String(localized: "Đang mở Vikey…")
-            body = String(localized: "Vikey mở ra để bật micro. Chạm ◀ ở góc trên bên trái để quay lại đây và nói.")
+            body = String(localized: "Vikey mở ra để bật micro. Vuốt sang phải ở cạnh dưới màn hình (hoặc chạm ◀ ở góc trên bên trái) để quay lại đây và nói.")
             doneOn = false
         case .live(let t, let level, let connecting):
             heading = connecting ? String(localized: "Đang kết nối…") : String(localized: "Đang nghe")
@@ -296,7 +310,9 @@ final class DictationPanel: UIView {
             openApp = open
             doneTitle = open ? String(localized: "Mở Vikey") : String(localized: "Đóng")
         }
-        title.text = "🎙 " + heading.uppercased()
+        let color = title.textColor
+        title.attributedText = .symbol("mic.fill", heading.uppercased(), font: title.font)
+        title.textColor = color
         text.text = body
         text.textColor = placeholder ? fg.withAlphaComponent(0.4) : fg
         text.font = .systemFont(ofSize: body.count > 140 ? 17 : 20)

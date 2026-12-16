@@ -65,18 +65,18 @@
         }
       }
     },
-    "Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ": {
+    "Chạm vào đây, chọn Vikey bằng %@ rồi gõ": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap here, pick Vikey with 🌐, and type"
+            "value": "Tap here, pick Vikey with %@, and type"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ"
+            "value": "Chạm vào đây, chọn Vikey bằng %@ rồi gõ"
           }
         }
       }
@@ -1089,18 +1089,18 @@
         }
       }
     },
-    "Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".": {
+    "Chạm vào ô bên dưới, giữ %@ để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the box below, hold 🌐 to pick Vikey, then try typing \"tooi ddi meeting nhes\"."
+            "value": "Tap the box below, hold %@ to pick Vikey, then try typing \"tooi ddi meeting nhes\"."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\"."
+            "value": "Chạm vào ô bên dưới, giữ %@ để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\"."
           }
         }
       }
@@ -1339,18 +1339,18 @@
         }
       }
     },
-    "Chạm ◀ ở góc trên bên trái để quay lại ứng dụng bạn đang gõ. Vikey vẫn nghe, chữ hiện trên bàn phím.": {
+    "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Vikey vẫn nghe, chữ hiện trên bàn phím.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap ◀ in the top-left corner to go back to the app you were typing in. Vikey keeps listening and the text shows on the keyboard."
+            "value": "Go back to the app you were typing in: swipe right along the bottom edge of the screen, or tap ◀ in the top-left corner. Vikey keeps listening and the text shows on the keyboard."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm ◀ ở góc trên bên trái để quay lại ứng dụng bạn đang gõ. Vikey vẫn nghe, chữ hiện trên bàn phím."
+            "value": "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Vikey vẫn nghe, chữ hiện trên bàn phím."
           }
         }
       }
@@ -1595,18 +1595,18 @@
         }
       }
     },
-    "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn chạm ◀ để quay lại và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong.": {
+    "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn quay lại ứng dụng đang gõ (vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀) và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A mic button on the keyboard’s suggestion bar. The first time, Vikey opens its app to turn on the mic (iOS only lets an open app start the mic); tap ◀ to go back and speak. After that the mic stays ready for 5 minutes, no reopening needed. Needs Full Access. Audio goes only to OpenAI, with your key, from when you tap the mic until you tap Done."
+            "value": "A mic button on the keyboard’s suggestion bar. The first time, Vikey opens its app to turn on the mic (iOS only lets an open app start the mic); go back to the app you’re typing in (swipe right along the bottom edge of the screen, or tap ◀) and speak. After that the mic stays ready for 5 minutes, no reopening needed. Needs Full Access. Audio goes only to OpenAI, with your key, from when you tap the mic until you tap Done."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn chạm ◀ để quay lại và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong."
+            "value": "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn quay lại ứng dụng đang gõ (vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀) và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong."
           }
         }
       }
@@ -1703,6 +1703,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tắt"
+          }
+        }
+      }
+    },
+    "Đang nghe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang nghe"
+          }
+        }
+      }
+    },
+    "Micro đang bật": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic On"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro đang bật"
+          }
+        }
+      }
+    },
+    "Tự tắt lúc %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns off at %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự tắt lúc %@"
           }
         }
       }
@@ -1883,18 +1931,18 @@
         }
       }
     },
-    "Chạm ◀ ở góc trên bên trái để quay lại ứng dụng bạn đang gõ. Chữ sẽ được nhập vào chỗ bạn đang gõ.": {
+    "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap ◀ in the top-left corner to go back to the app you were typing in. The text goes in where you were typing."
+            "value": "Go back to the app you were typing in: swipe right along the bottom edge of the screen, or tap ◀ in the top-left corner. The text goes in where you were typing."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm ◀ ở góc trên bên trái để quay lại ứng dụng bạn đang gõ. Chữ sẽ được nhập vào chỗ bạn đang gõ."
+            "value": "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ."
           }
         }
       }

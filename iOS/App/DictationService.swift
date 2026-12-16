@@ -45,7 +45,10 @@ final class DictationService: ObservableObject {
     private var lastWrite = Date.distantPast
     private var ticker: Timer?
     private var finishTimer: Timer?
+    private var finishTask = UIBackgroundTaskIdentifier.invalid   // Turn Off Mic while finishing: see keepRunning()
     private var beginning = 0              // each begin(); cancel() moves it on, so a begin still asking for the mic stops
+    /// Each time the microphone goes off. Work that would start it later (a key being checked) gives up if this moved.
+    private(set) var offs = 0
 
     private init() {
         #if DEBUG
@@ -143,9 +146,13 @@ final class DictationService: ObservableObject {
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
     }
 
-    /// Microphone off: the app can be suspended again.
+    /// Microphone off: the app can be suspended again. A dictation still going ends as with Done: what was said still
+    /// goes in (to throw it away, cancel() first).
     func disarm() {
-        if listening || state.phase == .connecting { cancel() }
+        offs += 1
+        beginning += 1   // a begin() still waiting on the permission prompt must not turn it back on
+        if listening || state.phase == .connecting { stop() }
+        if state.phase == .finishing { keepRunning() }
         ticker?.invalidate(); ticker = nil
         guard armed else { return }
         engine.inputNode.removeTap(onBus: 0)
@@ -178,7 +185,8 @@ final class DictationService: ObservableObject {
     // MARK: a dictation
 
     func start() {
-        guard armed, enabled else { return }
+        // finishing (Done, Turn Off Mic): its words are still coming back, and a new dictation would take their place
+        guard armed, enabled, state.phase != .finishing else { return }
         closeSocket()
         armedUntil = Date().addingTimeInterval(Self.armFor)
         started = Date()
@@ -202,6 +210,14 @@ final class DictationService: ObservableObject {
         finishTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finish() } }
     }
 
+    /// A failure that no longer applies (`.noKey` once a key is saved): back to "Microphone off". Any other failure,
+    /// e.g. a newer attempt's `.noMic`, stays.
+    func clearFailure(_ f: Dictation.Failure) {
+        guard state.phase == .failed, state.failure == f else { return }
+        state = Dictation.State(session: state.session, phase: .idle)
+        publish()
+    }
+
     func cancel() {
         beginning += 1
         guard state.phase != .idle, state.phase != .done, state.phase != .failed else { return }
@@ -209,6 +225,27 @@ final class DictationService: ObservableObject {
         closeSocket()
         state = Dictation.State(session: state.session, phase: .idle)
         publish()
+        endKeepRunning()
+    }
+
+    /// Turn Off Mic while OpenAI is still finishing: with the microphone off, iOS may suspend the app as soon as the
+    /// user leaves it, before the last words come back (or the 10 s timer fires). A background task keeps it running
+    /// until finish() or fail(); if iOS ends it first, the text so far goes in.
+    private func keepRunning() {
+        guard finishTask == .invalid else { return }
+        let session = state.session
+        finishTask = UIApplication.shared.beginBackgroundTask(withName: "Dictation finish") { [weak self] in
+            MainActor.assumeIsolated {   // only the dictation it was for
+                guard let self else { return }
+                if self.state.session == session, self.state.phase == .finishing { self.finish() } else { self.endKeepRunning() }
+            }
+        }
+    }
+
+    private func endKeepRunning() {
+        guard finishTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(finishTask)
+        finishTask = .invalid
     }
 
     /// The final text: OpenAI's completed transcripts, or what came live if one didn't come.
@@ -220,6 +257,7 @@ final class DictationService: ObservableObject {
         armedUntil = Date().addingTimeInterval(Self.armFor)
         state.phase = .done; state.text = text; state.level = 0
         publish()
+        endKeepRunning()
     }
 
     private func fail(_ f: Dictation.Failure, detail: String? = nil) {
@@ -229,6 +267,7 @@ final class DictationService: ObservableObject {
         if !active { state.session = Int(Date().timeIntervalSince1970 * 1000) }   // a new one, so the keyboard sees it
         state.phase = .failed; state.failure = f; state.detail = detail; state.level = 0
         publish()
+        endKeepRunning()
     }
 
     // MARK: OpenAI (Realtime API, transcription session, over a WebSocket)

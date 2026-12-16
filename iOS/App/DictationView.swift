@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// What the app shows when the keyboard's mic opened it (vikey://dictate): it's listening, what it hears, and how to
-/// get back to the app being typed in (iOS's ◀ at the top left).
+/// get back to the app being typed in (a swipe along the bottom edge, or iOS's ◀ at the top left).
 struct DictationScreen: View {
     @ObservedObject var service = DictationService.shared
     @Environment(\.dismiss) private var dismiss
@@ -24,6 +24,7 @@ struct DictationScreen: View {
             }
             .navigationTitle("Nhập bằng giọng nói")
             .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) { MicOnBar() }
         }
         .tint(Color.brand)
     }
@@ -84,7 +85,6 @@ struct DictationScreen: View {
                 BackHint(done: s.phase == .done && !s.text.isEmpty)
                 Text("Micro sẵn sàng tới \(service.armedUntil.formatted(date: .omitted, time: .shortened)). Chạm micro trên bàn phím để nói tiếp, không cần mở lại Vikey.")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Tắt micro", role: .destructive) { service.disarm() }
             } else {
                 Text("Micro đã tắt. Chạm micro trên bàn phím để nói.").foregroundStyle(.secondary)
             }
@@ -104,11 +104,15 @@ struct DictationScreen: View {
             Button {
                 Task {
                     let k = key   // the key that gets checked is the one saved
+                    let offs = service.offs   // Turn Off Mic while checking: save the key, don't start
                     checking = true; keyError = nil
                     let r = await OpenAIKey.check(k)
                     checking = false
                     switch r {
-                    case .ok: OpenAIKey.save(k); key = ""; service.begin()   // the microphone may have gone off meanwhile
+                    case .ok:
+                        OpenAIKey.save(k); key = ""
+                        if service.offs == offs { service.begin() }   // the microphone may have gone off meanwhile:
+                        else { service.clearFailure(.noKey) }               // then "Microphone off", key saved
                     case .bad: keyError = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
                     case .offline: keyError = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
                     }
@@ -122,20 +126,57 @@ struct DictationScreen: View {
     }
 }
 
-/// iOS puts "◀ <app>" at the top left after an app opens another: that's the way back.
+/// The way back to the app being typed in. A swipe right along the bottom edge works on every iPhone; iOS's "◀ <app>"
+/// at the top left isn't always there (Tony didn't see it on a folded iPhone Duo).
 private struct BackHint: View {
     /// Finished: the text goes in when the keyboard is back, and nothing is listening any more.
     var done = false
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "arrow.up.left").font(.title2.weight(.semibold)).foregroundStyle(Color.brand)
-            Text(done ? String(localized: "Chạm ◀ ở góc trên bên trái để quay lại ứng dụng bạn đang gõ. Chữ sẽ được nhập vào chỗ bạn đang gõ.")
-                      : String(localized: "Chạm ◀ ở góc trên bên trái để quay lại ứng dụng bạn đang gõ. Vikey vẫn nghe, chữ hiện trên bàn phím."))
+            Image(systemName: "arrow.uturn.left").font(.title2.weight(.semibold)).foregroundStyle(Color.brand)
+            Text(done ? String(localized: "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Chữ sẽ được nhập vào chỗ bạn đang gõ.")
+                      : String(localized: "Quay lại ứng dụng bạn đang gõ: vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀ ở góc trên bên trái. Vikey vẫn nghe, chữ hiện trên bàn phím."))
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.brand.opacity(0.10)))
+    }
+}
+
+/// While the microphone is on (iOS shows its orange dot), a bar at the bottom of every screen turns it off in one tap:
+/// no looking for it in Settings (Tony, 2026-12-16).
+struct MicOnBar: View {
+    @ObservedObject var service = DictationService.shared
+    var body: some View {
+        Group {
+            if service.armed {
+                let phase = service.state.phase
+                let listening = phase == .connecting || phase == .listening
+                HStack(spacing: 12) {
+                    Image(systemName: "mic.fill").font(.body.weight(.semibold)).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(Circle().fill(Color.orange))
+                        .symbolEffect(.pulse, isActive: listening)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(listening ? String(localized: "Đang nghe") : String(localized: "Micro đang bật"))
+                            .font(.subheadline.weight(.semibold))
+                        if !listening && phase != .finishing {   // the idle timeout: it doesn't stop a dictation
+                            Text("Tự tắt lúc \(service.armedUntil.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Button("Tắt micro", role: .destructive) { service.disarm() }
+                        .buttonStyle(.borderedProminent).tint(.red)
+                }
+                .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
+                .background(Capsule().fill(.regularMaterial).shadow(color: .black.opacity(0.18), radius: 10, y: 3))
+                .padding(.horizontal, 16).padding(.bottom, 6)
+                .frame(maxWidth: 560)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: service.armed)
     }
 }
 
@@ -167,7 +208,7 @@ struct DictationSettings: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $on) { Tip("Nhập bằng giọng nói", "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn chạm ◀ để quay lại và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong.") }
+            Toggle(isOn: $on) { Tip("Nhập bằng giọng nói", "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn quay lại ứng dụng đang gõ (vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀) và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong.") }
             if on {
                 if let saved {
                     LabeledContent("Khoá OpenAI", value: OpenAIKey.masked(saved))
@@ -190,13 +231,6 @@ struct DictationSettings: View {
                         }
                     } label: { HStack { Text("Lưu khoá"); if checking { Spacer(); ProgressView() } } }
                     .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
-                }
-                if service.armed {
-                    HStack {
-                        Label("Micro đang sẵn sàng", systemImage: "mic.fill").foregroundStyle(Color.brand)
-                        Spacer()
-                        Button("Tắt") { service.disarm() }
-                    }
                 }
             }
         } header: {
