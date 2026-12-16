@@ -1394,6 +1394,7 @@ extension KeyboardViewController {
         d.onShow = { [weak self] s in self?.showDictation(s) }
         d.onInsert = { [weak self] t in self?.insertDictation(t) }
         d.openApp = { [weak self] in self?.keyboard.openVikeyApp("dictate") }
+        d.openFix = { [weak self] in self?.keyboard.openVikeyApp("dictate/fix") }
         dictation = d
         return d
     }

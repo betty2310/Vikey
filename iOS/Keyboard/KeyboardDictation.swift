@@ -27,6 +27,8 @@ final class KeyboardDictation {
     var onShow: ((Show) -> Void)?
     var onInsert: ((String) -> Void)?
     var openApp: (() -> Void)?
+    /// Opens the app on what to fix (vikey://dictate/fix): it shows the problem and doesn't start listening or go back.
+    var openFix: (() -> Void)?
     /// For tests: the clock, Darwin posts, and the state file.
     var now: () -> Date = Date.init
     var post: (String) -> Void = Dictation.post
@@ -87,11 +89,12 @@ final class KeyboardDictation {
         }
     }
 
-    /// The failed panel's Open Vikey (no key, no microphone): the app opens on what to fix.
+    /// The failed panel's Open Vikey (no key, no microphone): the app opens on what to fix. Not the mic's link: that
+    /// one starts listening and goes straight back here, before the user could fix anything.
     func openAppNow() {
         close()
         request()
-        openApp?()
+        openFix?()
     }
 
     func done() {

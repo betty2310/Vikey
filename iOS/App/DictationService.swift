@@ -100,6 +100,14 @@ final class DictationService: ObservableObject {
         begin()
     }
 
+    /// vikey://dictate/fix: the keyboard's Open Vikey after a failure (no key, a bad key, no microphone). The screen
+    /// shows what went wrong and how to fix it; nothing starts, and nothing goes back.
+    func openedToFix() {
+        guard enabled, Dictation.takeRequest() else { return }
+        showScreen = true
+        lastKeyboard = Date()
+    }
+
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.
     func begin() {
         beginning += 1

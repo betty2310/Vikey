@@ -406,6 +406,13 @@ final class DictationTests: XCTestCase {
         d.appReady()
         d.apply(state(10, .failed, "", app, failure: .noKey))
         if case .failed(_, let open) = d.show { XCTAssertTrue(open) } else { XCTFail("\(d.show)") }
+        var fixes = 0, opens = 0
+        d.openFix = { fixes += 1 }
+        d.openApp = { opens += 1 }
+        d.openAppNow()   // the app opens on the problem: not the mic's link, which would start and come straight back
+        XCTAssertEqual(fixes, 1)
+        XCTAssertEqual(opens, 0)
+        XCTAssertEqual(d.show, .hidden)
     }
 
     // MARK: the keyboard

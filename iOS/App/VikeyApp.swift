@@ -25,7 +25,9 @@ struct RootView: View {
         }
         // The keyboard's nudge: vikey://review (the App Store's review page). Its mic: vikey://dictate.
         .onOpenURL { url in
-            if url.scheme == "vikey", url.host == "dictate" { dictation.openedFromKeyboard() }
+            if url.scheme == "vikey", url.host == "dictate" {
+                if url.path == "/fix" { dictation.openedToFix() } else { dictation.openedFromKeyboard() }
+            }
             else { ReviewPrompt.handle(url, openURL: openURL) }
         }
         .safeAreaInset(edge: .bottom) { MicOnBar() }   // the microphone is on: one tap turns it off, on any screen
