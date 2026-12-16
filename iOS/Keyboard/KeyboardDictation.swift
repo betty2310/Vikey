@@ -167,8 +167,7 @@ final class KeyboardDictation {
         guard s.session == session else { return }
         lastUpdate = now()
         // finishing in one field, the text comes in another: the user moved on, so it's offered, not typed in there
-        let field = document()
-        let moved = finishIn != nil && field != nil && finishIn != field
+        let moved = finishIn != nil && finishIn != document()   // a field without an identifier isn't the same one
         switch s.phase {
         case .connecting, .listening:
             show = .live(text: s.text, level: s.level, connecting: s.phase == .connecting)

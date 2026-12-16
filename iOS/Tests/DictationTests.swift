@@ -267,6 +267,20 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), [])
     }
 
+    /// Moved on to a field iOS gives no identifier: it can't prove it's the same field, so offered too.
+    func testMovedOnToAFieldWithoutAnIdentifierIsOffered() {
+        let app = FakeApp()
+        let (d, _, inserted) = make(app)
+        d.document = { app.field.isEmpty ? nil : app.field }
+        d.tapMic(fullAccess: true); d.appReady()
+        d.apply(state(20, .listening, "Nhắn", app))
+        d.done()
+        app.field = ""
+        d.apply(state(20, .done, "Nhắn mẹ.", app))
+        XCTAssertEqual(d.show, .offer("Nhắn mẹ."))
+        XCTAssertEqual(inserted(), [])
+    }
+
     /// The same after Turn Off Mic in the app, found finishing in the mic's field: moving on before the text comes
     /// offers it.
     func testFinishingFoundHereThenMovedOnIsOffered() {
