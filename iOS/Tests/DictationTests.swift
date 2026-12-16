@@ -210,6 +210,48 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(inserted(), ["Gửi chị Lan."])
     }
 
+    /// Turn Off Mic in the app while finishing, then the keyboard in another field: the words weren't said there, so
+    /// they're offered when they come, not typed in.
+    func testFinishingFoundInAnotherFieldIsOffered() {
+        let app = FakeApp()
+        app.state = state(15, .finishing, "Gửi anh Nam", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"; app.field = "field-B"
+        d.resume()
+        XCTAssertEqual(d.show, .finishing("Gửi anh Nam"))
+        d.apply(state(15, .done, "Gửi anh Nam.", app))
+        XCTAssertEqual(d.show, .offer("Gửi anh Nam."))
+        XCTAssertEqual(inserted(), [])
+        d.done()                                   // Insert
+        XCTAssertEqual(inserted(), ["Gửi anh Nam."])
+        d.resume()                                 // once
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// The same, back in the mic's field: it goes in, as with Done.
+    func testFinishingFoundInTheMicsFieldGoesIn() {
+        let app = FakeApp()
+        app.state = state(16, .finishing, "Hẹn mai", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"
+        d.resume()
+        d.apply(state(16, .done, "Hẹn mai.", app))
+        XCTAssertEqual(inserted(), ["Hẹn mai."])
+        XCTAssertEqual(d.show, .hidden)
+    }
+
+    /// Still listening when the keyboard comes back (the mic opened the app, the user came back): the user is talking
+    /// into this field, so the text goes in even if iOS gave the field a new identifier.
+    func testListeningFoundGoesIn() {
+        let app = FakeApp()
+        app.state = state(17, .listening, "Xin", app)
+        let (d, _, inserted) = make(app)
+        d.origin = "field-A"; app.field = "field-A2"
+        d.resume()
+        d.apply(state(17, .done, "Xin chào.", app))
+        XCTAssertEqual(inserted(), ["Xin chào."])
+    }
+
     /// A new identifier can't prove it's the same field (not even the same text before the cursor: two fields can
     /// both say "Hello"), so it's asked.
     func testANewIdentifierIsAsked() {

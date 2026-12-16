@@ -53,6 +53,7 @@ final class KeyboardDictation {
     private var asking = false       // pinged, no pong yet
     private var requested = false    // asked the app to start: Cancel must reach it even before its first state
     private var offered = 0          // the finished dictation on offer
+    private var offerWhenDone = 0    // found finishing in another field (Turn Off Mic, then a new field): offered, not typed in
     private var lastUpdate = Date.distantPast
     private var timer: Timer?
 
@@ -108,7 +109,7 @@ final class KeyboardDictation {
     }
 
     func close() {
-        asking = false; requested = false; session = 0; offered = 0
+        asking = false; requested = false; session = 0; offered = 0; offerWhenDone = 0
         timer?.invalidate(); timer = nil
         show = .hidden
     }
@@ -147,6 +148,9 @@ final class KeyboardDictation {
         guard age < Self.heartbeat else { return }
         known = s.session
         session = s.session
+        // Still listening: the user is talking into this field. Already finishing (stopped from the app, or Done and
+        // then another field): the words weren't said here, so unless this is the mic's field they're offered.
+        if s.phase == .finishing, origin == nil || origin != document() { offerWhenDone = s.session }
         watch()
         apply(s)
     }
@@ -165,6 +169,10 @@ final class KeyboardDictation {
             show = .live(text: s.text, level: s.level, connecting: s.phase == .connecting)
         case .finishing:
             show = .finishing(s.text)
+        case .done where s.session == offerWhenDone:
+            session = 0; timer?.invalidate(); timer = nil
+            if s.session == inserted || s.text.isEmpty { close(); return }
+            offered = s.session; show = .offer(s.text)
         case .done:
             if s.session != inserted {
                 inserted = s.session
