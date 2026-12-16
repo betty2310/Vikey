@@ -145,11 +145,12 @@ final class DictationService: ObservableObject {
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
     }
 
-    /// Microphone off: the app can be suspended again.
+    /// Microphone off: the app can be suspended again. A dictation still going ends as with Done: what was said still
+    /// goes in (to throw it away, cancel() first).
     func disarm() {
         offs += 1
         beginning += 1   // a begin() still waiting on the permission prompt must not turn it back on
-        if listening || state.phase == .connecting { cancel() }
+        if listening || state.phase == .connecting { stop() }
         ticker?.invalidate(); ticker = nil
         guard armed else { return }
         engine.inputNode.removeTap(onBus: 0)
@@ -206,9 +207,10 @@ final class DictationService: ObservableObject {
         finishTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finish() } }
     }
 
-    /// A failure that no longer applies (a key saved after the microphone went off): back to "Microphone off".
-    func clearFailure() {
-        guard state.phase == .failed else { return }
+    /// A failure that no longer applies (`.noKey` once a key is saved): back to "Microphone off". Any other failure,
+    /// e.g. a newer attempt's `.noMic`, stays.
+    func clearFailure(_ f: Dictation.Failure) {
+        guard state.phase == .failed, state.failure == f else { return }
         state = Dictation.State(session: state.session, phase: .idle)
         publish()
     }
