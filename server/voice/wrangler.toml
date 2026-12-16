@@ -1,0 +1,19 @@
+# Cloudflare Worker "vikey-voice" (voice.vikey.app): relays Vikey iOS dictation audio to OpenAI's realtime
+# transcription API with our key, for App Store subscribers (or a small free allowance), and meters minutes
+# per user in D1. See README.md. Deploy: set -a; . ~/.secrets/cloudflare_dedicated; set +a; npx wrangler deploy
+name = "vikey-voice"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "voice.vikey.app", custom_domain = true }]
+
+[[d1_databases]]   # usage(key, period, seconds, updated_at): seconds of audio sent to OpenAI, see migrations/
+binding = "DB"
+database_name = "vikey-voice"
+database_id = "7c85e903-6eae-4f3f-b0d5-706501a9720e"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
+
+# Secret (wrangler secret put OPENAI_API_KEY): the OpenAI key the relay uses. Never in this file.
