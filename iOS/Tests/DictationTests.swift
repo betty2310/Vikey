@@ -154,6 +154,40 @@ final class DictationTests: XCTestCase {
         XCTAssertFalse(app.posts.contains(Dictation.cancel))
     }
 
+    /// The app it opened failed (no key) while the keyboard was away and ignoring changes; the user comes back 20 s
+    /// later. The failure shows, with Open Vikey, not a wait for "couldn't open the Vikey app".
+    func testAFailureWhileAwayShowsWhenBack() {
+        let app = FakeApp()
+        app.state = state(1, .idle, "", app)
+        let (d, _, _) = make(app)
+        d.openApp = {}
+        d.tapMic(fullAccess: true)
+        let e = expectation(description: "opened")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        d.pause()
+        app.state = state(40, .failed, "", app, failure: .noKey)
+        d.changed()
+        XCTAssertEqual(d.show, .opening)
+        app.clock = app.clock.addingTimeInterval(20)
+        d.resume()
+        if case .failed(_, let open) = d.show { XCTAssertTrue(open) } else { XCTFail("\(d.show)") }
+
+        // an old failure (from before this mic tap) isn't shown again
+        let app2 = FakeApp()
+        app2.state = state(41, .failed, "", app2, failure: .noKey)
+        let (d2, _, _) = make(app2)
+        d2.openApp = {}
+        d2.tapMic(fullAccess: true)
+        let e2 = expectation(description: "opened2")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { e2.fulfill() }
+        wait(for: [e2], timeout: 2)
+        d2.pause()
+        app2.clock = app2.clock.addingTimeInterval(20)
+        d2.resume()
+        XCTAssertEqual(d2.show, .opening)
+    }
+
     /// No answer from the app: the keyboard opens it (it starts listening as it opens).
     func testNoAnswerOpensTheApp() {
         let app = FakeApp()

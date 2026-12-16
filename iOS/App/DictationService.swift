@@ -64,7 +64,12 @@ final class DictationService: ObservableObject {
         #endif
         // (Darwin notifications come on the main thread)
         darwin.observe(Dictation.ping) { [weak self] in MainActor.assumeIsolated {
-            guard let self, self.armed else { return }
+            guard let self else { return }
+            // Typing in Vikey itself (Try the keyboard): the app is in front, so the microphone turns on right here,
+            // and the keyboard listens with no screen over the field
+            if !self.armed, self.enabled, UIApplication.shared.applicationState == .active,
+               AVAudioApplication.shared.recordPermission == .granted { try? self.arm() }
+            guard self.armed else { return }
             Dictation.post(Dictation.pong)
         } }
         darwin.observe(Dictation.start) { [weak self] in MainActor.assumeIsolated {
@@ -91,7 +96,8 @@ final class DictationService: ObservableObject {
     func openedFromKeyboard() {
         guard enabled, Dictation.takeRequest() else { return }
         opening = true
-        showScreen = true
+        // Already in front (typing in Vikey itself, the microphone not yet allowed): no screen over the field
+        showScreen = UIApplication.shared.applicationState != .active
         lastKeyboard = Date()
         begin()
     }
@@ -102,6 +108,10 @@ final class DictationService: ObservableObject {
         guard enabled, Dictation.takeRequest() else { return }
         showScreen = true
         lastKeyboard = Date()
+        // A new app (it was closed since the keyboard showed the failure): find what's wrong again, without listening
+        guard state.phase != .failed else { return }
+        if AVAudioApplication.shared.recordPermission == .denied { fail(.noMic) }
+        else if OpenAIKey.load() == nil { fail(.noKey) }
     }
 
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.

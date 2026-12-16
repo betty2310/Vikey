@@ -155,6 +155,15 @@ final class KeyboardDictation {
             else { offered = s.session; show = .offer(s.text) }
             return
         }
+        // The dictation this keyboard asked for failed while it was away (changes are ignored then): say why, however
+        // long ago. The heartbeat is for a running dictation, not for a failure.
+        if s.phase == .failed {
+            if s.session != known, show == .opening || show == .waiting || s.session == session {
+                session = s.session
+                apply(s)
+            }
+            return
+        }
         guard age < Self.heartbeat else { return }
         known = s.session
         session = s.session

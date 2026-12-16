@@ -22,6 +22,9 @@ struct RootView: View {
                 OnboardingView { didOnboard = true }
             }
         }
+        // Under the voice screen nothing takes the keyboard: a field focused before (Try the keyboard) would bring
+        // Vikey's keyboard up over the screen and hide it (Tony, 2026-12-16)
+        .disabled(dictation.showScreen)
         // The keyboard's nudge: vikey://review (the App Store's review page). Its mic: vikey://dictate.
         .onOpenURL { url in
             if url.scheme == "vikey", url.host == "dictate" {
