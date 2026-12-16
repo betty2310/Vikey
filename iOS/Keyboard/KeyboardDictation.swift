@@ -222,7 +222,7 @@ final class KeyboardDictation {
             close()
         case .failed:
             asked = 0   // shown: not again in the next keyboard
-            show = .failed(DictationText.failure(s.failure, detail: s.detail), openApp: s.failure == .noKey || s.failure == .badKey || s.failure == .noMic)
+            show = .failed(DictationText.failure(s.failure, detail: s.detail), openApp: s.failure == .noKey || s.failure == .badKey || s.failure == .noMic || s.failure == .quota)
             session = 0; timer?.invalidate(); timer = nil
         case .idle:
             close()

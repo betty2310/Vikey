@@ -17,6 +17,262 @@
         }
       }
     },
+    "Còn %lld/%lld phút": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld min left"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn %lld/%lld phút"
+          }
+        }
+      }
+    },
+    "Dùng khoá OpenAI của bạn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use your own OpenAI key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng khoá OpenAI của bạn"
+          }
+        }
+      }
+    },
+    "Dùng khoá của bạn: không tính phút Vikey Voice. Mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using your key: no Vikey Voice minutes are used. OpenAI's %@ model, about $0.017 per minute of speech, billed to your OpenAI account."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng khoá của bạn: không tính phút Vikey Voice. Mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn."
+          }
+        }
+      }
+    },
+    "Gói năm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yearly plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói năm"
+          }
+        }
+      }
+    },
+    "Gói tháng": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monthly plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói tháng"
+          }
+        }
+      }
+    },
+    "Gói tuần": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói tuần"
+          }
+        }
+      }
+    },
+    "Hết phút Vikey Voice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of Vikey Voice minutes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hết phút Vikey Voice"
+          }
+        }
+      }
+    },
+    "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of Vikey Voice minutes. Open Vikey to get more, or use your own OpenAI key."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hết phút Vikey Voice. Mở Vikey để mua thêm, hoặc dùng khoá OpenAI của bạn."
+          }
+        }
+      }
+    },
+    "Khoá OpenAI (không bắt buộc)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI key (optional)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá OpenAI (không bắt buộc)"
+          }
+        }
+      }
+    },
+    "Khoá OpenAI của bạn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your OpenAI key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá OpenAI của bạn"
+          }
+        }
+      }
+    },
+    "Miễn phí": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miễn phí"
+          }
+        }
+      }
+    },
+    "Mua gói để nói tiếp, hoặc dùng khoá OpenAI của bạn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get a plan to keep talking, or use your own OpenAI key."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mua gói để nói tiếp, hoặc dùng khoá OpenAI của bạn."
+          }
+        }
+      }
+    },
+    "Mua thêm phút": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get more minutes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mua thêm phút"
+          }
+        }
+      }
+    },
+    "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím. Không cần khoá OpenAI.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speak Vietnamese or English and the text appears right on the keyboard. No OpenAI key needed."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím. Không cần khoá OpenAI."
+          }
+        }
+      }
+    },
+    "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở), rồi quay lại ứng dụng bạn đang gõ. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi đi từ lúc bạn chạm micro tới lúc bấm Xong.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mic button on the keyboard's suggestion bar. The first time, Vikey opens the app to turn the microphone on (iOS only lets an open app turn it on), then goes back to the app you're typing in. After that the microphone stays ready for 5 minutes, no need to open Vikey again. Needs Full Access. Audio is only sent from when you tap the mic until you tap Done."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở), rồi quay lại ứng dụng bạn đang gõ. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi đi từ lúc bạn chạm micro tới lúc bấm Xong."
+          }
+        }
+      }
+    },
+    "Phút mới từ %@. Mua gói để nói tiếp ngay, hoặc dùng khoá OpenAI của bạn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New minutes from %@. Get a plan to keep talking now, or use your own OpenAI key."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phút mới từ %@. Mua gói để nói tiếp ngay, hoặc dùng khoá OpenAI của bạn."
+          }
+        }
+      }
+    },
     "Thêm bàn phím Vikey trong Cài đặt": {
       "localizations": {
         "en": {
@@ -161,6 +417,38 @@
         }
       }
     },
+    "Vikey Voice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice"
+          }
+        }
+      }
+    },
+    "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại. Có khoá OpenAI API? Dán vào để nói không giới hạn, trả thẳng cho OpenAI.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice sends your audio through Vikey's server to OpenAI to turn it into text, and doesn't keep it. Have an OpenAI API key? Paste it to talk without limits, paying OpenAI directly."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại. Có khoá OpenAI API? Dán vào để nói không giới hạn, trả thẳng cho OpenAI."
+          }
+        }
+      }
+    },
     "Vuốt sang phải ở cạnh dưới để quay lại": {
       "localizations": {
         "en": {
@@ -173,6 +461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vuốt sang phải ở cạnh dưới để quay lại"
+          }
+        }
+      }
+    },
+    "Xem các gói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See plans"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem các gói"
           }
         }
       }
@@ -1355,22 +1659,6 @@
         }
       }
     },
-    "Dùng mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn. Tạo khoá tại platform.openai.com.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses OpenAI’s %@ model, about $0.017 per minute of speech, billed to your OpenAI account. Create a key at platform.openai.com."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dùng mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn. Tạo khoá tại platform.openai.com."
-          }
-        }
-      }
-    },
     "Giọng nói": {
       "localizations": {
         "en": {
@@ -1415,22 +1703,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Khoá OpenAI"
-          }
-        }
-      }
-    },
-    "Khoá OpenAI API (sk-…)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenAI API key (sk-…)"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Khoá OpenAI API (sk-…)"
           }
         }
       }
@@ -1543,22 +1815,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nhập bằng giọng nói"
-          }
-        }
-      }
-    },
-    "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn quay lại ứng dụng đang gõ (vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀) và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A mic button on the keyboard’s suggestion bar. The first time, Vikey opens its app to turn on the mic (iOS only lets an open app start the mic); go back to the app you’re typing in (swipe right along the bottom edge of the screen, or tap ◀) and speak. After that the mic stays ready for 5 minutes, no reopening needed. Needs Full Access. Audio goes only to OpenAI, with your key, from when you tap the mic until you tap Done."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn quay lại ứng dụng đang gõ (vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀) và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong."
           }
         }
       }
@@ -1911,6 +2167,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quay lại ứng dụng trước để bắt đầu nói."
+          }
+        }
+      }
+    },
+    "Đổi gói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi gói"
           }
         }
       }

@@ -4,6 +4,7 @@ import SwiftUI
 struct VikeyApp: App {
     init() {
         VKSettings.register()
+        VoicePlan.shared.start()    // Vikey Voice purchases and renewals
     }
     var body: some Scene {
         WindowGroup { RootView() }

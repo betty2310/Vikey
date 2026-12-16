@@ -35,6 +35,8 @@ final class DictationService: ObservableObject {
     private var socket: URLSessionWebSocketTask?
     private var ready = false              // OpenAI took the session's settings: audio can go
     private var stopWhenReady = false      // stopped while connecting: commit once the waiting audio is sent
+    private var hosted = false             // this dictation goes through Vikey Voice's relay (no key of the user's own)
+    private var retried = false            // the relay turned the App Store transaction down once: refreshed, tried again
     private var pending: [Data] = []       // audio from before that
     private var listening = false          // audio goes to OpenAI
     private var sentBytes = 0
@@ -225,10 +227,28 @@ final class DictationService: ObservableObject {
         started = Date()
         state = Dictation.State(session: Int(started.timeIntervalSince1970 * 1000), phase: .connecting)
         order = []; live = [:]; finals = [:]; committed = []; pending = []; sentBytes = 0; ready = false; stopWhenReady = false
-        guard let key = OpenAIKey.load() else { fail(.noKey); return }
+        retried = false
         listening = true
         publish()
-        connect(key: key, session: state.session)
+        if let key = OpenAIKey.load() {   // the user's own key: straight to OpenAI, no minutes counted
+            hosted = false
+            var r = URLRequest(url: URL(string: "wss://api.openai.com/v1/realtime?intent=transcription")!)
+            r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            connect(r, session: state.session)
+        } else {
+            hosted = true
+            connectHosted(session: state.session)
+        }
+    }
+
+    /// Vikey Voice: the relay, with the subscription's or the app's App Store transaction. Audio waits in `pending`.
+    private func connectHosted(session: Int) {
+        Task {
+            let c = await VoicePlan.shared.credential()
+            guard state.session == session, state.phase == .connecting || state.phase == .listening || state.phase == .finishing else { return }
+            guard let c else { fail(.network, detail: "App Store"); return }
+            connect(VoiceRelay.request("v1/realtime", c, websocket: true), session: session)
+        }
     }
 
     /// Done talking: OpenAI finishes the text.
@@ -291,6 +311,7 @@ final class DictationService: ObservableObject {
         state.phase = .done; state.text = text; state.level = 0
         publish()
         endKeepRunning()
+        if hosted { Task { await VoicePlan.shared.refreshUsage() } }
     }
 
     private func fail(_ f: Dictation.Failure, detail: String? = nil) {
@@ -305,14 +326,12 @@ final class DictationService: ObservableObject {
 
     // MARK: OpenAI (Realtime API, transcription session, over a WebSocket)
 
-    private func connect(key: String, session: Int) {
-        var r = URLRequest(url: URL(string: "wss://api.openai.com/v1/realtime?intent=transcription")!)
-        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+    private func connect(_ r: URLRequest, session: Int) {
         let ws = URLSession.shared.webSocketTask(with: r)
         ws.maximumMessageSize = 4 << 20
         socket = ws
         ws.resume()
-        send(json: Dictation.sessionUpdate)
+        if !hosted { send(json: Dictation.sessionUpdate) }   // the relay sends its own
         receive(ws, session: session)
     }
 
@@ -327,7 +346,13 @@ final class DictationService: ObservableObject {
                 case .failure(let e):
                     guard self.state.phase == .connecting || self.state.phase == .listening || self.state.phase == .finishing else { return }
                     let code = (ws.response as? HTTPURLResponse)?.statusCode
-                    if code == 401 || code == 403 { self.fail(.badKey) }
+                    if self.hosted, code == 401, !self.retried {   // e.g. a stale App Store transaction: once more, fresh
+                        self.retried = true
+                        self.closeSocket()
+                        Task { await VoicePlan.shared.refreshAppTransaction(); self.connectHosted(session: session) }
+                    }
+                    else if self.hosted, code == 401 || code == 403 { self.fail(.server, detail: "Vikey Voice \(code ?? 0)") }
+                    else if code == 401 || code == 403 { self.fail(.badKey) }
                     else if self.state.phase == .finishing { self.finish() }
                     else { self.fail(.network, detail: e.localizedDescription) }
                 }
@@ -359,8 +384,15 @@ final class DictationService: ObservableObject {
             finals[item] = text
             if state.phase == .finishing, committed.allSatisfy({ finals[$0] != nil }) { finish() }
             else { state.text = Dictation.combine(order.map { finals[$0] ?? live[$0] ?? "" }); publish() }
+        case .usage(let u):
+            VoicePlan.shared.usage = u
         case .error(let code, let message):
-            if code == "invalid_api_key" { fail(.badKey) }
+            if code == "vikey_quota" || code == "vikey_session_limit" {   // out of minutes, or 10 minutes in one go
+                if order.isEmpty && state.phase != .finishing { fail(code == "vikey_quota" ? .quota : .server, detail: message) }
+                else { finish() }   // the relay sent the last words first: they go in; the next mic tap says why
+            }
+            else if code == "vikey_upstream" { fail(.network, detail: message) }
+            else if code == "invalid_api_key" { fail(.badKey) }
             else if state.phase == .finishing { finish() }   // e.g. nothing in the buffer to commit
             else { fail(.server, detail: message) }
         }

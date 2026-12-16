@@ -594,6 +594,16 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(d.show, .hidden)
     }
 
+    /// Vikey Voice's minutes ran out: the keyboard says so and offers the app (plans, or the user's own key).
+    func testOutOfMinutesOffersToOpenTheApp() {
+        let app = FakeApp()
+        let (d, _, _) = make(app)
+        d.tapMic(fullAccess: true)
+        d.appReady()
+        d.apply(state(10, .failed, "", app, failure: .quota))
+        if case .failed(let text, let open) = d.show { XCTAssertTrue(open); XCTAssertTrue(text.contains("Vikey Voice")) } else { XCTFail("\(d.show)") }
+    }
+
     // MARK: the keyboard
 
     /// The text goes in after what was typed, a space between; the panel covers the keys and goes away after.

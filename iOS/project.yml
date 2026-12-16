@@ -25,6 +25,7 @@ targets:
       - path: Shared/KBLog.swift
       - path: Shared/LaunchLog.swift
       - path: Shared/Dictation.swift
+      - path: Shared/VoiceRelay.swift
       - path: ../App/Model/Acknowledgements.swift
       - path: ../App/Model/Brand.swift
     dependencies:
@@ -146,5 +147,7 @@ schemes:
     build:
       targets:
         Vikey: all
+    run:
+      storeKitConfiguration: StoreKit/VikeyVoice.storekit   # Vikey Voice plans in the simulator / Xcode runs
     test:
       targets: [VikeyTests, VikeyMemoryTests]
