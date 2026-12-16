@@ -10,11 +10,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { appTransaction, makeChain, signJws, subscription } from "../helpers/chain";
+import { TEST_NONCE, appTransaction, deviceVerificationFor, makeChain, signJws, subscription } from "../helpers/chain";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = 8799;
 const BASE = `http://127.0.0.1:${PORT}`;
+const DEVICE_ID = crypto.randomUUID().toUpperCase(); // stands in for AppStore.deviceVerificationID
 
 function pcmFromWav(path: string): Buffer {
   const b = readFileSync(path);
@@ -49,14 +50,14 @@ async function waitForServer(): Promise<void> {
 }
 
 async function usage(jws: string) {
-  const r = await fetch(`${BASE}/v1/usage`, { headers: { Authorization: `Bearer ${jws}`, "X-Vikey-Install": "e2e-install-0001" } });
+  const r = await fetch(`${BASE}/v1/usage`, { headers: { Authorization: `Bearer ${jws}`, "X-Vikey-Install": DEVICE_ID } });
   return { status: r.status, body: await r.json() };
 }
 
 function dictate(jws: string, pcm: Buffer): Promise<{ events: any[]; transcript: string }> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${PORT}/v1/realtime`, {
-      headers: { Authorization: `Bearer ${jws}`, "X-Vikey-Install": "e2e-install-0001" },
+      headers: { Authorization: `Bearer ${jws}`, "X-Vikey-Install": DEVICE_ID },
     });
     const events: any[] = [];
     let transcript = "";
@@ -101,7 +102,10 @@ async function main() {
 
   const chain = await makeChain({ tag: "E2E" });
   const sandboxSub = await signJws(subscription({ environment: "Sandbox", originalTransactionId: `e2e-${Date.now()}` }), chain);
-  const free = await signJws(appTransaction({ appTransactionId: `e2e-${Date.now()}` }), chain);
+  const free = await signJws(
+    appTransaction({ appTransactionId: undefined, deviceVerificationNonce: TEST_NONCE, deviceVerification: await deviceVerificationFor(TEST_NONCE, DEVICE_ID) }),
+    chain,
+  );
 
   const tmp = mkdtempSync(join(tmpdir(), "vikey-voice-e2e-"));
   const envFile = join(tmp, ".env");
@@ -143,7 +147,10 @@ async function main() {
     check(Math.abs(after.body.used_seconds - Math.round(seconds * 10) / 10) <= 0.1, `usage after: ${JSON.stringify(after.body)} (clip ${seconds.toFixed(2)} s)`);
 
     const f = await usage(free);
-    check(f.status === 200 && f.body.plan === "free" && f.body.limit_seconds === 1800, `free plan: ${JSON.stringify(f.body)}`);
+    check(f.status === 200 && f.body.plan === "free" && f.body.limit_seconds === 1800, `free plan, own device: ${JSON.stringify(f.body)}`);
+    const replay = await fetch(`${BASE}/v1/usage`, { headers: { Authorization: `Bearer ${free}`, "X-Vikey-Install": crypto.randomUUID() } });
+    const rb = (await replay.json()) as { reason?: string };
+    check(replay.status === 401 && rb.reason === "device_mismatch", `free JWS replayed with another install id → ${replay.status} ${rb.reason}`);
   } catch (e) {
     failed = true;
     console.error(e);

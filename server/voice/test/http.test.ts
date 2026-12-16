@@ -58,6 +58,21 @@ describe("routes", () => {
     expect(await free.res.json()).toEqual({ plan: "free", used_seconds: 0, limit_seconds: 1800, period_ends: null });
   });
 
+  it("free plan is bound to the device: missing header / other device → 401, own device → 200", async () => {
+    const jws = await signJws(appTransaction({ appTransactionId: undefined }), chain);
+    const noHeader = (await call("/v1/usage", { headers: { Authorization: `Bearer ${jws}` } })).res;
+    expect(noHeader.status).toBe(401);
+    expect(await noHeader.json()).toEqual({ error: "unauthorized", reason: "missing_install_id" });
+    const other = (await call("/v1/usage", { headers: { Authorization: `Bearer ${jws}`, "X-Vikey-Install": "0b9c6e2a-3d41-4f8e-a7b2-91c5d4e6f708" } })).res;
+    expect(other.status).toBe(401);
+    expect(await other.json()).toEqual({ error: "unauthorized", reason: "device_mismatch" });
+    const ws401 = (await call("/v1/realtime", { headers: { ...ws, Authorization: `Bearer ${jws}`, "X-Vikey-Install": "0b9c6e2a-3d41-4f8e-a7b2-91c5d4e6f708" } })).res;
+    expect(ws401.status).toBe(401);
+    const own = (await call("/v1/usage", { headers: auth(jws) })).res;
+    expect(own.status).toBe(200);
+    expect(await own.json()).toMatchObject({ plan: "free", limit_seconds: 1800 });
+  });
+
   it("/v1/realtime: refuses the upgrade with 401 without a valid JWS", async () => {
     const r1 = (await call("/v1/realtime", { headers: ws })).res;
     expect(r1.status).toBe(401);

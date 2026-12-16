@@ -16,7 +16,9 @@ Both endpoints take these headers:
 
 - `Authorization: Bearer <JWS>`: a StoreKit 2 subscription transaction (`Transaction.jwsRepresentation`), or the
   `AppTransaction.jwsRepresentation` when the user has no subscription.
-- `X-Vikey-Install: <uuid>`: a per-install id the app keeps in the keychain.
+- `X-Vikey-Install: <uuid>`: the device id the free plan is bound to. Send `AppStore.deviceVerificationID`
+  (`uuidString`). That is the identifier Apple's device check is defined on; on iOS it should be the same value as
+  `UIDevice.identifierForVendor`. Required for the free plan, ignored for subscriptions.
 
 ### Who gets what
 
@@ -32,9 +34,25 @@ the payload's `signedDate` (which can't be in the future). `bundleId` must be `c
 | Production `…voice.monthly` | 200 min per renewal period | `sub:<transactionId>` | `p` |
 | Production `…voice.yearly` | 200 min per calendar month (UTC) | `sub:<originalTransactionId>` | `YYYY-MM` |
 | Any Sandbox subscription (TestFlight, sandbox accounts) | 30 min per calendar month (UTC) | `sandbox:<originalTransactionId>` | `YYYY-MM` |
-| AppTransaction (no subscription) | 30 min, lifetime | `free:<appTransactionId>`, else `free:install:<X-Vikey-Install>` | `lifetime` |
+| AppTransaction (no subscription), bound to the device | 30 min, lifetime | `free:<appTransactionId>`, else `free:device:<X-Vikey-Install, lowercased>` | `lifetime` |
 
-A subscription must not be expired (`expiresDate` > now) or revoked (`revocationDate`). Anything else (bad
+A subscription must not be expired (`expiresDate` > now) or revoked (`revocationDate`).
+
+The free plan is bound to the device, so one AppTransaction JWS can't be replayed with made-up install ids
+(`appTransactionId` only exists from iOS 18.4; the app supports iOS 17). Apple's documented check
+([AppStore.deviceVerificationID](https://developer.apple.com/documentation/storekit/appstore/deviceverificationid)):
+
+```
+base64decode(deviceVerification) == SHA-384( UTF-8( lowercase(deviceVerificationNonce) + lowercase(X-Vikey-Install) ) )
+```
+
+Both parts are UUID strings (36 characters), nonce first, no separator. Only this form is accepted (not raw UUID
+bytes). A missing or non-UUID header → 401 `missing_install_id`; no match → 401 `device_mismatch`. Test vector:
+nonce `6a1f0b1e-62a5-4b7c-9d1c-0d5a3d6f8e2b`, device `5F0C1A2E-8B7D-4C3F-9A1E-2D4B6C8E0F13` →
+`PUyQJyN+6s4nwauIbT3htvdxgpbx/OCsaXOkRk9dyEHMGWEbG3dRqo+KJNMM3Slz`. A reinstall can give a new id, and with it
+a new free allowance when there's no `appTransactionId`; that's accepted.
+
+Anything else (bad
 signature, wrong bundle, unknown production product, a one-time purchase, …) → HTTP 401 with
 `{"error":"unauthorized","reason":"…"}`. All limits live in one object: `LIMITS` in `src/config.ts`.
 

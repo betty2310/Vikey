@@ -1,4 +1,5 @@
 // Who the user is and what they're allowed, from a verified StoreKit payload (see apple.ts).
+import { base64Decode } from "./apple";
 import { BUNDLE_ID, LIMITS } from "./config";
 
 export type PlanName = "weekly" | "monthly" | "yearly" | "sandbox" | "free";
@@ -21,7 +22,8 @@ export type PlanFailure =
   | "unknown_product"
   | "not_a_subscription"
   | "not_an_app_transaction"
-  | "missing_install_id";
+  | "missing_install_id"
+  | "device_mismatch";
 
 export class PlanError extends Error {
   constructor(readonly reason: PlanFailure) {
@@ -29,10 +31,11 @@ export class PlanError extends Error {
   }
 }
 
-const INSTALL_ID = /^[A-Za-z0-9-]{8,64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Maps a verified payload to a plan, or throws PlanError (→ 401). `installId` is the X-Vikey-Install header. */
-export function resolvePlan(payload: Record<string, unknown>, installId: string | null, now: Date): Plan {
+/** Maps a verified payload to a plan, or throws PlanError (→ 401). `installId` is the X-Vikey-Install header:
+ *  the app's AppStore.deviceVerificationID (required for the free plan only). */
+export async function resolvePlan(payload: Record<string, unknown>, installId: string | null, now: Date): Promise<Plan> {
   if (payload.bundleId !== BUNDLE_ID) throw new PlanError("wrong_bundle");
   return "productId" in payload ? subscriptionPlan(payload, now) : freePlan(payload, installId);
 }
@@ -81,18 +84,40 @@ function subscriptionPlan(t: Record<string, unknown>, now: Date): Plan {
   };
 }
 
-/** An AppTransaction (no subscription): the free allowance, per Apple account when we can tell, else per install. */
-function freePlan(a: Record<string, unknown>, installId: string | null): Plan {
+/** An AppTransaction (no subscription): the free allowance, per Apple account when we can tell, else per device.
+ *  The AppTransaction must belong to the device in X-Vikey-Install (see deviceMatches), so one JWS can't be
+ *  replayed with made-up install ids to get fresh free minutes. */
+async function freePlan(a: Record<string, unknown>, installId: string | null): Promise<Plan> {
   // Transactions always carry a transactionId; AppTransactions carry receiptType / originalApplicationVersion.
   if ("transactionId" in a || (typeof a.receiptType !== "string" && typeof a.originalApplicationVersion !== "string")) {
     throw new PlanError("not_an_app_transaction");
   }
+  if (!installId || !UUID.test(installId)) throw new PlanError("missing_install_id");
+  if (!(await deviceMatches(a, installId))) throw new PlanError("device_mismatch");
   const appTransactionId = id(a.appTransactionId); // iOS 18.4+
-  let key: string;
-  if (appTransactionId) key = `free:${appTransactionId}`;
-  else if (installId && INSTALL_ID.test(installId)) key = `free:install:${installId}`;
-  else throw new PlanError("missing_install_id");
+  const key = appTransactionId ? `free:${appTransactionId}` : `free:device:${installId.toLowerCase()}`;
   return { plan: "free", key, period: "lifetime", limitSeconds: LIMITS.free.seconds, periodEnds: null };
+}
+
+/** Apple's device check for a signed payload (https://developer.apple.com/documentation/storekit/appstore/deviceverificationid):
+ *  SHA-384 of the UTF-8 string  lowercase(deviceVerificationNonce UUID string) + lowercase(deviceVerificationID UUID
+ *  string)  must equal the payload's deviceVerification (base64 in the JWS). Only that form is accepted. */
+export async function deviceMatches(payload: Record<string, unknown>, deviceId: string): Promise<boolean> {
+  const nonce = payload.deviceVerificationNonce;
+  const expected = payload.deviceVerification;
+  if (typeof nonce !== "string" || !UUID.test(nonce) || typeof expected !== "string" || !UUID.test(deviceId)) return false;
+  let want: Uint8Array;
+  try {
+    want = base64Decode(expected);
+  } catch {
+    return false;
+  }
+  if (want.length !== 48) return false;
+  const text = new TextEncoder().encode(nonce.toLowerCase() + deviceId.toLowerCase());
+  const got = new Uint8Array(await crypto.subtle.digest("SHA-384", text));
+  let diff = 0;
+  for (let i = 0; i < 48; i++) diff |= got[i] ^ want[i];
+  return diff === 0;
 }
 
 function id(v: unknown): string | null {

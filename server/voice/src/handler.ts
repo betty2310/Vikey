@@ -72,7 +72,7 @@ export async function authenticate(request: Request, rootFingerprint: string, no
   if (!m) return { ok: false, reason: "missing_token" };
   try {
     const payload = await verifyAppleJws(m[1], { rootFingerprint, now });
-    return { ok: true, plan: resolvePlan(payload, request.headers.get("X-Vikey-Install"), now) };
+    return { ok: true, plan: await resolvePlan(payload, request.headers.get("X-Vikey-Install"), now) };
   } catch (err) {
     if (err instanceof JwsError || err instanceof PlanError) return { ok: false, reason: err.reason };
     console.error(JSON.stringify({ msg: "auth_error", error: String(err) }));
