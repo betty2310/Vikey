@@ -6,7 +6,7 @@
 //   xcrun simctl launch <sim> com.devuap.vikey.ios <printed arguments>
 //   curl -X POST <base>/__fill <printed headers>   # use up the free minutes
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,4 +33,16 @@ const dev = spawn(
 console.log(`BASE=http://127.0.0.1:${PORT}`);
 console.log(`INSTALL=${install}`);
 console.log(`JWS=${free}`);
-process.on("SIGTERM", () => dev.kill("SIGTERM"));
+// The temp folder holds the OpenAI key (.env): remove it on Ctrl-C / SIGTERM, or when wrangler exits.
+const cleanup = () => rmSync(tmp, { recursive: true, force: true });
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => {
+    dev.kill("SIGTERM");
+    cleanup();
+    process.exit(0);
+  });
+}
+dev.on("exit", () => {
+  cleanup();
+  process.exit(0);
+});

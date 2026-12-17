@@ -5,8 +5,12 @@ import { authenticate, createHandler } from "../../src/handler";
 import { D1UsageStore } from "../../src/usage";
 import { connectOpenAI } from "../../src/upstream";
 
-const SCHEMA =
-  "CREATE TABLE IF NOT EXISTS usage (key TEXT NOT NULL, period TEXT NOT NULL, seconds REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (key, period));";
+// migrations/ (usage + holds; no Apple status check here: the APPSTORE_* secrets aren't set), one statement a line.
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS usage (key TEXT NOT NULL, period TEXT NOT NULL, seconds REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (key, period));",
+  "CREATE TABLE IF NOT EXISTS holds (id TEXT PRIMARY KEY, key TEXT NOT NULL, period TEXT NOT NULL, seconds REAL NOT NULL, created_at TEXT NOT NULL);",
+  "CREATE INDEX IF NOT EXISTS holds_key_period ON holds (key, period);",
+].join("\n");
 
 export default {
   async fetch(request: Request, env: Env & { TEST_ROOT_FP?: string }, ctx: ExecutionContext): Promise<Response> {

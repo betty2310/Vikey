@@ -6,8 +6,9 @@ free allowance. It meters seconds of audio per user in D1 (`vikey-voice`).
 
 ```
 iOS app ──wss──▶ voice.vikey.app/v1/realtime ──wss──▶ api.openai.com/v1/realtime?intent=transcription
-         (StoreKit JWS)        │ verify JWS, pick plan, meter, cut off
-                               └──▶ D1 vikey-voice: usage(key, period, seconds)
+         (StoreKit JWS)        │ verify JWS, pick plan, reserve + meter, cut off
+                               ├──▶ D1 vikey-voice: usage(key, period, seconds), holds (open sessions)
+                               └──▶ App Store Server API (paid handshakes: still subscribed?)
 ```
 
 ## Contract with the app
@@ -36,7 +37,18 @@ the payload's `signedDate` (which can't be in the future). `bundleId` must be `c
 | Any Sandbox subscription (TestFlight, sandbox accounts) | 30 min per calendar month (UTC) | `sandbox:<originalTransactionId>` | `YYYY-MM` |
 | AppTransaction (no subscription), bound to the device | 30 min, lifetime | `free:<appTransactionId>`, else `free:device:<X-Vikey-Install, lowercased>` | `lifetime` |
 
-A subscription must not be expired (`expiresDate` > now) or revoked (`revocationDate`).
+A subscription must not be expired (`expiresDate` > now), revoked (`revocationDate`) or upgraded to another plan
+(`isUpgraded`: the replacement transaction carries the plan).
+
+A refund doesn't change a JWS the app saved before it, so on each `/v1/realtime` handshake with a subscription the
+relay also asks Apple ([Get All Subscription Statuses](https://developer.apple.com/documentation/appstoreserverapi/get-all-subscription-statuses),
+production or sandbox host by the JWS's `environment`) about the presented transaction. Status 5 (revoked) → 401
+`revoked`; 2 or 3 (expired, billing retry) → 401 `expired`; 1 and 4 (active, grace period) pass. Apple's answer is kept
+in D1 (`apple_status`) for 10 minutes, so most handshakes don't call Apple. If Apple can't be reached or gives no
+usable answer, its last answer for that transaction stands, however old; with none, the signed JWS alone decides
+(fail-open): an Apple outage must not stop every subscriber, and that JWS is still Apple-signed, unexpired and metered.
+Failures are logged (`apple_status_failed`). Without the `APPSTORE_*` secrets (see Deploy) there is no Apple check
+(logged once: `apple_status_unconfigured`). `GET /v1/usage` and the free plan don't call Apple.
 
 The free plan is bound to the device, so one AppTransaction JWS can't be replayed with made-up install ids
 (`appTransactionId` only exists from iOS 18.4; the app supports iOS 17). Apple's documented check
@@ -67,7 +79,8 @@ next UTC month for yearly/sandbox, `null` for free.
 
 ### `wss://voice.vikey.app/v1/realtime`
 
-- Bad or missing JWS: the upgrade is refused with HTTP 401.
+- Bad or missing JWS, or a subscription Apple now reports revoked or expired: the upgrade is refused with HTTP 401
+  (`reason` as above: `revoked`, `expired`, `upgraded`, …).
 - No minutes left: the socket is accepted, gets
   `{"type":"error","error":{"code":"vikey_quota","message":"…"}}` and is closed.
 - Otherwise the client first gets `{"type":"vikey.usage", …same fields as /v1/usage}`, and the relay connects to
@@ -79,25 +92,42 @@ next UTC month for yearly/sandbox, `null` for free.
   app's own `session.update` (so a client can't pick a pricier model). Events sent before OpenAI is connected are
   queued in order.
 - OpenAI → client: every event, unchanged (OpenAI's `error` events included).
-- Metering: seconds = base64-decoded bytes of each forwarded `append` / 48000 (PCM16 mono 24 kHz). Written to D1
-  every 10 s of audio and on any close, each second once (atomic `INSERT … ON CONFLICT DO UPDATE SET seconds =
-  seconds + ?`).
+- Metering: seconds = base64-decoded bytes of each forwarded `append` / 48000 (PCM16 mono 24 kHz). Audio is only
+  forwarded within the session's **hold**: seconds reserved in D1 (`holds`) before they're sent. The handshake opens
+  it with 10 s; while audio flows the relay grows it 10 s at a time, ahead of the audio (asked when less than 5 s is
+  left; client events wait in order while D1 answers). A hold is only granted as far as `usage + every hold <= limit`,
+  checked in the same statement that grants it, so sessions on one key share what's left. On any close, the seconds
+  actually forwarded move into `usage` and the hold is deleted, in one transaction: a retry of a write that went
+  through changes nothing, so a second is never counted twice. That write is retried (3 more tries over ~5 s); if it
+  never lands, the hold stays and keeps counting in full (a few seconds more than was forwarded, never less).
+  `used_seconds` includes open sessions' holds.
 - Out of minutes mid-session: the relay stops taking audio, commits what OpenAI already has and waits (up to 3 s)
   for its final `…transcription.completed`, so the last words still reach the app, then sends `vikey_quota` and
   closes both sockets.
-- One session is capped at 10 minutes of audio: same flow, with error code `vikey_session_limit`.
+- One session is capped at 10 minutes of audio, and at 15 minutes open (audio or not; the app streams the mic while
+  it records, so it meets the audio cap first): same flow, with error code `vikey_session_limit`.
+- D1 can't grow the hold (3 tries in a row): same flow at the end of the hold, with `vikey_upstream`.
+- Client commits without an `event_id` get one from the relay (`vikey_…`), and so does the relay's own commit at a
+  cut-off, so OpenAI's `error.event_id` tells which commit failed. Only such an error ends the wait for a commit;
+  other errors are passed on and the wait goes on (up to the 3 s).
 - OpenAI can't be reached (or takes over 10 s): `{"type":"error","error":{"code":"vikey_upstream",…}}`, then close.
 - Either side closing closes the other.
 - Any other path: 404.
 
-Several sessions at once on the same key each see the others' usage at every D1 write (the write returns the new
-total), so together they can go past the limit by at most ~10 s each.
+Several sessions at once on the same key never forward more than is left between them: each forwards only what its
+hold covers, and holds are granted against the shared total.
+
+The free plan is bound to the device by the pair (AppTransaction JWS, `X-Vikey-Install`). Both only leave the device
+over TLS; someone who copies both can spend that device's 30 free minutes, nothing more (no new allowance). Proving
+the caller is the device would need App Attest, which this relay doesn't do.
 
 ## Code
 
 - `src/index.ts`: production entry (pins Apple's root).
 - `src/handler.ts`: routes + auth. `src/apple.ts`: JWS verification. `src/plans.ts`: plan/key/period/limit.
-- `src/events.ts`: client event allowlist + metering math. `src/relay.ts`: the WebSocket relay. `src/usage.ts`: D1.
+- `src/appstore.ts`: subscription status from Apple's App Store Server API, cached in D1.
+- `src/events.ts`: client event allowlist + metering math. `src/relay.ts`: the WebSocket relay. `src/usage.ts`: D1
+  usage and holds.
 - `src/config.ts`: limits, bundle id, the session config, OpenAI URL.
 - `migrations/`: D1 schema.
 
@@ -123,7 +153,10 @@ OPENAI_API_KEY=$(grep '^OPENAI_API_KEY=' ~/.secrets/openai_key | cut -d= -f2-) n
 
 The iOS app against the same local relay, in the simulator: `test/e2e/serve.ts` keeps it running and prints a
 free-plan JWS and install id for a Debug build's launch arguments. `POST /__fill` (that local entry only, same
-headers as `/v1/usage`) uses up the minutes, to try the out-of-minutes path.
+headers as `/v1/usage`) uses up the minutes, to try the out-of-minutes path. The launch arguments are Debug-only and
+come with the iOS app's Vikey Voice change (#181: `-VoiceRelayBase`, `-VoiceRelayJWS`, `-VoiceRelayInstall`, and
+`-VoiceRelayDelay <s>` to make the credential arrive late); a build without it talks to OpenAI directly with the
+user's own key. `serve.ts` deletes its temp folder (which holds the key) when it stops.
 
 ```sh
 OPENAI_API_KEY=sk-... npx tsx test/e2e/serve.ts      # prints BASE, INSTALL, JWS
@@ -140,6 +173,15 @@ Cloudflare account "dedicated" (`~/.secrets/cloudflare_dedicated` holds `CLOUDFL
 set -a; . ~/.secrets/cloudflare_dedicated; set +a
 npx wrangler d1 migrations apply vikey-voice --remote   # only when migrations/ changed
 npx wrangler deploy
+```
+
+The Apple subscription check needs three secrets, from an App Store Connect In-App Purchase key (Users and Access →
+Integrations → In-App Purchase): its key id, the issuer id, and the `.p8` file. Pipe them in (never echo them):
+
+```sh
+printf %s "<key id>" | npx wrangler secret put APPSTORE_KEY_ID
+printf %s "<issuer id>" | npx wrangler secret put APPSTORE_ISSUER_ID
+npx wrangler secret put APPSTORE_PRIVATE_KEY < SubscriptionKey_<key id>.p8
 ```
 
 ## Read usage

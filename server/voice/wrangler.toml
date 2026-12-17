@@ -7,7 +7,7 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 routes = [{ pattern = "voice.vikey.app", custom_domain = true }]
 
-[[d1_databases]]   # usage(key, period, seconds, updated_at): seconds of audio sent to OpenAI, see migrations/
+[[d1_databases]]   # usage (seconds sent to OpenAI), holds (open sessions), apple_status (cache): see migrations/
 binding = "DB"
 database_name = "vikey-voice"
 database_id = "7c85e903-6eae-4f3f-b0d5-706501a9720e"
@@ -16,4 +16,5 @@ migrations_dir = "migrations"
 [observability]
 enabled = true
 
-# Secret (wrangler secret put OPENAI_API_KEY): the OpenAI key the relay uses. Never in this file.
+# Secrets (wrangler secret put …), never in this file: OPENAI_API_KEY, the OpenAI key the relay uses; and the App Store
+# Server API key for the subscription check (README, Deploy): APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_PRIVATE_KEY.

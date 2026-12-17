@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../src/config";
-import { PlanError, deviceMatches, nextMonth, resolvePlan } from "../src/plans";
+import { PlanError, deviceMatches, nextMonth, resolvePlan, subscriptionRef } from "../src/plans";
 import {
   TEST_DEVICE_ID,
   TEST_DEVICE_VERIFICATION,
@@ -68,6 +68,14 @@ describe("resolvePlan: subscriptions (Production)", () => {
     expect(await reason(() => resolvePlan(sub({ expiresDate: NOW.getTime() }), INSTALL, NOW))).toBe("expired");
     expect(await reason(() => resolvePlan(sub({ expiresDate: NOW.getTime() - 1 }), INSTALL, NOW))).toBe("expired");
     expect(await reason(() => resolvePlan(sub({ revocationDate: NOW.getTime() - DAY }), INSTALL, NOW))).toBe("revoked");
+  });
+
+  it("an upgraded transaction (isUpgraded) is refused, in Production and Sandbox; its replacement is accepted", async () => {
+    expect(await reason(() => resolvePlan(sub({ isUpgraded: true }), INSTALL, NOW))).toBe("upgraded");
+    expect(await reason(() => resolvePlan(sub({ isUpgraded: true, environment: "Sandbox" }), INSTALL, NOW))).toBe("upgraded");
+    const replacement = sub({ productId: "com.devuap.vikey.ios.voice.yearly", transactionId: "333", expiresDate: NOW.getTime() + 300 * DAY });
+    expect(await resolvePlan(replacement, INSTALL, NOW)).toMatchObject({ plan: "yearly", key: "sub:2000000800000001" });
+    expect(await resolvePlan(sub({ isUpgraded: false }), INSTALL, NOW)).toMatchObject({ plan: "weekly" });
   });
 
   it("a transaction without expiresDate (not a subscription) is refused", async () => {
@@ -194,6 +202,14 @@ describe("device binding (AppTransaction.deviceVerification)", () => {
     ]) {
       expect(await reason(() => resolvePlan(appTransaction(over), TEST_DEVICE_ID, NOW))).toBe("device_mismatch");
     }
+  });
+});
+
+describe("subscriptionRef (what Apple is asked about)", () => {
+  it("ids and environment of a subscription; null for an AppTransaction", async () => {
+    expect(subscriptionRef(sub())).toEqual({ transactionId: "2000000800000002", originalTransactionId: "2000000800000001", environment: "Production" });
+    expect(subscriptionRef(sub({ transactionId: 7, environment: "Sandbox" }))).toMatchObject({ transactionId: "7", environment: "Sandbox" });
+    expect(subscriptionRef(appTransaction())).toBeNull();
   });
 });
 

@@ -18,7 +18,9 @@ describe("client event allowlist", () => {
     expect(parseClientEvent('{"type":"input_audio_buffer.commit"}')).toEqual({
       kind: "commit",
       json: '{"type":"input_audio_buffer.commit"}',
+      eventId: null,
     });
+    expect(parseClientEvent('{"type":"input_audio_buffer.commit","event_id":"c1"}')).toMatchObject({ kind: "commit", eventId: "c1" });
     expect(parseClientEvent('{"type":"input_audio_buffer.clear"}')).toEqual({ kind: "clear", json: '{"type":"input_audio_buffer.clear"}' });
   });
 

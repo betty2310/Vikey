@@ -10,7 +10,7 @@ export const ALLOWED_CLIENT_EVENTS = [
 
 export type ClientEvent =
   | { kind: "append"; json: string; bytes: number }
-  | { kind: "commit"; json: string }
+  | { kind: "commit"; json: string; eventId: string | null }
   | { kind: "clear"; json: string };
 
 /** Bigger messages are dropped (the app sends ~0.1 s chunks, ~6 KB of base64). 1 MiB ≈ 16 s of audio. */
@@ -40,7 +40,7 @@ export function parseClientEvent(data: unknown): ClientEvent | null {
       return { kind: "append", json: JSON.stringify({ type: e.type, audio, ...extra }), bytes };
     }
     case "input_audio_buffer.commit":
-      return { kind: "commit", json: JSON.stringify({ type: e.type, ...extra }) };
+      return { kind: "commit", json: JSON.stringify({ type: e.type, ...extra }), eventId: extra.event_id ?? null };
     case "input_audio_buffer.clear":
       return { kind: "clear", json: JSON.stringify({ type: e.type, ...extra }) };
     default:

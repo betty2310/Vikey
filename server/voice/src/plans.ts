@@ -1,5 +1,6 @@
 // Who the user is and what they're allowed, from a verified StoreKit payload (see apple.ts).
 import { base64Decode } from "./apple";
+import type { SubscriptionRef } from "./appstore";
 import { BUNDLE_ID, LIMITS } from "./config";
 
 export type PlanName = "weekly" | "monthly" | "yearly" | "sandbox" | "free";
@@ -19,6 +20,7 @@ export type PlanFailure =
   | "wrong_bundle"
   | "expired"
   | "revoked"
+  | "upgraded"
   | "unknown_product"
   | "not_a_subscription"
   | "not_an_app_transaction"
@@ -50,6 +52,8 @@ function subscriptionPlan(t: Record<string, unknown>, now: Date): Plan {
   }
   if (t.revocationDate != null) throw new PlanError("revoked");
   if (t.expiresDate <= now.getTime()) throw new PlanError("expired");
+  // Moved to another plan in the group: the replacement transaction carries the entitlement, not this one.
+  if (t.isUpgraded === true) throw new PlanError("upgraded");
 
   // Sandbox covers TestFlight and sandbox Apple accounts: renewals are accelerated and free, so one small
   // monthly allowance whatever the product (keeps the public TestFlight link from costing money).
@@ -82,6 +86,15 @@ function subscriptionPlan(t: Record<string, unknown>, now: Date): Plan {
     limitSeconds: product.seconds,
     periodEnds: nextMonth(now),
   };
+}
+
+/** The ids Apple's App Store Server API is asked about, for a payload resolvePlan took as a subscription. */
+export function subscriptionRef(payload: Record<string, unknown>): SubscriptionRef | null {
+  if (!("productId" in payload)) return null;
+  const transactionId = id(payload.transactionId);
+  const originalTransactionId = id(payload.originalTransactionId);
+  if (!transactionId || !originalTransactionId) return null;
+  return { transactionId, originalTransactionId, environment: String(payload.environment) };
 }
 
 /** An AppTransaction (no subscription): the free allowance, per Apple account when we can tell, else per device.

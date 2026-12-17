@@ -19,9 +19,15 @@ export const LIMITS = {
   free: { seconds: 30 * MIN },
   /** Hard cap on one WebSocket session, whatever is left. */
   sessionSeconds: 10 * MIN,
-  /** Write usage to D1 at least every this many seconds of audio (and always on close). */
-  persistEverySeconds: 10,
+  /** And on how long one WebSocket session stays open, audio or not (the app streams the mic while it records, so
+   *  it meets the audio cap first). Ends the authority a socket got at its handshake. */
+  sessionWallSeconds: 15 * MIN,
+  /** A session reserves its audio in D1 this many seconds at a time, ahead of forwarding it (see usage.ts). */
+  holdSeconds: 10,
 };
+
+/** The LIMITS one relay session goes by. */
+export type SessionLimits = Pick<typeof LIMITS, "sessionSeconds" | "sessionWallSeconds" | "holdSeconds">;
 
 /** PCM16 mono at 24 kHz. */
 export const AUDIO_BYTES_PER_SECOND = 48_000;
@@ -34,7 +40,15 @@ export const OPENAI_REALTIME_URL = "https://api.openai.com/v1/realtime?intent=tr
 export const SESSION_UPDATE =
   '{"type":"session.update","session":{"type":"transcription","audio":{"input":{"format":{"type":"audio/pcm","rate":24000},"transcription":{"model":"gpt-live-transcribe","languages":["vi","en"]},"turn_detection":null}}}}';
 
+/** Subscription statuses from Apple are reused for this long before asking again (see appstore.ts). */
+export const APPLE_STATUS_TTL_MS = 10 * 60_000;
+
 export interface Env {
   DB: D1Database;
   OPENAI_API_KEY: string;
+  /** App Store Server API key (In-App Purchase key): its id, the issuer id, and the .p8 file's text. Secrets. With
+   *  any of them missing, paid handshakes are not checked with Apple (only the signed transaction counts). */
+  APPSTORE_KEY_ID?: string;
+  APPSTORE_ISSUER_ID?: string;
+  APPSTORE_PRIVATE_KEY?: string;
 }
