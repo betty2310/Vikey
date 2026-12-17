@@ -183,6 +183,7 @@ final class KeyboardView: UIView {
     private var splitMid = CGFloat.infinity
     private var splitRight: CGFloat = 0   // the right block's left edge
     private var laidOutSize = CGSize.zero   // the size the keys' frames were made for
+    private var laidOutScreen = CGSize.zero   // and the screen iOS reported then
     private var lastLetterRects: [VKKeyRect] = []   // keyRects at the last layout with letters (the 123 page has none)
     /// The ••• in the strip's corner (open sideways): Full / Split, like Apple's.
     let moreButton = UIButton(type: .custom)
@@ -405,7 +406,8 @@ final class KeyboardView: UIView {
         super.layoutSubviews()
         // only the split branch sets these: every other layout (beside another app too) is one block (CodeRabbit on #173)
         splitShift = 0; splitMid = .infinity
-        if let s = window?.screen.bounds.size, s.width > 0 { DuoLayout.windowScreen = s }
+        laidOutScreen = window?.screen.bounds.size ?? .zero
+        if laidOutScreen.width > 0 { DuoLayout.windowScreen = laidOutScreen }
         if builtStyle != layoutStyle { makeKeys(); splitMenu.isHidden = true }   // the Duo folded or opened, or turned
         let W = bounds.width
         var m = Self.metrics(compactHeight: compactHeight, width: width)
@@ -823,12 +825,47 @@ final class KeyboardView: UIView {
 
     /// The keys where they are now. Right after the Duo folds, opens or turns, a touch can come before the layout pass
     /// and find the old layout's keys: the open keyboard's N is under the folded one's delete (Tony: "delete types n").
+    /// A new screen from iOS (turned, folded, opened) with the same keyboard size: laid out again too.
     func layoutForTouch() {
-        if bounds.size != laidOutSize {
-            if Diag.on { KBLog.add("touch before layout: \(Int(laidOutSize.width))x\(Int(laidOutSize.height)) → \(Int(bounds.width))x\(Int(bounds.height))") }
+        if bounds.size != laidOutSize || (window?.screen.bounds.size).map({ $0 != laidOutScreen }) == true {
+            if Diag.on {
+                let s = window?.screen.bounds.size ?? .zero
+                KBLog.add("touch before layout: \(Int(laidOutSize.width))x\(Int(laidOutSize.height)) → \(Int(bounds.width))x\(Int(bounds.height)), screen \(Int(laidOutScreen.width))x\(Int(laidOutScreen.height)) → \(Int(s.width))x\(Int(s.height))")
+            }
             setNeedsLayout()
         }
         layoutIfNeeded()
+    }
+
+    /// iOS's account of the keyboard's place that doesn't fit the keyboard: on the Duo, a screen whose keyboard is
+    /// another width than ours (a sideways screen under an upright keyboard), or a window not at its scene's corner.
+    /// Tony's Duo, 2026-12-17: open upright, iOS reported another screen, and his taps on delete typed n and m, about
+    /// 140 pt left of his finger. The keys were where they were drawn (N lit up), so the touches must have come in
+    /// shifted. Each such state is written to the log, and the touches in it (where and which key; never text), with
+    /// diagnostics off too: the next time says which of iOS's numbers were wrong. And on the Duo the controller has
+    /// iOS measure the keyboard again (the screen's keyboard is another width than ours), once per state.
+    var onOddGeometry: (() -> Void)?
+    private(set) var oddGeometry: String?
+    private var oddTouches = 0
+    static let oddTouchesLogged = 40
+    func checkGeometry(screen: CGSize? = nil, windowFrame: CGRect? = nil) {
+        guard let s = screen ?? window?.screen.bounds.size, let wf = windowFrame ?? window?.frame, bounds.width > 0, s.width > 0 else { return }
+        // one of the Duo's keyboard widths, not this screen's (beside another app the keyboard is narrower: not odd)
+        let otherWidth = DuoLayout.isKeyboardWidth(bounds.width) && (DuoLayout.keyboardWidth(on: s).map { abs($0 - bounds.width) > 3 } ?? false)
+        guard otherWidth || abs(wf.minX) > 0.5 || abs(wf.minY) > 0.5 else { oddGeometry = nil; return }
+        let scene = window?.windowScene?.coordinateSpace.bounds.size ?? .zero
+        let turned = window?.windowScene?.effectiveGeometry.interfaceOrientation.rawValue ?? 0
+        let state = "screen=\(Int(s.width))x\(Int(s.height)) keyboard=\(Int(bounds.width))x\(Int(bounds.height))"
+            + " window=\(Int(wf.minX)),\(Int(wf.minY)) \(Int(wf.width))x\(Int(wf.height)) scene=\(Int(scene.width))x\(Int(scene.height)) turned=\(turned)"
+        guard state != oddGeometry else { return }
+        oddGeometry = state; oddTouches = 0
+        KBLog.add("odd geometry: \(state)")
+        if otherWidth { onOddGeometry?() }
+    }
+    private func noteOddTouch(_ p: CGPoint, under: KeyKind?, typed: KeyKind?) {
+        guard oddGeometry != nil, oddTouches < Self.oddTouchesLogged else { return }
+        oddTouches += 1
+        KBLog.add("odd touch at=\(Int(p.x)),\(Int(p.y)) under=\(Diag.name(under)) typed=\(Diag.name(typed))")
     }
 
     func capForTests(at p: CGPoint) -> KeyCap? { cap(at: p) }
@@ -901,6 +938,7 @@ final class KeyboardView: UIView {
         if CACurrentMediaTime() < quietUntil { return }
         if !splitMenu.isHidden { splitMenu.isHidden = true; return }   // a tap beside the Full / Split menu closes it
         layoutForTouch()
+        checkGeometry()   // at a touch, not at layout: on the way up and during a turn the sizes are in between
         for t in touches {
             let p = t.location(in: self)
             Diag.touches += 1
@@ -911,6 +949,7 @@ final class KeyboardView: UIView {
             if let prev = touch, let pk = touchKey { finish(prev, on: pk) }
             let hit = key(at: p)
             if Diag.on { touchUnder = cap(at: p).flatMap { kind(of: $0) }; Diag.noteTouch(p, under: touchUnder, typed: hit?.kind) }
+            if oddGeometry != nil { noteOddTouch(p, under: cap(at: p).flatMap { kind(of: $0) }, typed: hit?.kind) }
             guard let (c, k) = hit else { continue }
             touch = t; touchKey = c; touchStart = p; slideFromLayer = false
             press(c, late: CACurrentMediaTime() - t.timestamp > 0.05)

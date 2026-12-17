@@ -112,11 +112,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
+        keyboard.onOddGeometry = { [weak self] in self?.remeasure() }
         keyboard.onMic = { [unowned self] in startDictation() }
         #if DEBUG
         // simulator checks: `simctl spawn <sim> notifyutil -p com.devuap.vikey.test.mic` taps the mic, .done taps Done
         testHooks.observe("com.devuap.vikey.test.mic") { [weak self] in self?.startDictation() }
         testHooks.observe("com.devuap.vikey.test.done") { [weak self] in self?.dictation?.done() }
+        // .odd: iOS reports the open Duo's screen sideways under the upright keyboard (Tony's "delete types n" state)
+        testHooks.observe("com.devuap.vikey.test.odd") { [weak self] in self?.keyboard.checkGeometry(screen: CGSize(width: 951, height: 669)) }
         #endif
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboard)
@@ -1011,6 +1014,20 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
         KeyboardView.keyboardHeight(compactHeight: traitCollection.verticalSizeClass == .compact,
                                     width: view.bounds.width > 0 ? view.bounds.width : nil)
     }
+    /// iOS reported a screen that doesn't fit the keyboard (KeyboardView.checkGeometry): a point shorter for a moment,
+    /// so iOS sizes and places the keyboard again from where it is now.
+    private func remeasure() {
+        guard let c = heightConstraint else { return }
+        c.constant -= 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.syncHeight() }
+    }
+
+    /// Turned with the keyboard up: laid out again once iOS has the new screen too (a turn can keep the keyboard's size).
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.keyboard?.setNeedsLayout() }
+    }
+
     private func syncHeight() {
         let browsingEmoji = emojiView.map { !$0.isHidden && !$0.searching } ?? false
         let h = keyboardHeight + (browsingEmoji ? EmojiKeyboardView.extraHeight : 0)

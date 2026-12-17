@@ -291,6 +291,61 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(languageCap()?.hasGlassForTests, true, "back in the bottom row: glass")
     }
 
+    /// The posture comes from the keyboard's width, whatever screen iOS reports: after a turn or a fold it can report
+    /// the other screen or the old way round (Tony's Duo, 2026-12-17: open upright, laid out as on no Duo, and delete
+    /// typed n). Every posture's keyboard on every Duo screen: that posture.
+    func testPostureFromTheKeyboardsOwnWidth() throws {
+        let postures: [DuoLayout.Posture] = [.foldedUp, .foldedSide, .openUp, .openSide]
+        let screens = [CGSize(width: 466, height: 678), CGSize(width: 678, height: 466), CGSize(width: 669, height: 951), CGSize(width: 951, height: 669)]
+        for (p, posture) in zip(Self.postures, postures) {
+            for screen in screens {
+                DuoLayout.screenForTests = screen
+                XCTAssertEqual(DuoLayout.current(width: p.width)?.posture, posture, "\(p.name) on \(screen)")
+            }
+        }
+        DuoLayout.screenForTests = CGSize(width: 440, height: 956)   // an iPhone: never the Duo's, even 452 wide
+        XCTAssertNil(DuoLayout.current(width: 452))
+    }
+
+    /// Open upright while iOS still reports the sideways screen: the same keys in the same places as with the right one,
+    /// in the Duo's order (123, globe, emoji), and delete under the finger on delete.
+    func testStaleSidewaysScreenKeepsTheOpenKeyboard() throws {
+        let open = Self.postures[2]
+        let right = keyboard(open).capFramesForTests
+        let stale = keyboard(Posture(name: "stale", screen: CGSize(width: 951, height: 669), offset: open.offset, width: open.width,
+                                     q: 0, key: 0, a: 0, z: 0, shift: 0, deleteRight: 0, bottom: [], radius: 0, accuracy: 0))
+        XCTAssertEqual(stale.capFramesForTests.map(\.kind), right.map(\.kind))
+        for (a, b) in zip(stale.capFramesForTests, right) { XCTAssertEqual(a.frame, b.frame, "\(a.kind)") }
+        let del = try XCTUnwrap(frame(stale, .backspace))
+        XCTAssertEqual(stale.key(at: CGPoint(x: del.midX, y: del.midY))?.kind, .backspace)
+    }
+
+    /// A screen that doesn't fit the keyboard is noted once (the log, and the controller measures the keyboard again);
+    /// the right screen clears it. Beside another app (narrower) is not odd; a window off its scene's corner is noted
+    /// but measures nothing again.
+    func testOddGeometryIsNotedOnce() {
+        let open = Self.postures[2]
+        let kb = keyboard(open)
+        var remeasured = 0
+        kb.onOddGeometry = { remeasured += 1 }
+        let win = CGRect(x: 0, y: 0, width: open.width, height: kb.bounds.height)
+        kb.checkGeometry(screen: open.screen, windowFrame: win)
+        XCTAssertNil(kb.oddGeometry, "the right screen")
+        kb.checkGeometry(screen: CGSize(width: 951, height: 669), windowFrame: win)
+        XCTAssertNotNil(kb.oddGeometry, "a sideways screen under an upright keyboard")
+        kb.checkGeometry(screen: CGSize(width: 951, height: 669), windowFrame: win)
+        XCTAssertEqual(remeasured, 1, "once per state")
+        kb.checkGeometry(screen: open.screen, windowFrame: win)
+        XCTAssertNil(kb.oddGeometry)
+        kb.checkGeometry(screen: open.screen, windowFrame: win.offsetBy(dx: 148, dy: 0))
+        XCTAssertNotNil(kb.oddGeometry, "the window off its scene's corner")
+        XCTAssertEqual(remeasured, 1)
+        let beside = KeyboardView(frame: CGRect(x: 0, y: 0, width: 330, height: 260))
+        beside.layoutIfNeeded()
+        beside.checkGeometry(screen: open.screen, windowFrame: CGRect(x: 0, y: 0, width: 330, height: 260))
+        XCTAssertNil(beside.oddGeometry, "beside another app")
+    }
+
     /// Beside another app the window is narrower: not Apple's Duo layout, the keyboard's own.
     func testOtherWidthsKeepTheirLayout() {
         DuoLayout.screenForTests = CGSize(width: 669, height: 951)
