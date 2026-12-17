@@ -5,6 +5,19 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 77. Email, web and Twitter fields get the usual keyboard
+
+**Status:** Agreed (2026-12-17, Tony): iOS and Android, branch ios-plain-fields.
+
+**User story.** As a phone user, I want the same keyboard in every text field, emoji key included. In the X app's bio field Vikey showed `@ #` where the emoji key and the usual keys are, and it didn't feel like the default keyboard. Users complained about it too.
+
+**Decision.** Tony: "we use the custom keyboards too much (email input / website address input / etc) ... Let's cut back on that."
+
+- Email, web address, web search and Twitter fields now get the usual letters row: 123, emoji, (globe), space, return. No `@ .`, `. / .com` or `@ #` keys; they are on the 123 page as everywhere.
+- Kept, as the system keyboard does: the number pads for number, phone and decimal fields, and the 123 page for numbers-and-punctuation fields.
+- Kept: English in web address, email and web search fields (the app's setting), and no auto-correct or suggestions there.
+- Replaces the field layouts of D75 ("@ and . for email") and the iOS email, URL, web search and Twitter rows.
+
 ## 76. The pointer freezes and jumps while Vikey runs
 
 **Status:** Agreed (2026-11-02): a bug fix, branch fix/click-listen-only-tap.

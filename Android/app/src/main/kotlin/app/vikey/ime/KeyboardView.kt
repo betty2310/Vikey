@@ -21,7 +21,7 @@ import kotlin.math.max
 
 /** What a key does. */
 sealed class KeyKind {
-    data class Char(val c: String) : KeyKind()     // inserts this (letters stored lowercase; ".com" types every character)
+    data class Char(val c: String) : KeyKind()     // inserts this (letters stored lowercase; a longer string types every character)
     object Shift : KeyKind(); object Backspace : KeyKind(); object Space : KeyKind(); object Return : KeyKind()
     object Globe : KeyKind(); object Language : KeyKind(); object Emoji : KeyKind()
     data class Layer(val l: KeyboardView.Layer) : KeyKind()
@@ -146,7 +146,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             "i" to listOf("i", "í", "ì", "ỉ", "ĩ", "ị"), "y" to listOf("y", "ý", "ỳ", "ỷ", "ỹ", "ỵ"), "d" to listOf("d", "đ"),
             "." to listOf(".", "…"), "-" to listOf("-", "–", "—", "•"), "'" to listOf("'", "’", "‘", "`"), "\"" to listOf("\"", "“", "”", "„", "«", "»"),
             "!" to listOf("!", "¡"), "?" to listOf("?", "¿"), "$" to listOf("$", "₫", "€", "£", "¥", "₩", "¢"), "0" to listOf("0", "°"), "&" to listOf("&", "§"),
-            "/" to listOf("/", "\\"), "%" to listOf("%", "‰"), ".com" to listOf(".com", ".vn", ".net", ".org", ".edu", ".io"),
+            "/" to listOf("/", "\\"), "%" to listOf("%", "‰"),
         )
     }
 
@@ -196,20 +196,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun rowKinds(): List<List<KeyKind>> {
         fun chars(s: String) = s.map { KeyKind.Char(it.toString()) as KeyKind }
-        // the system's email and web search layouts have no emoji key: room for @ . and the space bar
-        val special = layer == Layer.LETTERS && (fieldType == Field.EMAIL || fieldType == Field.URL)
+        // The same row in every text field, email and web addresses too (D77, Tony 2026-12-17: the @ . rows dropped
+        // the emoji key, and in address bars a tap meant for the space bar typed a dot); @ . / are on the 123 page.
         val bottom = ArrayList<KeyKind>()
         bottom.add(if (layer == Layer.LETTERS) KeyKind.Layer(Layer.NUMBERS) else KeyKind.Layer(Layer.LETTERS))
-        if (!special) bottom.add(KeyKind.Emoji)
+        bottom.add(KeyKind.Emoji)
         if (showsGlobe) bottom.add(KeyKind.Globe)
         bottom.add(KeyKind.Language)
-        when {   // like the system keyboard's email and URL layouts
-            layer == Layer.LETTERS && fieldType == Field.EMAIL -> bottom.addAll(listOf(KeyKind.Space, KeyKind.Char("@"), KeyKind.Char(".")))
-            // Android's address bars (Chrome's too) are web-address fields that also take searches: iOS's web search
-            // layout, with the space bar and a . key, not its URL layout (. / .com, no space bar)
-            layer == Layer.LETTERS && fieldType == Field.URL -> bottom.addAll(listOf(KeyKind.Space, KeyKind.Char(".")))
-            else -> bottom.add(KeyKind.Space)
-        }
+        bottom.add(KeyKind.Space)
         bottom.add(KeyKind.Return)
         return when (layer) {
             Layer.NUMPAD -> {
@@ -527,7 +521,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val sp = keys.firstOrNull { it.kind == KeyKind.Space }
             if (sp != null && y < sp.frame.top && x >= sp.frame.left && x <= sp.frame.right && wordEnds?.invoke(k.c) == true) return sp
         }
-        // only on a letter key: the email/web . @ / .com keys on this page are never swapped for a letter (Tony: . gave n)
+        // only on a letter key: a symbol is never swapped for a letter (Tony: . gave n)
         if (k is KeyKind.Char && k.c.length == 1 && k.c[0].isLetter() && layer == Layer.LETTERS && !keyRects.isEmpty) wordContext?.invoke()?.let { (prefix, vi) ->
             Driver.pickLetter(x / d, y / d, prefix.lowercase(), vi, keyRects)?.let { pc -> letterKeys[pc]?.let { return it } }
         }

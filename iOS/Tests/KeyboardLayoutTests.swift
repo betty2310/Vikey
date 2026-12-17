@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Field-specific layouts like the system keyboard (email, URL, web search, number pads), rendered for a look.
+/// Field layouts (number pads like the system keyboard; email and web fields get the usual letters), rendered for a look.
 final class KeyboardLayoutTests: XCTestCase {
     private func render(_ type: UIKeyboardType, layer: KeyboardView.Layer = .letters, _ name: String) -> KeyboardView {
         let kb = KeyboardView(frame: CGRect(x: 0, y: 0, width: 402, height: KeyboardView.keyboardHeight(compactHeight: false)))
@@ -16,9 +16,16 @@ final class KeyboardLayoutTests: XCTestCase {
     }
     private func titles(_ kb: KeyboardView) -> [String] { kb.subviews.compactMap { ($0 as? KeyCap)?.label.text } }
 
-    func testEmailHasAtAndDot() { let t = titles(render(.emailAddress, "email")); XCTAssertTrue(t.contains("@") && t.contains(".")) }
-    func testURLHasSlashAndDotCom() { let t = titles(render(.URL, "url")); XCTAssertTrue(t.contains("/") && t.contains(".com")) }
-    func testWebSearchHasDot() { XCTAssertTrue(titles(render(.webSearch, "websearch")).contains(".")) }
+    /// Email, web address, web search and Twitter fields get the usual letters, emoji key and space bar included (D77).
+    func testWebFieldsGetTheUsualLetters() {
+        let usual = render(.default, "default").capFramesForTests
+        for (type, name) in [(UIKeyboardType.emailAddress, "email"), (.URL, "url"), (.webSearch, "websearch"), (.twitter, "twitter")] {
+            let keys = render(type, name).capFramesForTests
+            XCTAssertEqual(keys.map(\.kind), usual.map(\.kind), name)
+            XCTAssertEqual(keys.map(\.frame), usual.map(\.frame), name)
+            XCTAssertTrue(keys.contains { $0.kind == .emoji } && keys.contains { $0.kind == .space }, name)
+        }
+    }
     func testNumberPad() {
         let kb = render(.numberPad, layer: .numpad, "numberpad")
         XCTAssertEqual(Set(titles(kb).filter { !$0.isEmpty }), Set("1234567890".map(String.init)))

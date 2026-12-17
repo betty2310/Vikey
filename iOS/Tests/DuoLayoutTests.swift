@@ -397,10 +397,8 @@ final class DuoLayoutTests: XCTestCase {
                         kb.layoutIfNeeded()
                         let what = "\(p.name) split \(split) field \(type.rawValue) layer \(layer)"
                         checkKeys(kb, what)
-                        if type != .URL || layer != .letters {
-                            let s = try XCTUnwrap(frame(kb, .space), what)
-                            XCTAssertGreaterThan(s.width, 60, what)
-                        }
+                        let s = try XCTUnwrap(frame(kb, .space), what)
+                        XCTAssertGreaterThan(s.width, 60, what)
                         // 123 (letters) and ABC (123, #+= pages): half a key wider than the globe beside them
                         let g = try XCTUnwrap(frame(kb, .globe), what)
                         let l = try XCTUnwrap(kb.capFramesForTests.first { if case .layer = $0.kind { return abs($0.frame.minY - g.minY) < 1 }; return false }, what)

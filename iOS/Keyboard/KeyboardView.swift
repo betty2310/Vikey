@@ -285,25 +285,18 @@ final class KeyboardView: UIView {
     /// halves, "?" on both on the 123 and #+= pages, a space bar on each side.
     private func rowLayout() -> [(left: [KeyKind], right: [KeyKind])] {
         func chars(_ s: String) -> [KeyKind] { s.map { .char(String($0)) } }
-        // the system's email, URL, web search and Twitter layouts have no emoji key: room for @ . / .com and the space bar
-        let special = layer_ == .letters && [.emailAddress, .URL, .webSearch, .twitter].contains(fieldType)
+        // The same row in every text field, email and web addresses too (Tony, 2026-12-17: the system's email, URL,
+        // web search and Twitter rows drop the emoji key and don't feel like the default keyboard; @ . / are on 123).
         var lead: [KeyKind] = [layer_ == .letters ? .layer(.numbers) : .layer(.letters)]
         if duo != nil {   // the Duo's system keyboard: 123, globe, emoji
             if showsGlobe { lead.append(.globe) }
-            if !special { lead.append(.emoji) }
+            lead.append(.emoji)
         } else {
-            if !special { lead.append(.emoji) }
+            lead.append(.emoji)
             if showsGlobe { lead.append(.globe) }
         }
         lead.append(.language)
-        var tail: [KeyKind]   // the space bar and what follows it, before return
-        switch (layer_, fieldType) {   // like the system keyboard's email, URL, web search and Twitter layouts
-        case (.letters, .emailAddress): tail = [.space, .char("@"), .char(".")]
-        case (.letters, .URL): tail = [.char("."), .char("/"), .char(".com")]
-        case (.letters, .webSearch): tail = [.space, .char(".")]
-        case (.letters, .twitter): tail = [.space, .char("@"), .char("#")]
-        default: tail = [.space]
-        }
+        let tail: [KeyKind] = [.space]   // the space bar and what follows it, before return
         if layer_ == .numpad {
             let left: KeyKind? = fieldType == .decimalPad ? .char(Locale.current.decimalSeparator ?? ".")
                 : fieldType == .phonePad ? .char("+") : nil
@@ -1101,7 +1094,7 @@ final class KeyboardView: UIView {
         "i": ["i", "í", "ì", "ỉ", "ĩ", "ị"], "y": ["y", "ý", "ỳ", "ỷ", "ỹ", "ỵ"], "d": ["d", "đ"],
         ".": [".", "…"], "-": ["-", "–", "—", "•"], "'": ["'", "’", "‘", "`"], "\"": ["\"", "“", "”", "„", "«", "»"],
         "!": ["!", "¡"], "?": ["?", "¿"], "$": ["$", "₫", "€", "£", "¥", "₩", "¢"], "0": ["0", "°"], "&": ["&", "§"],
-        "/": ["/", "\\"], "%": ["%", "‰"], ".com": [".com", ".vn", ".net", ".org", ".edu", ".io"],
+        "/": ["/", "\\"], "%": ["%", "‰"],
     ]
 
     private func showAlternates(for c: KeyCap) {

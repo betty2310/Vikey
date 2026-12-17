@@ -268,7 +268,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     /// A new text field: start fresh; web addresses and email start in English (and go back after).
     /// The layout for the field, like the system keyboard: a number pad for number/phone/decimal fields,
-    /// the 123 page for numbers-and-punctuation, @ . / .com keys for email and web fields.
+    /// the 123 page for numbers-and-punctuation. Email and web fields get the usual letters (D77).
     private func applyFieldLayout() {
         let t = proxy.keyboardType ?? .default
         keyboard.fieldType = t
@@ -453,7 +453,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
         }
         switch kind {
-        case .char(let c) where c.count > 1:   // ".com"
+        case .char(let c) where c.count > 1:   // a key that types several characters
             clearWord()
             for ch in c { type(String(ch)) }
         case .char(let c):
@@ -1096,7 +1096,7 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
 
     func emojiKeyboardStartSearch(_ v: EmojiKeyboardView) {
         KeyboardView.searchTop = EmojiKeyboardView.searchHeight
-        keyboard.fieldType = .default      // the search uses plain letters, whatever the app's field is (no @ . keys)
+        keyboard.fieldType = .default      // the search uses plain letters, whatever the app's field is (not a number pad)
         keyboard.returnIsDone = true
         heightConstraint?.constant = keyboardHeight
         keyboard.isHidden = false
