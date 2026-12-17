@@ -25,7 +25,7 @@ enum Dictation {
     static let languages = ["vi", "en"]
 
     enum Phase: String, Codable { case idle, connecting, listening, finishing, done, failed }
-    enum Failure: String, Codable { case noKey, badKey, noMic, network, server }
+    enum Failure: String, Codable { case noKey, badKey, noMic, network, server, quota }   // quota: Vikey Voice minutes used up
 
     struct State: Codable, Equatable {
         /// A new number for each dictation (milliseconds since 1970 when it started).
@@ -110,6 +110,8 @@ enum Dictation {
 
     enum Event: Equatable {
         case ready, delta(item: String, text: String), committed(String), completed(item: String, text: String), error(code: String?, message: String)
+        /// Vikey Voice's relay: the minutes used and allowed, sent first on its socket.
+        case usage(VoiceRelay.Usage)
     }
 
     /// One of OpenAI's server events (Realtime API, transcription session), the ones dictation needs.
@@ -122,6 +124,7 @@ enum Dictation {
         case "conversation.item.input_audio_transcription.delta": return .delta(item: item, text: o["delta"] as? String ?? "")
         case "conversation.item.input_audio_transcription.completed": return .completed(item: item, text: o["transcript"] as? String ?? "")
         case "input_audio_buffer.committed": return .committed(item)
+        case "vikey.usage": return VoiceRelay.usage(o).map { .usage($0) }
         case "error":
             let e = o["error"] as? [String: Any]
             return .error(code: e?["code"] as? String, message: e?["message"] as? String ?? "")
@@ -156,6 +159,7 @@ enum DictationText {
         case .badKey: return String(localized: "Khoá OpenAI không đúng. Kiểm tra lại trong ứng dụng Vikey.")
         case .noMic: return String(localized: "Vikey chưa được dùng micro. Bật trong Cài đặt › Vikey.")
         case .network: return String(localized: "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại.")
+        case .quota: return String(localized: "Hết phút Vikey Voice. Mở Vikey để mua thêm.")
         case .server, .none: return String(localized: "OpenAI báo lỗi: \(detail ?? "")")
         }
     }

@@ -9,6 +9,7 @@ struct DictationScreen: View {
     @State private var key = ""
     @State private var checking = false
     @State private var keyError: LocalizedStringKey?
+    @AppStorage("debugMenu") private var debugMenu = false   // the user's own OpenAI key: only with the hidden menu on
 
     var body: some View {
         NavigationStack {
@@ -33,8 +34,8 @@ struct DictationScreen: View {
     @ViewBuilder private var content: some View {
         let s = service.state
         switch s.phase {
-        case .failed where s.failure == .noKey:
-            keyForm
+        case .failed where s.failure == .quota:
+            quota
         case .failed where s.failure == .noMic:
             Label("Vikey cần dùng micro", systemImage: "mic.slash").font(.title3.weight(.semibold))
             Text("Bật Micro cho Vikey trong Cài đặt, rồi chạm micro trên bàn phím lần nữa.").foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -73,6 +74,23 @@ struct DictationScreen: View {
         }
     }
 
+    /// Vikey Voice's minutes ran out: a plan, or the user's own OpenAI key.
+    private var quota: some View {
+        VStack(spacing: 14) {
+            Label("Hết phút Vikey Voice", systemImage: "hourglass").font(.title3.weight(.semibold))
+            if let u = VoicePlan.shared.usage, let ends = u.periodEnds {
+                Text("Phút mới từ \(ends.formatted(date: .abbreviated, time: .omitted)). Mua gói để nói tiếp ngay.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else {
+                Text("Mua gói để nói tiếp.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            // the sheet is the app root's (VoicePlan.paywallShown): attached here, a redraw would close it
+            Button { VoicePlan.shared.paywallShown = true } label: { Text("Xem các gói").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+            if debugMenu { DisclosureGroup("Dùng khoá OpenAI của bạn") { keyForm.padding(.top, 8) } }
+        }
+    }
+
     private var keyForm: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Thêm khoá OpenAI", systemImage: "key").font(.title3.weight(.semibold))
@@ -94,7 +112,7 @@ struct DictationScreen: View {
                     case .ok:
                         OpenAIKey.save(k); key = ""
                         if service.offs == offs { service.begin() }   // the microphone may have gone off meanwhile:
-                        else { service.clearFailure(.noKey) }               // then "Microphone off", key saved
+                        else { service.clearFailure(.quota) }               // then "Microphone off", key saved
                     case .bad: keyError = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
                     case .offline: keyError = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
                     }
@@ -148,36 +166,51 @@ struct MicOnBar: View {
 struct DictationSettings: View {
     @AppStorage(VKSettings.Key.dictation, store: VKSettings.defaults) private var on = false
     @ObservedObject var service = DictationService.shared
+    @ObservedObject var plan = VoicePlan.shared
     @State private var saved = OpenAIKey.load()
     @State private var key = ""
     @State private var checking = false
     @State private var note: LocalizedStringKey?
+    @AppStorage("debugMenu") private var debugMenu = false   // the OpenAI key box: only with the hidden menu on (Tony, 2026-12-16)
 
     var body: some View {
         Section {
-            Toggle(isOn: $on) { Tip("Nhập bằng giọng nói", "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở); bạn quay lại ứng dụng đang gõ (vuốt sang phải ở cạnh dưới màn hình, hoặc chạm ◀) và nói. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi tới OpenAI, bằng khoá của bạn, từ lúc bạn chạm micro tới lúc bấm Xong.") }
+            Toggle(isOn: $on) { Tip("Nhập bằng giọng nói", "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở), rồi quay lại ứng dụng bạn đang gõ. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi đi từ lúc bạn chạm micro tới lúc bấm Xong.") }
             if on {
+                if saved == nil {
+                    LabeledContent {
+                        if let u = plan.usage { Text("Còn \(u.minutesLeft)/\(u.minutesLimit) phút") } else if !plan.usageAsked { ProgressView() }
+                    } label: {
+                        Text("Vikey Voice")
+                        Text(plan.planName)
+                    }
+                    // the sheet is the app root's: attached in this list, the minutes loading redrew the row and closed
+                    // it right after it opened (Tony, 2026-12-16)
+                    Button(plan.subscription == nil ? "Mua thêm phút" : "Đổi gói") { plan.paywallShown = true }
+                }
                 if let saved {
-                    LabeledContent("Khoá OpenAI", value: OpenAIKey.masked(saved))
-                    Button("Xoá khoá", role: .destructive) { OpenAIKey.save(nil); self.saved = nil; note = nil }
-                } else {
-                    SecureField("Khoá OpenAI API (sk-…)", text: $key)
+                    LabeledContent("Khoá OpenAI của bạn", value: OpenAIKey.masked(saved))
+                    Button("Xoá khoá", role: .destructive) { OpenAIKey.save(nil); self.saved = nil; note = nil; Task { await plan.refreshUsage() } }
+                } else if debugMenu {
+                    SecureField("Khoá OpenAI (không bắt buộc)", text: $key)
                         .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
                         .disabled(checking)
-                    Button {
-                        Task {
-                            let k = key
-                            checking = true; note = nil
-                            let r = await OpenAIKey.check(k)
-                            checking = false
-                            switch r {
-                            case .ok: OpenAIKey.save(k); saved = OpenAIKey.load(); key = ""; note = "Đã lưu khoá."
-                            case .bad: note = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
-                            case .offline: note = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
+                    if !key.trimmingCharacters(in: .whitespaces).isEmpty || checking {
+                        Button {
+                            Task {
+                                let k = key
+                                checking = true; note = nil
+                                let r = await OpenAIKey.check(k)
+                                checking = false
+                                switch r {
+                                case .ok: OpenAIKey.save(k); saved = OpenAIKey.load(); key = ""; note = "Đã lưu khoá."
+                                case .bad: note = "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
+                                case .offline: note = "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
+                                }
                             }
-                        }
-                    } label: { HStack { Text("Lưu khoá"); if checking { Spacer(); ProgressView() } } }
-                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
+                        } label: { HStack { Text("Lưu khoá"); if checking { Spacer(); ProgressView() } } }
+                        .disabled(checking)
+                    }
                 }
             }
         } header: {
@@ -186,11 +219,16 @@ struct DictationSettings: View {
             if on {
                 VStack(alignment: .leading, spacing: 4) {
                     if let note { Text(note) }
-                    Text("Dùng mô hình \(Dictation.model) của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn. Tạo khoá tại platform.openai.com.")
+                    if saved != nil {
+                        Text("Dùng khoá của bạn: không tính phút Vikey Voice. Mô hình \(Dictation.model) của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn.")
+                    } else {
+                        Text("Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại.")
+                    }
                 }
             }
         }
         .onChange(of: on) { _, v in if !v { service.cancel(); service.disarm() } }   // off means off, right away
+        .task(id: on) { if on { await plan.refresh() } }
     }
 }
 
