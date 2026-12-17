@@ -131,10 +131,16 @@ final class DictationService: ObservableObject {
         }
     }
 
-    /// The plans sheet closed: bought from the out-of-minutes screen, so talk now.
+    /// The plans sheet closed: a plan bought (or restored) there from the out-of-minutes screen, so talk now. Closed
+    /// without one: the screen and the microphone stay as they were.
     func paywallClosed() {
-        guard showScreen, state.phase == .failed, state.failure == .quota, VoicePlan.shared.subscription != nil else { return }
-        begin()
+        guard showScreen, state.phase == .failed, state.failure == .quota else { return }
+        let session = state.session
+        Task {
+            guard await VoicePlan.shared.gotPlanInSheet(), showScreen, state.session == session, state.phase == .failed,
+                  state.failure == .quota else { return }
+            begin()
+        }
     }
 
     /// Microphone permission, the microphone, then a dictation: the keyboard's mic, Try again, a key just saved.
@@ -269,12 +275,20 @@ final class DictationService: ObservableObject {
     func stop() {
         guard state.phase == .connecting || state.phase == .listening else { return }
         listening = false
-        guard sentBytes >= 4800, socket != nil else { finish(); return }   // under 0.1 s of audio: nothing to say
-        if ready { send(json: Self.commit) } else { stopWhenReady = true }   // still connecting: the audio waits in `pending`
+        guard sentBytes >= 4800 else { finish(); return }   // under 0.1 s of audio: nothing to say
+        // still connecting (or the relay's credentials still coming): the audio waits in `pending`, sent once ready
+        if ready { send(json: Self.commit) } else { stopWhenReady = true }
         state.phase = .finishing; state.level = 0
         publish()
         finishTimer?.invalidate()
-        finishTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finish() } }
+        finishTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finishDeadline() } }
+    }
+
+    /// Ten seconds after Done: the text so far goes in. If the audio never reached OpenAI, that's a failure, not an
+    /// empty dictation.
+    private func finishDeadline() {
+        guard state.phase == .finishing else { return }
+        if ready || !order.isEmpty { finish() } else { fail(.network, detail: "timeout") }
     }
 
     /// A failure that no longer applies (`.noKey` once a key is saved): back to "Microphone off". Any other failure,
@@ -362,7 +376,7 @@ final class DictationService: ObservableObject {
                     let code = (ws.response as? HTTPURLResponse)?.statusCode
                     if self.hosted, code == 401, !self.retried {   // e.g. a stale App Store transaction: once more, fresh
                         self.retried = true
-                        self.closeSocket()
+                        self.closeSocket(keepDeadline: true)   // Done already pressed: still ends on time
                         Task { await VoicePlan.shared.refreshAppTransaction(); self.connectHosted(session: session) }
                     }
                     else if self.hosted, code == 401 || code == 403 { self.fail(.server, detail: "Vikey Voice \(code ?? 0)") }
@@ -399,7 +413,7 @@ final class DictationService: ObservableObject {
             if state.phase == .finishing, committed.allSatisfy({ finals[$0] != nil }) { finish() }
             else { state.text = Dictation.combine(order.map { finals[$0] ?? live[$0] ?? "" }); publish() }
         case .usage(let u):
-            VoicePlan.shared.usage = u
+            VoicePlan.shared.update(usage: u)
         case .error(let code, let message):
             if code == "vikey_quota" || code == "vikey_session_limit" {   // out of minutes, or 10 minutes in one go
                 if order.isEmpty && state.phase != .finishing { fail(code == "vikey_quota" ? .quota : .server, detail: message) }
@@ -422,11 +436,11 @@ final class DictationService: ObservableObject {
         socket?.send(.string(json)) { _ in }
     }
 
-    private func closeSocket() {
+    private func closeSocket(keepDeadline: Bool = false) {
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
         ready = false
-        finishTimer?.invalidate(); finishTimer = nil
+        if !keepDeadline { finishTimer?.invalidate(); finishTimer = nil }
     }
 
     // MARK: the state file
