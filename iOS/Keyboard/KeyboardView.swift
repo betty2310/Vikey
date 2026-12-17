@@ -841,12 +841,13 @@ final class KeyboardView: UIView {
     /// another width than ours (a sideways screen under an upright keyboard), or a window not at its scene's corner.
     /// Tony's Duo, 2026-12-17: open upright, iOS reported another screen, and his taps on delete typed n and m, about
     /// 140 pt left of his finger. The keys were where they were drawn (N lit up), so the touches must have come in
-    /// shifted. Each such state is written to the log, and the touches in it (where and which key; never text), with
-    /// diagnostics off too: the next time says which of iOS's numbers were wrong. And on the Duo the controller has
-    /// iOS measure the keyboard again (the screen's keyboard is another width than ours), once per state.
+    /// shifted. Each such state is written to the log, with diagnostics off too: the next time says which of iOS's
+    /// numbers were wrong. The touches in it: where, only on the function keys (delete, space, shift…); on a letter or a
+    /// symbol, where would give away the text, so those are only counted (CodeRabbit on #182). And on the Duo the
+    /// controller has iOS measure the keyboard again (the screen's keyboard is another width than ours), once per state.
     var onOddGeometry: (() -> Void)?
     private(set) var oddGeometry: String?
-    private var oddTouches = 0
+    private var oddTouches = 0, oddCharTouches = 0
     static let oddTouchesLogged = 40
     func checkGeometry(screen: CGSize? = nil, windowFrame: CGRect? = nil) {
         guard let s = screen ?? window?.screen.bounds.size, let wf = windowFrame ?? window?.frame, bounds.width > 0, s.width > 0 else { return }
@@ -858,14 +859,26 @@ final class KeyboardView: UIView {
         let state = "screen=\(Int(s.width))x\(Int(s.height)) keyboard=\(Int(bounds.width))x\(Int(bounds.height))"
             + " window=\(Int(wf.minX)),\(Int(wf.minY)) \(Int(wf.width))x\(Int(wf.height)) scene=\(Int(scene.width))x\(Int(scene.height)) turned=\(turned)"
         guard state != oddGeometry else { return }
-        oddGeometry = state; oddTouches = 0
+        oddGeometry = state; oddTouches = 0; oddCharTouches = 0
         KBLog.add("odd geometry: \(state)")
         if otherWidth { onOddGeometry?() }
     }
     private func noteOddTouch(_ p: CGPoint, under: KeyKind?, typed: KeyKind?) {
         guard oddGeometry != nil, oddTouches < Self.oddTouchesLogged else { return }
         oddTouches += 1
-        KBLog.add("odd touch at=\(Int(p.x)),\(Int(p.y)) under=\(Diag.name(under)) typed=\(Diag.name(typed))")
+        if let line = Self.oddTouchLine(p, under: under, typed: typed) {
+            KBLog.add(line)
+        } else {
+            oddCharTouches += 1
+            if oddCharTouches % 10 == 0 { KBLog.add("odd touches on letters and symbols: \(oddCharTouches)") }
+        }
+    }
+
+    /// The log line for a touch in an odd state; nil on a letter or a symbol, where would give away the text.
+    static func oddTouchLine(_ p: CGPoint, under: KeyKind?, typed: KeyKind?) -> String? {
+        let u = Diag.name(under), t = Diag.name(typed)
+        if [u, t].contains(where: { $0 == "letter" || $0 == "symbol" }) { return nil }
+        return "odd touch at=\(Int(p.x)),\(Int(p.y)) under=\(u) typed=\(t)"
     }
 
     func capForTests(at p: CGPoint) -> KeyCap? { cap(at: p) }

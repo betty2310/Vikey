@@ -188,6 +188,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        remeasureRestore?.cancel(); remeasureRestore = nil
         dictation?.pause()   // off screen, soon asleep: it mustn't call the app's dictation lost meanwhile
         stallWatch?.invalidate(); stallWatch = nil
         keyboard.feedback.stop()
@@ -222,6 +223,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
     private var comingUp = false
     private var hasAppeared = false
+    private var remeasureRestore: DispatchWorkItem?   // remeasure(): the height back in 0.1 s
     private func setContentVisible(_ on: Bool) {
         let alpha: CGFloat = on ? 1 : 0
         if keyboard.alpha != alpha { keyboard.alpha = alpha }
@@ -1016,10 +1018,18 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
     }
     /// iOS reported a screen that doesn't fit the keyboard (KeyboardView.checkGeometry): a point shorter for a moment,
     /// so iOS sizes and places the keyboard again from where it is now.
+    /// The restore is dropped if the keyboard goes first: viewDidDisappear's one-point marker must stay (CodeRabbit on #182).
     private func remeasure() {
-        guard let c = heightConstraint else { return }
+        guard hasAppeared, let c = heightConstraint else { return }
+        remeasureRestore?.cancel()
         c.constant -= 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.syncHeight() }
+        let restore = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.remeasureRestore = nil
+            if self.hasAppeared { self.syncHeight() }
+        }
+        remeasureRestore = restore
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: restore)
     }
 
     /// Turned with the keyboard up: laid out again once iOS has the new screen too (a turn can keep the keyboard's size).
@@ -1029,6 +1039,7 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
     }
 
     private func syncHeight() {
+        guard remeasureRestore == nil else { return }   // a point shorter for a moment on purpose (remeasure)
         let browsingEmoji = emojiView.map { !$0.isHidden && !$0.searching } ?? false
         let h = keyboardHeight + (browsingEmoji ? EmojiKeyboardView.extraHeight : 0)
         if let c = heightConstraint, abs(c.constant - h) > 0.5 { c.constant = h }

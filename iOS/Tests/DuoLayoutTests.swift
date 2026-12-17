@@ -346,6 +346,17 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertNil(beside.oddGeometry, "beside another app")
     }
 
+    /// In an odd state the log has where function keys were touched, never where letters or symbols were.
+    func testOddTouchesKeepTheTextOut() {
+        let p = CGPoint(x: 38, y: 72)
+        XCTAssertNil(KeyboardView.oddTouchLine(p, under: .char("q"), typed: .char("q")))
+        XCTAssertNil(KeyboardView.oddTouchLine(p, under: .backspace, typed: .char("n")))
+        XCTAssertNil(KeyboardView.oddTouchLine(p, under: .char("1"), typed: .space))
+        XCTAssertEqual(KeyboardView.oddTouchLine(CGPoint(x: 613.4, y: 172.9), under: .backspace, typed: .backspace),
+                       "odd touch at=613,172 under=delete typed=delete")
+        XCTAssertEqual(KeyboardView.oddTouchLine(p, under: nil, typed: .space), "odd touch at=38,72 under=none typed=space")
+    }
+
     /// Beside another app the window is narrower: not Apple's Duo layout, the keyboard's own.
     func testOtherWidthsKeepTheirLayout() {
         DuoLayout.screenForTests = CGSize(width: 669, height: 951)
