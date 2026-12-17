@@ -59,29 +59,52 @@ struct DuoLayout: Equatable {
     static var windowScreen: CGSize?
     static var screen: CGSize { screenForTests ?? windowScreen ?? UIScreen.main.bounds.size }
 
+    /// The widths iOS gives a keyboard on the Duo: 7 pt in from each side upright, 75 pt sideways.
+    static let foldedUpWidth: CGFloat = 466 - 14, foldedSideWidth: CGFloat = 678 - 150
+    static let openUpWidth: CGFloat = 669 - 14, openSideWidth: CGFloat = 951 - 150
+
+    /// One of those widths.
+    static func isKeyboardWidth(_ w: CGFloat) -> Bool {
+        [foldedUpWidth, foldedSideWidth, openUpWidth, openSideWidth].contains { abs($0 - w) <= 3 }
+    }
+
+    /// The Duo's screens, folded and open, either way round.
+    static func isDuo(_ s: CGSize) -> Bool {
+        let short = min(s.width, s.height), long = max(s.width, s.height)
+        return (abs(short - 466) <= 1 && abs(long - 678) <= 1) || (abs(short - 669) <= 1 && abs(long - 951) <= 1)
+    }
+
+    /// The width iOS gives a keyboard on this screen the way it's turned (nil: not the Duo's).
+    static func keyboardWidth(on s: CGSize) -> CGFloat? {
+        guard isDuo(s) else { return nil }
+        return s.width - (s.width < s.height ? 14 : 150)
+    }
+
+    /// The layout for a keyboard this wide on the Duo. The posture comes from the keyboard's own width, not from the
+    /// screen iOS reports: right after a turn or a fold iOS can report the other screen, or this one the old way round,
+    /// and keep it. Tony's Duo, 2026-12-17: open upright, the keys laid out as on no Duo at all (123, emoji, globe).
+    /// The screen only says it's a Duo. Another width (the Duo open beside another app) is not this layout.
     static func current(width: CGFloat?) -> DuoLayout? {
-        guard let w = width, w > 0 else { return nil }
-        let s = screen, short = min(s.width, s.height), long = max(s.width, s.height)
-        let upright = s.width < s.height
-        func near(_ a: CGFloat, _ b: CGFloat, _ by: CGFloat = 1) -> Bool { abs(a - b) <= by }
-        let layout: DuoLayout
-        if near(short, 466) && near(long, 678) {
-            layout = upright
-                // Apple's keys start 6.7 pt from the screen's edge, 0.3 pt left of our window: 0
-                ? DuoLayout(posture: .foldedUp, width: w, side: 0, gap: 6, keyH: 45 * realH, pitch: 56 * realPitch, top: 52.3 - glassAbove,
-                            bottom: 7, radius: 10.9, small: 0, returnW: 0)
-                : DuoLayout(posture: .foldedSide, width: w, side: 5, gap: 7, keyH: 33.3 * realH, pitch: 42.3 * realPitch, top: 50.3 - glassAbove,
-                            bottom: 4, radius: 12.8, small: 0, returnW: 0)
-        } else if near(short, 669) && near(long, 951) {
-            layout = upright
-                ? DuoLayout(posture: .openUp, width: w, side: 11, gap: 9, keyH: 49.7, pitch: 63.75, top: 53 - glassAbove,
-                            bottom: 3, radius: 12.6, small: 51, returnW: 111)
-                : DuoLayout(posture: .openSide, width: w, side: 10, gap: 10.1, keyH: 42, pitch: 55.1, top: 49.4 - glassAbove,
-                            bottom: 4.4, radius: 12.5, small: 64, returnW: 138)
-        } else { return nil }
-        // the window iOS gives a keyboard here; another width (beside another app) is not this layout
-        let expected = s.width - (upright ? 14 : 150)
-        return near(w, expected, 3) ? layout : nil
+        guard let w = width, w > 0, isDuo(screen) else { return nil }
+        func near(_ a: CGFloat) -> Bool { abs(w - a) <= 3 }
+        if near(foldedUpWidth) {
+            // Apple's keys start 6.7 pt from the screen's edge, 0.3 pt left of our window: 0
+            return DuoLayout(posture: .foldedUp, width: w, side: 0, gap: 6, keyH: 45 * realH, pitch: 56 * realPitch, top: 52.3 - glassAbove,
+                             bottom: 7, radius: 10.9, small: 0, returnW: 0)
+        }
+        if near(foldedSideWidth) {
+            return DuoLayout(posture: .foldedSide, width: w, side: 5, gap: 7, keyH: 33.3 * realH, pitch: 42.3 * realPitch, top: 50.3 - glassAbove,
+                             bottom: 4, radius: 12.8, small: 0, returnW: 0)
+        }
+        if near(openUpWidth) {
+            return DuoLayout(posture: .openUp, width: w, side: 11, gap: 9, keyH: 49.7, pitch: 63.75, top: 53 - glassAbove,
+                             bottom: 3, radius: 12.6, small: 51, returnW: 111)
+        }
+        if near(openSideWidth) {
+            return DuoLayout(posture: .openSide, width: w, side: 10, gap: 10.1, keyH: 42, pitch: 55.1, top: 49.4 - glassAbove,
+                             bottom: 4.4, radius: 12.5, small: 64, returnW: 138)
+        }
+        return nil
     }
 }
 
