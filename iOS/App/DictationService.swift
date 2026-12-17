@@ -374,10 +374,16 @@ final class DictationService: ObservableObject {
                 case .failure(let e):
                     guard self.state.phase == .connecting || self.state.phase == .listening || self.state.phase == .finishing else { return }
                     let code = (ws.response as? HTTPURLResponse)?.statusCode
-                    if self.hosted, code == 401, !self.retried {   // e.g. a stale App Store transaction: once more, fresh
+                    if self.hosted, code == 401, !self.retried {
+                        // A plan that ended, was refunded or was upgraded is refused: once more, with what StoreKit has
+                        // now (the new plan, or the free minutes). No AppTransaction.refresh(): it asks the user to
+                        // sign in to their Apple Account, which isn't for the middle of dictation.
                         self.retried = true
                         self.closeSocket(keepDeadline: true)   // Done already pressed: still ends on time
-                        Task { await VoicePlan.shared.refreshAppTransaction(); self.connectHosted(session: session) }
+                        Task {
+                            await VoicePlan.shared.reloadSubscription()
+                            self.connectHosted(session: session)
+                        }
                     }
                     else if self.hosted, code == 401 || code == 403 { self.fail(.server, detail: "Vikey Voice \(code ?? 0)") }
                     else if code == 401 || code == 403 { self.fail(.badKey) }

@@ -48,6 +48,12 @@ final class VoicePlan: ObservableObject {
         await refreshUsage()
     }
 
+    /// The subscription now; the minutes follow without being waited for (a reconnect shouldn't wait on them).
+    func reloadSubscription() async {
+        await loadSubscription()
+        Task { await refreshUsage() }
+    }
+
     private func loadSubscription() async {
         var found: (String, String)?
         for await r in Transaction.currentEntitlements {
@@ -92,11 +98,6 @@ final class VoicePlan: ObservableObject {
         if let s = subscription { return VoiceRelay.Credential(jws: s.jws, install: nil, subscription: true) }
         guard let a = try? await AppTransaction.shared else { return nil }
         return VoiceRelay.Credential(jws: a.jwsRepresentation, install: AppStore.deviceVerificationID?.uuidString, subscription: false)
-    }
-
-    /// The relay turned the app's transaction down (e.g. an old cached one): ask the App Store for a fresh one.
-    func refreshAppTransaction() async {
-        _ = try? await AppTransaction.refresh()
     }
 
     /// Asks the relay for the minutes. Only with voice typing on and no key of the user's own (the relay isn't used
