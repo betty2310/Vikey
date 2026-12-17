@@ -1010,7 +1010,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun emojiStartSearch() {
         val ev = emojiView ?: return
         KeyboardView.searchTop = EmojiKeyboardView.SEARCH_HEIGHT
-        keyboard.fieldType = KeyboardView.Field.DEFAULT   // the search uses plain letters, whatever the app's field is (no @ . keys)
+        keyboard.fieldType = KeyboardView.Field.DEFAULT   // the search uses plain letters, whatever the app's field is (not a number pad)
         keyboard.returnIsDone = true                       // Return is a green checkmark: done searching
         applyHeight()
         keyboard.visibility = View.VISIBLE
