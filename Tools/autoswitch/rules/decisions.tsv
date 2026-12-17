@@ -44,3 +44,4 @@ D73	test	Windows/Tests/cases.tsv::excluded_app_keys_as_typed ; Windows/Tests/cas
 D74	test	Linux/Tests/cases-linux.tsv::excluded_app_keys_as_typed ; Linux/Tests/cases-linux.tsv::auto_switch_off_here ; Linux/Tests/emoji_usage_test.cpp::same list as Apple ; Linux/Tests/prefs_test.cpp::auto switch per app
 D75	test	Android/Tests/livetest.py::cases-android.tsv ; Android/Tests/paritytest.py::midword_follows_sentence_D65 ; Android/Tests/memtest.py::budget_heap_kb ; Android/app/src/test/kotlin/app/vikey/ime/SuggestLMTests.kt::class SuggestLMTests ; Android/app/src/test/kotlin/app/vikey/ime/EmojiUsageTests.kt::class EmojiUsageTests ; Android/app/src/test/kotlin/app/vikey/ime/NudgesTests.kt::class NudgesTests
 D76	none	Mac event tap plumbing (clicks on a listen-only tap), no engine behavior
+D77	test	iOS/Tests/KeyboardLayoutTests.swift::testWebFieldsGetTheUsualLetters ; iOS/Tests/DuoLayoutTests.swift::testFieldsInEveryPosture
