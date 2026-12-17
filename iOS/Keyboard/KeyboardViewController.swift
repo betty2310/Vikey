@@ -112,7 +112,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
-        keyboard.onOddGeometry = { [weak self] in self?.remeasure() }
+        keyboard.onOddGeometry = { [weak self] in self?.remeasure() ?? false }
         keyboard.onMic = { [unowned self] in startDictation() }
         #if DEBUG
         // simulator checks: `simctl spawn <sim> notifyutil -p com.devuap.vikey.test.mic` taps the mic, .done taps Done
@@ -1018,10 +1018,11 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
     }
     /// iOS reported a screen that doesn't fit the keyboard (KeyboardView.checkGeometry): a point shorter for a moment,
     /// so iOS sizes and places the keyboard again from where it is now.
-    /// The restore is dropped if the keyboard goes first: viewDidDisappear's one-point marker must stay (CodeRabbit on #182).
-    private func remeasure() {
-        guard hasAppeared, let c = heightConstraint else { return }
-        remeasureRestore?.cancel()
+    /// One point at a time: not while the keyboard is coming up, nor while the last one is still under way. The restore
+    /// is dropped if the keyboard goes first: viewDidDisappear's one-point marker must stay (CodeRabbit on #182).
+    /// True: done.
+    private func remeasure() -> Bool {
+        guard hasAppeared, remeasureRestore == nil, let c = heightConstraint else { return false }
         c.constant -= 1
         let restore = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -1030,6 +1031,7 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
         }
         remeasureRestore = restore
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: restore)
+        return true
     }
 
     /// Turned with the keyboard up: laid out again once iOS has the new screen too (a turn can keep the keyboard's size).

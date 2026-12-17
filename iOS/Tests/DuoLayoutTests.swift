@@ -327,7 +327,7 @@ final class DuoLayoutTests: XCTestCase {
         let open = Self.postures[2]
         let kb = keyboard(open)
         var remeasured = 0
-        kb.onOddGeometry = { remeasured += 1 }
+        kb.onOddGeometry = { remeasured += 1; return true }
         let win = CGRect(x: 0, y: 0, width: open.width, height: kb.bounds.height)
         kb.checkGeometry(screen: open.screen, windowFrame: win)
         XCTAssertNil(kb.oddGeometry, "the right screen")
@@ -344,6 +344,24 @@ final class DuoLayoutTests: XCTestCase {
         beside.layoutIfNeeded()
         beside.checkGeometry(screen: open.screen, windowFrame: CGRect(x: 0, y: 0, width: 330, height: 260))
         XCTAssertNil(beside.oddGeometry, "beside another app")
+    }
+
+    /// Declined (the keyboard still coming up, or a re-measure under way): asked again at the next touch. The
+    /// heights, which re-measuring changes, don't make another state.
+    func testOddGeometryAsksAgainIfDeclined() {
+        let open = Self.postures[2]
+        let kb = keyboard(open)
+        var asked = 0, accept = false
+        kb.onOddGeometry = { asked += 1; return accept }
+        let side = CGSize(width: 951, height: 669)
+        let win = CGRect(x: 0, y: 0, width: open.width, height: kb.bounds.height)
+        kb.checkGeometry(screen: side, windowFrame: win)
+        kb.checkGeometry(screen: side, windowFrame: win)
+        XCTAssertEqual(asked, 2, "declined: asked again")
+        accept = true
+        kb.checkGeometry(screen: side, windowFrame: win)
+        kb.checkGeometry(screen: side, windowFrame: CGRect(x: 0, y: 0, width: open.width, height: win.height - 1))
+        XCTAssertEqual(asked, 3, "done once; a point shorter is the same state")
     }
 
     /// In an odd state the log has where function keys were touched, never where letters or symbols were.

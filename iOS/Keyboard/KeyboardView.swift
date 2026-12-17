@@ -845,23 +845,27 @@ final class KeyboardView: UIView {
     /// numbers were wrong. The touches in it: where, only on the function keys (delete, space, shift…); on a letter or a
     /// symbol, where would give away the text, so those are only counted (CodeRabbit on #182). And on the Duo the
     /// controller has iOS measure the keyboard again (the screen's keyboard is another width than ours), once per state.
-    var onOddGeometry: (() -> Void)?
+    /// A state is iOS's numbers without the heights, which that measuring itself changes. onOddGeometry says whether the
+    /// controller did it (not while the keyboard is still coming up, or already doing it): if not, the next touch asks again.
+    var onOddGeometry: (() -> Bool)?
     private(set) var oddGeometry: String?
+    private var remeasuredFor: String?
     private var oddTouches = 0, oddCharTouches = 0
     static let oddTouchesLogged = 40
     func checkGeometry(screen: CGSize? = nil, windowFrame: CGRect? = nil) {
         guard let s = screen ?? window?.screen.bounds.size, let wf = windowFrame ?? window?.frame, bounds.width > 0, s.width > 0 else { return }
         // one of the Duo's keyboard widths, not this screen's (beside another app the keyboard is narrower: not odd)
         let otherWidth = DuoLayout.isKeyboardWidth(bounds.width) && (DuoLayout.keyboardWidth(on: s).map { abs($0 - bounds.width) > 3 } ?? false)
-        guard otherWidth || abs(wf.minX) > 0.5 || abs(wf.minY) > 0.5 else { oddGeometry = nil; return }
+        guard otherWidth || abs(wf.minX) > 0.5 || abs(wf.minY) > 0.5 else { oddGeometry = nil; remeasuredFor = nil; return }
         let scene = window?.windowScene?.coordinateSpace.bounds.size ?? .zero
         let turned = window?.windowScene?.effectiveGeometry.interfaceOrientation.rawValue ?? 0
-        let state = "screen=\(Int(s.width))x\(Int(s.height)) keyboard=\(Int(bounds.width))x\(Int(bounds.height))"
-            + " window=\(Int(wf.minX)),\(Int(wf.minY)) \(Int(wf.width))x\(Int(wf.height)) scene=\(Int(scene.width))x\(Int(scene.height)) turned=\(turned)"
-        guard state != oddGeometry else { return }
-        oddGeometry = state; oddTouches = 0; oddCharTouches = 0
-        KBLog.add("odd geometry: \(state)")
-        if otherWidth { onOddGeometry?() }
+        let state = "screen=\(Int(s.width))x\(Int(s.height)) keyboard=\(Int(bounds.width)) window=\(Int(wf.minX)),\(Int(wf.minY))"
+            + " scene=\(Int(scene.width))x\(Int(scene.height)) turned=\(turned)"
+        if state != oddGeometry {
+            oddGeometry = state; oddTouches = 0; oddCharTouches = 0
+            KBLog.add("odd geometry: \(state) heights=\(Int(bounds.height)),\(Int(wf.height))")
+        }
+        if otherWidth, remeasuredFor != state, onOddGeometry?() == true { remeasuredFor = state }
     }
     private func noteOddTouch(_ p: CGPoint, under: KeyKind?, typed: KeyKind?) {
         guard oddGeometry != nil, oddTouches < Self.oddTouchesLogged else { return }
