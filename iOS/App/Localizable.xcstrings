@@ -1547,18 +1547,18 @@
         }
       }
     },
-    "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện": {
+    "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện · %lld lần treo": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld openings · %lld stopped by iOS at launch · %lld stopped while loading · %lld stopped while shown"
+            "value": "%lld openings · %lld stopped by iOS at launch · %lld stopped while loading · %lld stopped while shown · %lld hung"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện"
+            "value": "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện · %lld lần treo"
           }
         }
       }

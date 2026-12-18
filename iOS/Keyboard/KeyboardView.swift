@@ -936,7 +936,9 @@ final class KeyboardView: UIView {
         c.backgroundColor = c.pressedColor
         if Self.markOn && langTop, keys.first(where: { $0.view === c })?.def.kind == .language { mark.pressed() }
         if late { Diag.late += 1; return }
+        HangWatch.at("key feedback")
         if haptics { tick() } else { UIDevice.current.playInputClick() }
+        HangWatch.at("touch")
     }
     private func release(_ c: KeyCap) { c.backgroundColor = c.normalColor }
 
@@ -945,6 +947,8 @@ final class KeyboardView: UIView {
     private var quietUntil: CFTimeInterval = 0
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        HangWatch.at("touch")
+        defer { HangWatch.at("up") }
         if CACurrentMediaTime() < quietUntil { return }
         if !splitMenu.isHidden { splitMenu.isHidden = true; return }   // a tap beside the Full / Split menu closes it
         layoutForTouch()
@@ -1009,6 +1013,8 @@ final class KeyboardView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        HangWatch.at("lift")
+        defer { HangWatch.at("up") }
         for t in touches where t === touch {
             if let c = touchKey { finish(t, on: c) }
         }

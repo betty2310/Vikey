@@ -92,12 +92,15 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     override func loadView() {
         LaunchRecorder.loading()   // the launch log (D71): Vikey's code got this far in this process
+        HangWatch.start()          // and from here on, any main-thread stall over a second, with the step it was at
+        HangWatch.at("load")
         let v = KeyboardInputView(frame: .zero, inputViewStyle: .keyboard)
         v.allowsSelfSizing = true
         inputView = v
     }
 
     override func viewDidLoad() {
+        HangWatch.at("viewDidLoad")
         super.viewDidLoad()
         KeyboardView.searchTop = nil   // left over from an emoji search in an earlier keyboard of this process
         keyboard = KeyboardView(frame: view.bounds)
@@ -119,6 +122,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         testHooks.observe("com.devuap.vikey.test.mic") { [weak self] in self?.startDictation() }
         testHooks.observe("com.devuap.vikey.test.done") { [weak self] in self?.dictation?.done() }
         // .odd: iOS reports the open Duo's screen sideways under the upright keyboard (Tony's "delete types n" state)
+        // .stall: the main thread stuck for 2 s, for the launch log's H lines (HangWatch)
+        testHooks.observe("com.devuap.vikey.test.stall") { HangWatch.at("test stall"); Thread.sleep(forTimeInterval: 2) }
         testHooks.observe("com.devuap.vikey.test.odd") { [weak self] in self?.keyboard.checkGeometry(screen: CGSize(width: 951, height: 669)) }
         #endif
         keyboard.translatesAutoresizingMaskIntoConstraints = false
@@ -154,6 +159,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillAppear(_ animated: Bool) {
+        HangWatch.at("viewWillAppear")
+        defer { HangWatch.at("appearing") }   // iOS's turn: viewDidAppear comes when the keyboard is up
+        HangWatch.start()
         super.viewWillAppear(animated)
         setAI(.none); selection = nil
         AIAssist.refresh()   // off the main thread: whether the model is there
@@ -170,10 +178,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             heightConstraint?.constant = keyboardHeight
             keyboard.setNeedsLayout()
         }
+        HangWatch.at("settings")
         loadSettings()
+        HangWatch.at("field")
         startField()
         refresh()
+        HangWatch.at("dictation")
         if KeyboardView.dictationOn, dictationAccess { makeDictation().resume() }   // back from the app that's listening
+        HangWatch.at("haptics")
         if keyboard.haptics { keyboard.feedback.start() }
         if Diag.on { startStallWatch() }
         if Diag.on {
@@ -192,6 +204,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         dictation?.pause()   // off screen, soon asleep: it mustn't call the app's dictation lost meanwhile
         stallWatch?.invalidate(); stallWatch = nil
         keyboard.feedback.stop()
+        HangWatch.stop()
         KBLog.flush()
         LaunchRecorder.closed()
         SuggestLM.coolDown()
@@ -339,6 +352,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     // MARK: text changes from outside (cursor moved, field cleared, another keyboard)
 
     override func viewDidAppear(_ animated: Bool) {
+        HangWatch.at("viewDidAppear")
+        defer { HangWatch.at("up") }
         super.viewDidAppear(animated)
         keyboard.animatesLanguage = true
         hasAppeared = true
@@ -346,6 +361,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         comingUp = false; setContentVisible(true)
         LaunchRecorder.shown(fullAccess: hasFullAccess)
         // the suggestion models, paged in now the keyboard is up; the strip uses them from then on (SuggestLM.warmUp)
+        HangWatch.at("suggest models")
         SuggestLM.warmUp(vietnameseFirst: driver.language == 1) { [weak self] in self?.scheduleSuggestions() }
         keyboard.playMarkIntro()
         readSelection()   // opened onto text that's already selected
@@ -380,6 +396,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
+        HangWatch.at("text changed")
+        defer { HangWatch.at("up") }
         super.textDidChange(textInput)
         if emojiView?.searching != true, (proxy.keyboardType ?? .default) != keyboard.fieldType { startField() }   // moved to another kind of field
         readSelection()
@@ -388,6 +406,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
+        HangWatch.at("selection changed")
+        defer { HangWatch.at("up") }
         super.selectionDidChange(textInput)
         externalChange()
         readSelection()
@@ -438,6 +458,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     // MARK: keys
 
     func keyboard(_ view: KeyboardView, didTap kind: KeyKind) {
+        HangWatch.at("key")
+        defer { HangWatch.at("up") }
         if emojiView?.searching == true, emojiSearchKey(kind) { return }
         switch kind {      // keys that edit end whatever was going on with a selection; shift, 123, VI/EN don't
         case .char, .space, .backspace, .returnKey: selectionEdited()
@@ -599,8 +621,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             deletes -= same
             insert = String(new.dropFirst(same))
         }
+        HangWatch.at("insert")
         for _ in 0..<deletes { proxy.deleteBackward() }
         if !insert.isEmpty { proxy.insertText(insert) }
+        HangWatch.at("key")
         Diag.edits += deletes + (insert.isEmpty ? 0 : 1)
         if e.languageChanged { saveLanguage(); refresh() }
         afterEdit(deleted: deletes, inserted: insert)
@@ -759,6 +783,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
     private func updateSuggestionsIfNeeded() {
         guard suggestionsDirty else { return }
+        HangWatch.at("suggestions")
+        defer { HangWatch.at("up") }
         let t0 = CACurrentMediaTime()
         updateSuggestions()
         _ = englishLetterOdds(); _ = vietnameseKeyOdds()   // read now, between keys, for the next touch (TapModel)

@@ -165,7 +165,7 @@ extension MainView {
             if launchText.isEmpty {
                 Text("Chưa có gì. Bật Truy cập đầy đủ cho Vikey rồi mở bàn phím.").font(.footnote).foregroundStyle(.secondary)
             } else {
-                Text("\(s.openings) lần mở · \(s.diedAtLaunch.count) lần iOS dừng lúc khởi động · \(s.diedLoading.count) lần dừng khi đang tải · \(s.diedShown.count) lần dừng khi đang hiện")
+                Text("\(s.openings) lần mở · \(s.diedAtLaunch.count) lần iOS dừng lúc khởi động · \(s.diedLoading.count) lần dừng khi đang tải · \(s.diedShown.count) lần dừng khi đang hiện · \(s.hangs.count) lần treo")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let last = s.lastStop {
                     Text("Lần dừng gần nhất: sau \(last)").font(.footnote).foregroundStyle(.secondary)

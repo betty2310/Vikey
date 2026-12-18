@@ -1,6 +1,6 @@
 import Foundation
 
-/// The keyboard's side of the launch log (Shared/LaunchLog.swift): the C, O and X lines, then, once the keyboard is
+/// The keyboard's side of the launch log (Shared/LaunchLog.swift): the C, O, X and H lines, then, once the keyboard is
 /// up, the move into the app group's launch-log folder. All file work runs on one utility queue, after the moment it
 /// records.
 ///
@@ -33,6 +33,12 @@ enum LaunchRecorder {
         openings += 1
         add("O", "\(sinceLaunch()) n=\(openings) fa=\(fullAccess ? 1 : 0) mem=\(Int(Footprint.read()?.now ?? 0))MB")
         if on, let liveURL { queue.async { _ = move(live: liveURL, to: sharedFolder) } }
+    }
+
+    /// The main thread didn't answer for `ms` at `step` (HangWatch, from its own thread), then it came back. Written to
+    /// this process's file only: a keyboard that never comes back has its lines moved by the next one.
+    static func hang(stuck: Bool, step: String, ms: Int) {
+        add("H", stuck ? "stuck at=\(step) for=\(ms)ms" : "back at=\(step) after=\(ms)ms")
     }
 
     /// The keyboard is going away (viewWillDisappear). The close moves too: a process iOS ends later, unseen, has
