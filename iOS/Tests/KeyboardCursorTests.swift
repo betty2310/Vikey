@@ -11,7 +11,7 @@ final class CursorProxy: NSObject, UITextDocumentProxy {
     var documentContextAfterInput: String? { String(chars[(cursor + selection)...]) }
     var selectedText: String? { selection > 0 ? String(chars[cursor..<cursor + selection]) : nil }
     var documentInputMode: UITextInputMode? { nil }
-    var documentIdentifier: UUID { UUID() }
+    let documentIdentifier = UUID()   // one field: the same identifier every time, as iOS gives it
     var hasText: Bool { !text.isEmpty }
     func adjustTextPosition(byCharacterOffset offset: Int) { selection = 0; cursor = min(max(0, cursor + offset), chars.count) }
     func setMarkedText(_ markedText: String, selectedRange: NSRange) {}

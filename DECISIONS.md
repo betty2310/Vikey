@@ -5,6 +5,29 @@ Each entry records what was asked, what was decided, and its status. Newest firs
 
 Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
 
+## 77. Email, web and Twitter fields get the usual keyboard
+
+**Status:** Agreed (2026-12-17, Tony): iOS and Android, branch ios-plain-fields.
+
+**User story.** As a phone user, I want the same keyboard in every text field, emoji key included. In the X app's bio field Vikey showed `@ #` where the emoji key and the usual keys are, and it didn't feel like the default keyboard. Users complained about it too.
+
+**Decision.** Tony: "we use the custom keyboards too much (email input / website address input / etc) ... Let's cut back on that."
+
+- Email, web address, web search and Twitter fields now get the usual letters row: 123, emoji, (globe), space, return. No `@ .`, `. / .com` or `@ #` keys; they are on the 123 page as everywhere.
+- Kept, as the system keyboard does: the number pads for number, phone and decimal fields, and the 123 page for numbers-and-punctuation fields.
+- Kept: English in web address, email and web search fields (the app's setting), and no auto-correct or suggestions there.
+- Replaces the field layouts of D75 ("@ and . for email") and the iOS email, URL, web search and Twitter rows.
+
+## 76. The pointer freezes and jumps while Vikey runs
+
+**Status:** Agreed (2026-11-02): a bug fix, branch fix/click-listen-only-tap.
+
+**Problem.** On a Mac short of memory (swap almost full) the pointer froze, then jumped, with a Bluetooth mouse and with a Bolt receiver alike. With Vikey quit it moved smoothly. The event tap took clicks as well as keys, and as an active tap macOS held each click until Vikey's main thread answered. Exactly how that slowed the pointer was not measured: with Vikey's main thread paused for 5 s, pointer moves still arrived within 4 ms.
+
+**Measured (2026-11-03, with the fix).** Over 30 s of moving the mouse, moves reached the end of the session event chain with median 1.0 ms, p95 3.5 ms, max 18 ms, none over 50 ms; the same with Vikey quit. The user found the pointer smooth with Vikey running.
+
+**Fix.** Clicks get their own listen-only tap: macOS passes them on without waiting, and Vikey still sees each one. Vikey never changed or swallowed a click, so nothing is lost. A key first handles the clicks that came before it (their run loop source is also in a private mode the key callback runs), so a click still ends the word typed before it. If macOS refuses the listen-only tap, clicks stay on the keyboard tap as before.
+
 ## 75. Android catches up with iOS (second parity pass)
 
 **Status:** Agreed (2026-12-10): built on branch `parity2/android`, not in a release yet.

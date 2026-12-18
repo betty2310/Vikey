@@ -15,6 +15,7 @@ struct MainView: View {
     @AppStorage(VKSettings.Key.diagnostics, store: VKSettings.defaults) private var diagnostics = false
     @AppStorage(VKSettings.Key.suggestions, store: VKSettings.defaults) private var suggestions = true
     @AppStorage(VKSettings.Key.autoCorrect, store: VKSettings.defaults) private var autoCorrect = true
+    @AppStorage(VKSettings.Key.glassKeys, store: VKSettings.defaults) private var glassKeys = false
     @AppStorage("didOnboard") private var didOnboard = true
     @State private var added = KeyboardStatus.isAdded
     @State private var sample = ""
@@ -52,7 +53,7 @@ struct MainView: View {
                     }
                 }
                 Section("Thử bàn phím") {
-                    TextField("Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ", text: $sample, axis: .vertical)
+                    TextField("", text: $sample, prompt: Text("Chạm vào đây, chọn Vikey bằng \(Image(systemName: "globe")) rồi gõ"), axis: .vertical)
                         .lineLimit(2...5)
                         .focused($sampleFocused)
                         .onChange(of: sample) { _, t in
@@ -87,9 +88,13 @@ struct MainView: View {
                     Toggle(isOn: $suggestions) { Tip("Gợi ý từ", "Hiện các từ gợi ý phía trên bàn phím, cả tiếng Việt lẫn tiếng Anh. Chạm vào một từ để dùng nó.") }
                     Toggle(isOn: $autoCorrect) { Tip("Tự sửa lỗi gõ", "Khi bạn chạm lệch phím (\"teh\" thay vì \"the\"), Vikey sửa từ đó khi bạn bấm phím cách. Bấm xoá ngay sau đó để giữ lại từ bạn gõ.") }
                     Toggle(isOn: $autoCap) { Tip("Tự viết hoa", "Chữ đầu tiên của câu được viết hoa, như bàn phím của iPhone.") }
-                    Toggle(isOn: $haptics) { Tip("Rung khi gõ", "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Vikey chỉ dùng quyền này để rung, không bao giờ gửi gì ra khỏi máy.") }
+                    Toggle(isOn: $haptics) { Tip("Rung khi gõ", "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Bàn phím không bao giờ gửi chữ bạn gõ ra khỏi máy.") }
+                    if #available(iOS 26, *) {
+                        Toggle(isOn: $glassKeys) { Tip("Phím kính", "Các phím trong như kính (Liquid Glass), như các nút của iOS 26. Tắt đi để dùng phím trắng như bàn phím của iPhone.") }
+                    }
                     Toggle(isOn: $doubleSpace) { Tip("Phím tắt dấu chấm", "Chạm nhanh hai lần phím cách để thêm dấu chấm và một khoảng trắng.") }
                 }
+                DictationSettings()
                 if debugMenu { debugSection }
                 Section {
                     Button { KeyboardStatus.openSettings() } label: {
@@ -160,7 +165,7 @@ extension MainView {
             if launchText.isEmpty {
                 Text("Chưa có gì. Bật Truy cập đầy đủ cho Vikey rồi mở bàn phím.").font(.footnote).foregroundStyle(.secondary)
             } else {
-                Text("\(s.openings) lần mở · \(s.diedAtLaunch.count) lần iOS dừng lúc khởi động · \(s.diedLoading.count) lần dừng khi đang tải · \(s.diedShown.count) lần dừng khi đang hiện")
+                Text("\(s.openings) lần mở · \(s.diedAtLaunch.count) lần iOS dừng lúc khởi động · \(s.diedLoading.count) lần dừng khi đang tải · \(s.diedShown.count) lần dừng khi đang hiện · \(s.hangs.count) lần treo")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let last = s.lastStop {
                     Text("Lần dừng gần nhất: sau \(last)").font(.footnote).foregroundStyle(.secondary)

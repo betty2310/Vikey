@@ -11,6 +11,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private let driver = VKDriver()
     private var keyboard: KeyboardView!
     var keyboardViewForTests: KeyboardView { keyboard }
+    var suggestionTitlesForTests: [NSAttributedString?] { keyboard.layoutIfNeeded(); keyboard.bar.layoutIfNeeded(); return keyboard.bar.titlesForTests }
     func setLanguageForTests(_ l: Int) { driver.language = l; driver.resetContext() }
     private var heightConstraint: NSLayoutConstraint?
     private var emojiView: EmojiKeyboardView?
@@ -33,6 +34,13 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var selection: String?
     private var selectionAt = ""            // the text just before it: the same word elsewhere is another selection
     private var proofreadPanel: ProofreadPanel?
+    /// Voice input (KeyboardDictation.swift): made when the mic is first tapped, or when a dictation is running.
+    private(set) var dictation: KeyboardDictation?
+    private var dictationPanel: DictationPanel?
+    #if DEBUG
+    private let testHooks = DarwinObserver()
+    #endif
+    var dictationPanelForTests: DictationPanel? { dictationPanel }
     /// Longer selections aren't offered: the model's window is small, and the app may hand over only part of them.
     static let proofreadLimit = 1500
     /// Wait before checking a selected word (handles may still be moving); tests set 0.
@@ -58,6 +66,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// where each was touched and how many were capitals.
     private var wordPrefix = ""
     private var wordXs: [Float] = [], wordYs: [Float] = []
+    private var wordKeys: [CChar] = []   // the key each touch stays on when the keys move (0: not moved yet)
     private var wordCaps = 0
     private var candidates: [VKCandidate] = []     // for the strip; [0] is what auto-correct would use
     private var willCorrect = false
@@ -83,12 +92,15 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     override func loadView() {
         LaunchRecorder.loading()   // the launch log (D71): Vikey's code got this far in this process
+        HangWatch.start()          // and from here on, any main-thread stall over a second, with the step it was at
+        HangWatch.at("load")
         let v = KeyboardInputView(frame: .zero, inputViewStyle: .keyboard)
         v.allowsSelfSizing = true
         inputView = v
     }
 
     override func viewDidLoad() {
+        HangWatch.at("viewDidLoad")
         super.viewDidLoad()
         KeyboardView.searchTop = nil   // left over from an emoji search in an earlier keyboard of this process
         keyboard = KeyboardView(frame: view.bounds)
@@ -99,6 +111,21 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             return self.vietnameseKeyOdds(compute: false).map { ($0, true) }
         }
         keyboard.wordEnds = { [unowned self] letter in self.wordEnds(before: letter) }
+        keyboard.globeMade = { [unowned self] b in
+            b.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        }
+        keyboard.keysMoved = { [unowned self] before, after in moveTouches(from: before, to: after) }
+        keyboard.onOddGeometry = { [weak self] in self?.remeasure() ?? false }
+        keyboard.onMic = { [unowned self] in startDictation() }
+        #if DEBUG
+        // simulator checks: `simctl spawn <sim> notifyutil -p com.devuap.vikey.test.mic` taps the mic, .done taps Done
+        testHooks.observe("com.devuap.vikey.test.mic") { [weak self] in self?.startDictation() }
+        testHooks.observe("com.devuap.vikey.test.done") { [weak self] in self?.dictation?.done() }
+        // .odd: iOS reports the open Duo's screen sideways under the upright keyboard (Tony's "delete types n" state)
+        // .stall: the main thread stuck for 2 s, for the launch log's H lines (HangWatch)
+        testHooks.observe("com.devuap.vikey.test.stall") { HangWatch.at("test stall"); Thread.sleep(forTimeInterval: 2) }
+        testHooks.observe("com.devuap.vikey.test.odd") { [weak self] in self?.keyboard.checkGeometry(screen: CGSize(width: 951, height: 669)) }
+        #endif
         keyboard.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(keyboard)
         NSLayoutConstraint.activate([
@@ -132,6 +159,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillAppear(_ animated: Bool) {
+        HangWatch.at("viewWillAppear")
+        defer { HangWatch.at("appearing") }   // iOS's turn: viewDidAppear comes when the keyboard is up
+        HangWatch.start()
         super.viewWillAppear(animated)
         setAI(.none); selection = nil
         AIAssist.refresh()   // off the main thread: whether the model is there
@@ -148,13 +178,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             heightConstraint?.constant = keyboardHeight
             keyboard.setNeedsLayout()
         }
+        HangWatch.at("settings")
         loadSettings()
+        HangWatch.at("field")
         startField()
         refresh()
+        HangWatch.at("dictation")
+        if KeyboardView.dictationOn, dictationAccess { makeDictation().resume() }   // back from the app that's listening
+        HangWatch.at("haptics")
         if keyboard.haptics { keyboard.feedback.start() }
         if Diag.on { startStallWatch() }
         if Diag.on {
-            KBLog.add("open: fullAccess=\(hasFullAccess) haptics=\(keyboard.haptics) field=\(proxy.keyboardType?.rawValue ?? -1) return=\(proxy.returnKeyType?.rawValue ?? -1) width=\(Int(view.bounds.width)) screen=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
+            KBLog.add("open: fullAccess=\(hasFullAccess) haptics=\(keyboard.haptics) field=\(proxy.keyboardType?.rawValue ?? -1) return=\(proxy.returnKeyType?.rawValue ?? -1) width=\(Int(view.bounds.width)) screen=\(Int(DuoLayout.screen.width))x\(Int(DuoLayout.screen.height)) main=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
         }
     }
 
@@ -165,8 +200,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        remeasureRestore?.cancel(); remeasureRestore = nil
+        dictation?.pause()   // off screen, soon asleep: it mustn't call the app's dictation lost meanwhile
         stallWatch?.invalidate(); stallWatch = nil
         keyboard.feedback.stop()
+        HangWatch.stop()
         KBLog.flush()
         LaunchRecorder.closed()
         SuggestLM.coolDown()
@@ -198,6 +236,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
     private var comingUp = false
     private var hasAppeared = false
+    private var remeasureRestore: DispatchWorkItem?   // remeasure(): the height back in 0.1 s
     private func setContentVisible(_ on: Bool) {
         let alpha: CGFloat = on ? 1 : 0
         if keyboard.alpha != alpha { keyboard.alpha = alpha }
@@ -205,6 +244,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func viewWillLayoutSubviews() {
+        if let s = view.window?.screen.bounds.size, s.width > 0 { DuoLayout.windowScreen = s }   // before the height is worked out
         super.viewWillLayoutSubviews()
         keyboard.showsGlobe = needsInputModeSwitchKey
         if let g = keyboard.globeButton {
@@ -228,7 +268,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         haptics = d.bool(forKey: VKSettings.Key.haptics)
         suggestionsOn = d.bool(forKey: VKSettings.Key.suggestions)
         autoCorrectOn = d.bool(forKey: VKSettings.Key.autoCorrect)
-        KeyboardView.barOn = suggestionsOn || autoCorrectOn
+        KeyboardView.dictationOn = d.bool(forKey: VKSettings.Key.dictation)
+        KeyboardView.barOn = suggestionsOn || autoCorrectOn || KeyboardView.dictationOn   // the mic sits in the strip
+        KeyboardView.glassKeys = d.bool(forKey: VKSettings.Key.glassKeys)
+        keyboard?.refreshLook()   // glass, and which keys get it: the VI/EN key moves to the strip's corner with the strip
         Diag.on = d.bool(forKey: VKSettings.Key.diagnostics)
         keyboard?.diagnostics = Diag.on ? String(localized: "Gõ để xem thông số") : nil
         syncHeight()
@@ -238,7 +281,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     /// A new text field: start fresh; web addresses and email start in English (and go back after).
     /// The layout for the field, like the system keyboard: a number pad for number/phone/decimal fields,
-    /// the 123 page for numbers-and-punctuation, @ . / .com keys for email and web fields.
+    /// the 123 page for numbers-and-punctuation. Email and web fields get the usual letters (D77).
     private func applyFieldLayout() {
         let t = proxy.keyboardType ?? .default
         keyboard.fieldType = t
@@ -287,6 +330,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboard.returnIsBlue = blue
         emojiView?.dark = keyboard.dark
         proofreadPanel?.dark = keyboard.dark
+        dictationPanel?.dark = keyboard.dark   // dark mode can switch while the voice panel is up
         if emojiView?.searching == true { updateEmojiQuery() }   // VI/EN changes how the query reads
     }
 
@@ -308,6 +352,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     // MARK: text changes from outside (cursor moved, field cleared, another keyboard)
 
     override func viewDidAppear(_ animated: Bool) {
+        HangWatch.at("viewDidAppear")
+        defer { HangWatch.at("up") }
         super.viewDidAppear(animated)
         keyboard.animatesLanguage = true
         hasAppeared = true
@@ -315,6 +361,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         comingUp = false; setContentVisible(true)
         LaunchRecorder.shown(fullAccess: hasFullAccess)
         // the suggestion models, paged in now the keyboard is up; the strip uses them from then on (SuggestLM.warmUp)
+        HangWatch.at("suggest models")
         SuggestLM.warmUp(vietnameseFirst: driver.language == 1) { [weak self] in self?.scheduleSuggestions() }
         keyboard.playMarkIntro()
         readSelection()   // opened onto text that's already selected
@@ -349,6 +396,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
+        HangWatch.at("text changed")
+        defer { HangWatch.at("up") }
         super.textDidChange(textInput)
         if emojiView?.searching != true, (proxy.keyboardType ?? .default) != keyboard.fieldType { startField() }   // moved to another kind of field
         readSelection()
@@ -357,6 +406,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
+        HangWatch.at("selection changed")
+        defer { HangWatch.at("up") }
         super.selectionDidChange(textInput)
         externalChange()
         readSelection()
@@ -407,6 +458,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     // MARK: keys
 
     func keyboard(_ view: KeyboardView, didTap kind: KeyKind) {
+        HangWatch.at("key")
+        defer { HangWatch.at("up") }
         if emojiView?.searching == true, emojiSearchKey(kind) { return }
         switch kind {      // keys that edit end whatever was going on with a selection; shift, 123, VI/EN don't
         case .char, .space, .backspace, .returnKey: selectionEdited()
@@ -422,7 +475,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
         }
         switch kind {
-        case .char(let c) where c.count > 1:   // ".com"
+        case .char(let c) where c.count > 1:   // a key that types several characters
             clearWord()
             for ch in c { type(String(ch)) }
         case .char(let c):
@@ -442,7 +495,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 wordPrefix.append(ch)
                 let t = keyboard.lastTapPoint ?? CGPoint(x: CGFloat.nan, y: .nan)
                 keyboard.lastTapPoint = nil
-                wordXs.append(Float(t.x)); wordYs.append(Float(t.y))
+                wordXs.append(Float(t.x)); wordYs.append(Float(t.y)); wordKeys.append(0)
                 if keyboard.layer_ == .letters && keyboard.shift != .off { wordCaps += 1 }
             } else { clearWord() }
             var s = c
@@ -548,7 +601,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func backspace() {
         if !wordPrefix.isEmpty {   // every delete shortens the word, a held Delete too ("isnt", held back to "i", + t is "it")
-            wordPrefix.removeLast(); wordXs.removeLast(); wordYs.removeLast()
+            wordPrefix.removeLast(); wordXs.removeLast(); wordYs.removeLast(); wordKeys.removeLast()
             wordCaps = min(wordCaps, wordPrefix.count)
         }
         let e = driver.backspace(at: now)
@@ -568,8 +621,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             deletes -= same
             insert = String(new.dropFirst(same))
         }
+        HangWatch.at("insert")
         for _ in 0..<deletes { proxy.deleteBackward() }
         if !insert.isEmpty { proxy.insertText(insert) }
+        HangWatch.at("key")
         Diag.edits += deletes + (insert.isEmpty ? 0 : 1)
         if e.languageChanged { saveLanguage(); refresh() }
         afterEdit(deleted: deletes, inserted: insert)
@@ -609,8 +664,33 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     // MARK: suggestions and auto-correct
 
+    /// The keys moved under a word being typed (Full ⇄ Split, the Duo folded, opened or turned): each touch moves
+    /// with the key it was on, to the same spot on it, so the word's touches and the keys they're scored on stay one
+    /// layout and keep what they say (CodeRabbit on #173).
+    private func moveTouches(from before: [VKKeyRect], to after: [VKKeyRect]) {
+        for i in wordXs.indices where !wordXs[i].isNaN && i < wordKeys.count {
+            guard let p = Self.moved(wordXs[i], wordYs[i], key: &wordKeys[i], from: before, to: after) else { continue }
+            wordXs[i] = p.x; wordYs[i] = p.y
+        }
+    }
+    /// A touch at (x, y) on the keys `before`: the same spot on the same key in `after`. `key` is that key's letter,
+    /// found once (the key the touch is in, else the nearest) and kept: moved there and back, a touch is back where
+    /// it was, even near a corner, closer to another key's centre (CodeRabbit on #173).
+    static func moved(_ x: Float, _ y: Float, key: inout CChar, from before: [VKKeyRect], to after: [VKKeyRect]) -> (x: Float, y: Float)? {
+        if key == 0 {
+            func d(_ k: VKKeyRect) -> Float { hypotf(k.x + k.w / 2 - x, k.y + k.h / 2 - y) }
+            let inside = before.first { x >= $0.x && x < $0.x + $0.w && y >= $0.y && y < $0.y + $0.h }
+            guard let k = inside ?? before.min(by: { d($0) < d($1) }) else { return nil }
+            key = k.letter
+        }
+        let letter = key
+        guard let k = before.first(where: { $0.letter == letter }), k.w > 0, k.h > 0,
+              let n = after.first(where: { $0.letter == letter }) else { return nil }
+        return (n.x + (x - k.x) / k.w * n.w, n.y + (y - k.y) / k.h * n.h)
+    }
+
     private func clearWord() {
-        wordPrefix = ""; wordXs = []; wordYs = []; wordCaps = 0
+        wordPrefix = ""; wordXs = []; wordYs = []; wordKeys = []; wordCaps = 0
         candidates = []; willCorrect = false; pendingFix = nil
         keyboard?.suggestions = []
     }
@@ -703,6 +783,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
     private func updateSuggestionsIfNeeded() {
         guard suggestionsDirty else { return }
+        HangWatch.at("suggestions")
+        defer { HangWatch.at("up") }
         let t0 = CACurrentMediaTime()
         updateSuggestions()
         _ = englishLetterOdds(); _ = vietnameseKeyOdds()   // read now, between keys, for the next touch (TapModel)
@@ -960,7 +1042,32 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
         KeyboardView.keyboardHeight(compactHeight: traitCollection.verticalSizeClass == .compact,
                                     width: view.bounds.width > 0 ? view.bounds.width : nil)
     }
+    /// iOS reported a screen that doesn't fit the keyboard (KeyboardView.checkGeometry): a point shorter for a moment,
+    /// so iOS sizes and places the keyboard again from where it is now.
+    /// One point at a time: not while the keyboard is coming up, nor while the last one is still under way. The restore
+    /// is dropped if the keyboard goes first: viewDidDisappear's one-point marker must stay (CodeRabbit on #182).
+    /// True: done.
+    private func remeasure() -> Bool {
+        guard hasAppeared, remeasureRestore == nil, let c = heightConstraint else { return false }
+        c.constant -= 1
+        let restore = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.remeasureRestore = nil
+            if self.hasAppeared { self.syncHeight() }
+        }
+        remeasureRestore = restore
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: restore)
+        return true
+    }
+
+    /// Turned with the keyboard up: laid out again once iOS has the new screen too (a turn can keep the keyboard's size).
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.keyboard?.setNeedsLayout() }
+    }
+
     private func syncHeight() {
+        guard remeasureRestore == nil else { return }   // a point shorter for a moment on purpose (remeasure)
         let browsingEmoji = emojiView.map { !$0.isHidden && !$0.searching } ?? false
         let h = keyboardHeight + (browsingEmoji ? EmojiKeyboardView.extraHeight : 0)
         if let c = heightConstraint, abs(c.constant - h) > 0.5 { c.constant = h }
@@ -1015,7 +1122,7 @@ extension KeyboardViewController: EmojiKeyboardDelegate {
 
     func emojiKeyboardStartSearch(_ v: EmojiKeyboardView) {
         KeyboardView.searchTop = EmojiKeyboardView.searchHeight
-        keyboard.fieldType = .default      // the search uses plain letters, whatever the app's field is (no @ . keys)
+        keyboard.fieldType = .default      // the search uses plain letters, whatever the app's field is (not a number pad)
         keyboard.returnIsDone = true
         heightConstraint?.constant = keyboardHeight
         keyboard.isHidden = false
@@ -1308,5 +1415,77 @@ extension KeyboardViewController {
         proofreadPanel?.removeFromSuperview(); proofreadPanel = nil
         keyboard.isHidden = false
         keyboard.ignoreTouches(for: 0.8)      // a double tap on Apply must not land on Return
+    }
+}
+
+// MARK: voice input
+extension KeyboardViewController {
+    /// Voice input needs Full Access (the app group's state file, opening the app). Debug simulator builds count as
+    /// having it: the simulator's Settings switch can't be scripted.
+    var dictationAccess: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return true
+        #else
+        return hasFullAccess
+        #endif
+    }
+
+    /// The mic: a proofread still coming must not open its preview over the dictation panel.
+    func startDictation() {
+        if aiState != .none { setAI(.none) }
+        makeDictation().tapMic(fullAccess: dictationAccess)
+    }
+
+    /// The field's documentIdentifier. Swift types it as a UUID that is always there, but iOS can give none (seen
+    /// in Messages when the mic is tapped in a field that just got the keyboard): read straight from Objective-C,
+    /// where none is nil, not a crash.
+    static func documentID(of proxy: AnyObject) -> String? {
+        guard let o = proxy as? NSObject, o.responds(to: NSSelectorFromString("documentIdentifier")) else { return nil }
+        return (o.value(forKey: "documentIdentifier") as? UUID)?.uuidString
+    }
+
+    @discardableResult func makeDictation() -> KeyboardDictation {
+        if let d = dictation { return d }
+        let d = KeyboardDictation()
+        d.document = { [weak self] in self.flatMap { Self.documentID(of: $0.proxy) } }
+        d.onShow = { [weak self] s in self?.showDictation(s) }
+        d.onInsert = { [weak self] t in self?.insertDictation(t) }
+        d.openApp = { [weak self] in self?.keyboard.openVikeyApp("dictate") }
+        d.openFix = { [weak self] in self?.keyboard.openVikeyApp("dictate/fix") }
+        dictation = d
+        return d
+    }
+
+    /// The panel takes the whole keyboard while dictating, like the proofread preview.
+    private func showDictation(_ s: KeyboardDictation.Show) {
+        guard s != .hidden else {
+            guard let p = dictationPanel else { return }
+            p.removeFromSuperview(); dictationPanel = nil
+            keyboard.isHidden = false
+            keyboard.ignoreTouches(for: 0.8)   // a double tap on Done must not land on Return
+            return
+        }
+        let panel = dictationPanel ?? DictationPanel()
+        panel.dark = keyboard.dark
+        if dictationPanel == nil {
+            panel.onDone = { [weak self] in self?.dictation?.done() }
+            panel.onCancel = { [weak self] in self?.dictation?.cancel() }
+            panel.onOpenApp = { [weak self] in self?.dictation?.openAppNow() }
+            panel.frame = view.bounds
+            panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(panel); dictationPanel = panel
+            keyboard.isHidden = true
+        }
+        panel.set(s)
+    }
+
+    /// The final text, after the text before the cursor (a space between words).
+    private func insertDictation(_ text: String) {
+        let t = Dictation.joined(text, after: lastContext ?? proxy.documentContextBeforeInput ?? "")
+        guard !t.isEmpty else { return }
+        proxy.insertText(t)
+        driver.resetContext()
+        clearWord()
+        afterEdit(deleted: 0, inserted: t)
     }
 }

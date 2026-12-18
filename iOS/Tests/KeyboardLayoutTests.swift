@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Field-specific layouts like the system keyboard (email, URL, web search, number pads), rendered for a look.
+/// Field layouts (number pads like the system keyboard; email and web fields get the usual letters), rendered for a look.
 final class KeyboardLayoutTests: XCTestCase {
     private func render(_ type: UIKeyboardType, layer: KeyboardView.Layer = .letters, _ name: String) -> KeyboardView {
         let kb = KeyboardView(frame: CGRect(x: 0, y: 0, width: 402, height: KeyboardView.keyboardHeight(compactHeight: false)))
@@ -16,9 +16,16 @@ final class KeyboardLayoutTests: XCTestCase {
     }
     private func titles(_ kb: KeyboardView) -> [String] { kb.subviews.compactMap { ($0 as? KeyCap)?.label.text } }
 
-    func testEmailHasAtAndDot() { let t = titles(render(.emailAddress, "email")); XCTAssertTrue(t.contains("@") && t.contains(".")) }
-    func testURLHasSlashAndDotCom() { let t = titles(render(.URL, "url")); XCTAssertTrue(t.contains("/") && t.contains(".com")) }
-    func testWebSearchHasDot() { XCTAssertTrue(titles(render(.webSearch, "websearch")).contains(".")) }
+    /// Email, web address, web search and Twitter fields get the usual letters, emoji key and space bar included (D77).
+    func testWebFieldsGetTheUsualLetters() {
+        let usual = render(.default, "default").capFramesForTests
+        for (type, name) in [(UIKeyboardType.emailAddress, "email"), (.URL, "url"), (.webSearch, "websearch"), (.twitter, "twitter")] {
+            let keys = render(type, name).capFramesForTests
+            XCTAssertEqual(keys.map(\.kind), usual.map(\.kind), name)
+            XCTAssertEqual(keys.map(\.frame), usual.map(\.frame), name)
+            XCTAssertTrue(keys.contains { $0.kind == .emoji } && keys.contains { $0.kind == .space }, name)
+        }
+    }
     func testNumberPad() {
         let kb = render(.numberPad, layer: .numpad, "numberpad")
         XCTAssertEqual(Set(titles(kb).filter { !$0.isEmpty }), Set("1234567890".map(String.init)))
@@ -104,7 +111,8 @@ final class SystemKeyboardGeometryTests: XCTestCase {
     /// delete 74.7, bottom row 123 81 · globe 51.3 · space · return 111.2.
     func testMatchesSystemKeyboardOnTheDuo() throws {
         KeyboardView.portraitWidthForTests = 669
-        defer { KeyboardView.portraitWidthForTests = nil }
+        DuoLayout.screenForTests = CGSize(width: 402, height: 874)   // the wide layout off the Duo's own (DuoLayoutTests)
+        defer { KeyboardView.portraitWidthForTests = nil; DuoLayout.screenForTests = nil }
         KeyboardView.barOn = true; KeyboardView.langStyle = 1
         let W: CGFloat = 654.4
         let kb = KeyboardView(frame: CGRect(x: 0, y: 0, width: W, height: KeyboardView.keyboardHeight(compactHeight: false)))
@@ -275,7 +283,9 @@ final class NudgesTests: XCTestCase {
 
 /// The space bar is always there (a Duo user, 2026-12-14: "sometimes the keyboard doesn't show the space bar").
 final class SpaceBarAlwaysShowsTests: XCTestCase {
-    override func tearDown() { KeyboardView.portraitWidthForTests = nil; KeyboardView.barOn = false; super.tearDown() }
+    // the keyboard's own layout at these widths, whatever screen the tests run on (DuoLayoutTests has the Duo's)
+    override func setUp() { super.setUp(); DuoLayout.screenForTests = CGSize(width: 402, height: 874) }
+    override func tearDown() { KeyboardView.portraitWidthForTests = nil; KeyboardView.barOn = false; DuoLayout.screenForTests = nil; super.tearDown() }
     private func space(_ kb: KeyboardView) -> CGRect? { kb.capFramesForTests.first { $0.kind == .space }?.frame }
     /// Every key inside the view, none on another.
     private func checkKeys(_ kb: KeyboardView, _ what: String) {
@@ -381,7 +391,8 @@ final class SpaceBarRenderTests: XCTestCase {
     func testRenderDuoWidths() {
         KeyboardView.portraitWidthForTests = 669
         KeyboardView.barOn = true
-        defer { KeyboardView.portraitWidthForTests = nil }
+        DuoLayout.screenForTests = CGSize(width: 402, height: 874)
+        defer { KeyboardView.portraitWidthForTests = nil; DuoLayout.screenForTests = nil }
         for (name, W, H) in [("duo_full", 654.4, nil), ("duo_pane", 330, nil), ("duo_unfolding", 654.4, KeyboardView.keyboardHeight(compactHeight: false, width: 466))] as [(String, CGFloat, CGFloat?)] {
             let kb = KeyboardView(frame: CGRect(x: 0, y: 0, width: W, height: H ?? KeyboardView.keyboardHeight(compactHeight: false, width: W)))
             kb.showsGlobe = true

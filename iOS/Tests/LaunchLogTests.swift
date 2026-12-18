@@ -42,6 +42,25 @@ final class LaunchLogTests: XCTestCase {
     }
 
     /// Two keyboard processes can overlap: each line counts for its own pid, not for the last start.
+    func testHangLinesAreCountedButDontTellHowAProcessEnded() {
+        let log = """
+        2026-12-18 10:30:53 S pid=20 boot=900s
+        2026-12-18 10:31:07 C pid=20 +14145ms v=1.0.8(91) ios=27.2.1
+        2026-12-18 10:31:08 H pid=20 stuck at=haptics for=1000ms
+        2026-12-18 10:31:25 H pid=20 back at=haptics after=18176ms
+        2026-12-18 10:31:25 O pid=20 +32321ms n=1 fa=1 mem=14MB
+        2026-12-18 10:31:29 X pid=20 n=1 mem=14MB peak=18MB
+        2026-12-18 10:33:54 S pid=21 boot=900s
+        2026-12-18 10:33:54 C pid=21 +180ms v=1.0.8(91) ios=27.2.1
+        2026-12-18 10:33:55 H pid=21 stuck at=appearing for=1000ms
+        """
+        let s = LaunchLog.summary(log, isRunning: { _ in false })
+        XCTAssertEqual(s.hangs, ["2026-12-18 10:31:08", "2026-12-18 10:33:55"])
+        XCTAssertEqual(s.diedLoading, ["2026-12-18 10:33:54"])   // stopped at its C line, stuck since
+        XCTAssertEqual(s.diedShown, [])                          // pid 20 closed normally after its hang
+        XCTAssertEqual(s.lastStop, "2026-12-18 10:33:54")
+    }
+
     func testInterleavedProcessesKeepTheirOwnLines() {
         let log = """
         2026-12-02 19:40:00 S pid=10 boot=900s

@@ -1,7 +1,8 @@
 import Foundation
 
 /// The keyboard's launch log (D71): when each keyboard process started (S, Keyboard/LaunchMark.m), and when Vikey's
-/// controller loaded (C), showed (O) and closed (X). iOS sometimes kills a new keyboard process inside its own launch
+/// controller loaded (C), showed (O) and closed (X), and when its main thread stopped answering for over a second (H,
+/// Keyboard/HangWatch.swift: the step it was at, then how long it took). iOS sometimes kills a new keyboard process inside its own launch
 /// code, before any Vikey code runs (D70): that process's lines stop at its S line. No typed text, only times,
 /// counts and memory. The keyboard writes into its own Caches (allowed without Full Access) and, with Full Access,
 /// moves the lines into the app group, where the app's hidden menu reads and shares them.
@@ -10,6 +11,8 @@ import Foundation
 ///     2026-12-02 19:43:01 C pid=812 +180ms v=1.0.6(70) ios=27.2.1
 ///     2026-12-02 19:43:02 O pid=812 +420ms n=1 fa=1 mem=31MB
 ///     2026-12-02 19:43:09 X pid=812 n=1 mem=34MB peak=38MB
+///     2026-12-02 19:44:10 H pid=812 stuck at=haptics for=1000ms
+///     2026-12-02 19:44:27 H pid=812 back at=haptics after=18176ms
 enum LaunchLog {
     static let fileName = "launch-log.txt"   // the same name as VK_LAUNCH_FILE in Keyboard/LaunchMark.h
 
@@ -40,6 +43,8 @@ enum LaunchLog {
         /// Processes that stopped at S (iOS's launch), at C (while Vikey loaded) and at O (while the keyboard was up):
         /// the time of each one's last line. It stopped after that; the log can't tell how long after.
         var diedAtLaunch: [String] = [], diedLoading: [String] = [], diedShown: [String] = []
+        /// When a keyboard's main thread got stuck (an H stuck line), however it ended.
+        var hangs: [String] = []
         /// Of those, the one written last (by the log's order, not by comparing local times).
         var lastStop: String?
         var failures: Int { diedAtLaunch.count + diedLoading.count + diedShown.count }
@@ -59,6 +64,10 @@ enum LaunchLog {
                   let pid = Int32(parts[3].dropFirst(4)) else { continue }
             let time = "\(parts[0]) \(parts[1])"
             if kind == "O" { s.openings += 1 }
+            if kind == "H" {   // not how the process ended: its C, O or X line before it says that
+                if parts.count > 4, parts[4] == "stuck" { s.hangs.append(time) }
+                continue
+            }
             if kind == "S" {
                 latest[pid] = blocks.count
                 let bt = parts.first { $0.hasPrefix("bt=") }.flatMap { Int($0.dropFirst(3)) }

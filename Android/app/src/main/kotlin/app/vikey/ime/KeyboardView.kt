@@ -22,7 +22,7 @@ import kotlin.math.max
 
 /** What a key does. */
 sealed class KeyKind {
-    data class Char(val c: String) : KeyKind()     // inserts this (letters stored lowercase; ".com" types every character)
+    data class Char(val c: String) : KeyKind()     // inserts this (letters stored lowercase; a longer string types every character)
     object Shift : KeyKind(); object Backspace : KeyKind(); object Space : KeyKind(); object Return : KeyKind()
     object Globe : KeyKind(); object Language : KeyKind(); object Emoji : KeyKind()
     object Clipboard : KeyKind()   // opens the clipboard history
@@ -171,7 +171,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             "i" to listOf("i", "í", "ì", "ỉ", "ĩ", "ị"), "y" to listOf("y", "ý", "ỳ", "ỷ", "ỹ", "ỵ"), "d" to listOf("d", "đ"),
             "." to listOf(".", "?", "!", "…"), "," to listOf(",", ";", ":"), "-" to listOf("-", "–", "—", "•"), "'" to listOf("'", "’", "‘", "`"), "\"" to listOf("\"", "“", "”", "„", "«", "»"),
             "!" to listOf("!", "¡"), "?" to listOf("?", "¿"), "$" to listOf("$", "₫", "€", "£", "¥", "₩", "¢"), "0" to listOf("0", "°"), "&" to listOf("&", "§"),
-            "/" to listOf("/", "\\"), "%" to listOf("%", "‰"), ".com" to listOf(".com", ".vn", ".net", ".org", ".edu", ".io"),
+            "/" to listOf("/", "\\"), "%" to listOf("%", "‰"),
         )
     }
 
@@ -234,6 +234,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun chars(s: String) = s.map { KeyKind.Char(it.toString()) as KeyKind }
         // like Gboard and Raycast: punctuation on each side of the space bar (emoji, globe and VI/EN are in the top bar).
         // Email fields get @, web fields (Android's address bars also take searches) get /.
+        // Upstream's D77 (2026-12-17) gives email and web fields the usual row; this fork keeps @ and / there: its
+        // emoji key is in the top bar, so the row loses nothing, and . is beside the space bar in every field.
         val left = when {
             layer == Layer.LETTERS && fieldType == Field.EMAIL -> "@"
             layer == Layer.LETTERS && fieldType == Field.URL -> "/"
@@ -668,7 +670,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val sp = keys.firstOrNull { it.kind == KeyKind.Space }
             if (sp != null && y < sp.frame.top && x >= sp.frame.left && x <= sp.frame.right && wordEnds?.invoke(k.c) == true) return sp
         }
-        // only on a letter key: the email/web . @ / .com keys on this page are never swapped for a letter (Tony: . gave n)
+        // only on a letter key: a symbol is never swapped for a letter (Tony: . gave n)
         if (k is KeyKind.Char && k.c.length == 1 && k.c[0].isLetter() && layer == Layer.LETTERS && !keyRects.isEmpty) wordContext?.invoke()?.let { (prefix, vi) ->
             Driver.pickLetter(x / d, y / d, prefix.lowercase(), vi, keyRects)?.let { pc -> letterKeys[pc]?.let { return it } }
         }

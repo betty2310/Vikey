@@ -21,6 +21,8 @@ enum VKSettings {
         static let diagnostics = "KeyboardDiagnostics"
         static let suggestions = "Suggestions"
         static let autoCorrect = "AutoCorrect"
+        static let glassKeys = "GlassKeys"   // iOS 26+: Liquid Glass keys
+        static let dictation = "Dictation"   // the mic in the strip (Dictation.swift)
         /// The app's secret debug menu: "review:<time>" or "bug:<time>" shows that nudge the next time the keyboard opens.
         static let debugNudge = "DebugNudge"
     }
@@ -29,7 +31,7 @@ enum VKSettings {
         Key.autoSwitch: true, Key.pauseAfterManual: true, Key.modernOrthography: true, Key.telexStyle: 0, Key.spelling: true,
         Key.restoreIfInvalid: true, Key.englishForWebFields: true,
         Key.autoCapitalize: true, Key.doubleSpacePeriod: true, Key.haptics: true, Key.diagnostics: false,
-        Key.suggestions: true, Key.autoCorrect: true,
+        Key.suggestions: true, Key.autoCorrect: true, Key.glassKeys: false, Key.dictation: false,
     ]
 
     static func register() { defaults.register(defaults: defaultValues) }

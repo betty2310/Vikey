@@ -17,6 +17,262 @@
         }
       }
     },
+    "Còn %lld/%lld phút": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld min left"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn %lld/%lld phút"
+          }
+        }
+      }
+    },
+    "Dùng khoá OpenAI của bạn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use your own OpenAI key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng khoá OpenAI của bạn"
+          }
+        }
+      }
+    },
+    "Dùng khoá của bạn: không tính phút Vikey Voice. Mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using your key: no Vikey Voice minutes are used. OpenAI's %@ model, about $0.017 per minute of speech, billed to your OpenAI account."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng khoá của bạn: không tính phút Vikey Voice. Mô hình %@ của OpenAI, khoảng 0,017 USD mỗi phút nói, tính vào tài khoản OpenAI của bạn."
+          }
+        }
+      }
+    },
+    "Gói năm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yearly plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói năm"
+          }
+        }
+      }
+    },
+    "Gói tháng": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monthly plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói tháng"
+          }
+        }
+      }
+    },
+    "Gói tuần": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói tuần"
+          }
+        }
+      }
+    },
+    "Hết phút Vikey Voice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of Vikey Voice minutes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hết phút Vikey Voice"
+          }
+        }
+      }
+    },
+    "Hết phút Vikey Voice. Mở Vikey để mua thêm.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of Vikey Voice minutes. Open Vikey to get more."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hết phút Vikey Voice. Mở Vikey để mua thêm."
+          }
+        }
+      }
+    },
+    "Khoá OpenAI (không bắt buộc)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI key (optional)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá OpenAI (không bắt buộc)"
+          }
+        }
+      }
+    },
+    "Khoá OpenAI của bạn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your OpenAI key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá OpenAI của bạn"
+          }
+        }
+      }
+    },
+    "Miễn phí": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miễn phí"
+          }
+        }
+      }
+    },
+    "Mua gói để nói tiếp.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get a plan to keep talking."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mua gói để nói tiếp."
+          }
+        }
+      }
+    },
+    "Mua thêm phút": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get more minutes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mua thêm phút"
+          }
+        }
+      }
+    },
+    "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speak Vietnamese or English and the text appears right on the keyboard."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nói tiếng Việt hoặc tiếng Anh, chữ hiện ngay trên bàn phím."
+          }
+        }
+      }
+    },
+    "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở), rồi quay lại ứng dụng bạn đang gõ. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi đi từ lúc bạn chạm micro tới lúc bấm Xong.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mic button on the keyboard's suggestion bar. The first time, Vikey opens the app to turn the microphone on (iOS only lets an open app turn it on), then goes back to the app you're typing in. After that the microphone stays ready for 5 minutes, no need to open Vikey again. Needs Full Access. Audio is only sent from when you tap the mic until you tap Done."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nút micro trên thanh gợi ý của bàn phím. Lần đầu, Vikey mở ứng dụng để bật micro (iOS chỉ cho ứng dụng bật micro khi đang mở), rồi quay lại ứng dụng bạn đang gõ. Sau đó micro sẵn sàng 5 phút, không cần mở lại. Cần Truy cập đầy đủ. Âm thanh chỉ được gửi đi từ lúc bạn chạm micro tới lúc bấm Xong."
+          }
+        }
+      }
+    },
+    "Phút mới từ %@. Mua gói để nói tiếp ngay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New minutes from %@. Get a plan to keep talking now."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phút mới từ %@. Mua gói để nói tiếp ngay."
+          }
+        }
+      }
+    },
     "Thêm bàn phím Vikey trong Cài đặt": {
       "localizations": {
         "en": {
@@ -65,18 +321,18 @@
         }
       }
     },
-    "Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ": {
+    "Chạm vào đây, chọn Vikey bằng %@ rồi gõ": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap here, pick Vikey with 🌐, and type"
+            "value": "Tap here, pick Vikey with %@, and type"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ"
+            "value": "Chạm vào đây, chọn Vikey bằng %@ rồi gõ"
           }
         }
       }
@@ -157,6 +413,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gõ tiếng Việt"
+          }
+        }
+      }
+    },
+    "Vikey Voice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice"
+          }
+        }
+      }
+    },
+    "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice sends your audio through Vikey's server to OpenAI to turn it into text, and doesn't keep it."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Voice gửi âm thanh qua máy chủ của Vikey tới OpenAI để chuyển thành chữ, không lưu lại."
+          }
+        }
+      }
+    },
+    "Vuốt sang phải ở cạnh dưới để quay lại": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe right along the bottom edge to go back"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuốt sang phải ở cạnh dưới để quay lại"
+          }
+        }
+      }
+    },
+    "Xem các gói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See plans"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem các gói"
           }
         }
       }
@@ -269,22 +589,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chữ đầu tiên của câu được viết hoa, như bàn phím của iPhone."
-          }
-        }
-      }
-    },
-    "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Vikey chỉ dùng quyền này để rung, không bao giờ gửi gì ra khỏi máy.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A light tap on every key, like the iPhone keyboard. Needs Allow Full Access: Settings › Vikey › Keyboards. Vikey only uses it for haptics and never sends anything off your phone."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Vikey chỉ dùng quyền này để rung, không bao giờ gửi gì ra khỏi máy."
           }
         }
       }
@@ -641,22 +945,6 @@
         }
       }
     },
-    "Bật Cho phép Truy cập đầy đủ để rung khi gõ (không bắt buộc)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on Allow Full Access for haptics (optional)"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bật Cho phép Truy cập đầy đủ để rung khi gõ (không bắt buộc)"
-          }
-        }
-      }
-    },
     "Mở Cài đặt": {
       "localizations": {
         "en": {
@@ -685,22 +973,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đã thêm Vikey"
-          }
-        }
-      }
-    },
-    "Vikey chỉ dùng Truy cập đầy đủ để rung khi gõ phím. Bàn phím không kết nối mạng, những gì bạn gõ không rời khỏi máy.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vikey only uses Full Access for haptics. The keyboard never uses the network; what you type stays on your phone."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vikey chỉ dùng Truy cập đầy đủ để rung khi gõ phím. Bàn phím không kết nối mạng, những gì bạn gõ không rời khỏi máy."
           }
         }
       }
@@ -1041,6 +1313,38 @@
         }
       }
     },
+    "Phím kính": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glass keys"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phím kính"
+          }
+        }
+      }
+    },
+    "Các phím trong như kính (Liquid Glass), như các nút của iOS 26. Tắt đi để dùng phím trắng như bàn phím của iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys are clear like glass (Liquid Glass), like iOS 26's buttons. Turn it off for white keys like the iPhone keyboard."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các phím trong như kính (Liquid Glass), như các nút của iOS 26. Tắt đi để dùng phím trắng như bàn phím của iPhone."
+          }
+        }
+      }
+    },
     "Rung khi gõ": {
       "localizations": {
         "en": {
@@ -1105,18 +1409,18 @@
         }
       }
     },
-    "Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".": {
+    "Chạm vào ô bên dưới, giữ %@ để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the box below, hold 🌐 to pick Vikey, then try typing \"tooi ddi meeting nhes\"."
+            "value": "Tap the box below, hold %@ to pick Vikey, then try typing \"tooi ddi meeting nhes\"."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\"."
+            "value": "Chạm vào ô bên dưới, giữ %@ để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\"."
           }
         }
       }
@@ -1243,18 +1547,18 @@
         }
       }
     },
-    "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện": {
+    "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện · %lld lần treo": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld openings · %lld stopped by iOS at launch · %lld stopped while loading · %lld stopped while shown"
+            "value": "%lld openings · %lld stopped by iOS at launch · %lld stopped while loading · %lld stopped while shown · %lld hung"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện"
+            "value": "%lld lần mở · %lld lần iOS dừng lúc khởi động · %lld lần dừng khi đang tải · %lld lần dừng khi đang hiện · %lld lần treo"
           }
         }
       }
@@ -1287,6 +1591,598 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lần dừng gần nhất: sau %@"
+          }
+        }
+      }
+    },
+    "Bật Cho phép Truy cập đầy đủ để rung khi gõ và nhập bằng giọng nói (không bắt buộc)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Allow Full Access for haptics and voice typing (optional)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bật Cho phép Truy cập đầy đủ để rung khi gõ và nhập bằng giọng nói (không bắt buộc)"
+          }
+        }
+      }
+    },
+    "Bật Micro cho Vikey trong Cài đặt, rồi chạm micro trên bàn phím lần nữa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Microphone for Vikey in Settings, then tap the mic on the keyboard again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bật Micro cho Vikey trong Cài đặt, rồi chạm micro trên bàn phím lần nữa."
+          }
+        }
+      }
+    },
+    "Chưa có khoá OpenAI. Thêm khoá trong ứng dụng Vikey.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No OpenAI key yet. Add one in the Vikey app."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có khoá OpenAI. Thêm khoá trong ứng dụng Vikey."
+          }
+        }
+      }
+    },
+    "Chưa nghe được": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't Listen"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa nghe được"
+          }
+        }
+      }
+    },
+    "Giọng nói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giọng nói"
+          }
+        }
+      }
+    },
+    "Huỷ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Huỷ"
+          }
+        }
+      }
+    },
+    "Khoá OpenAI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI Key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá OpenAI"
+          }
+        }
+      }
+    },
+    "Khoá OpenAI không đúng. Kiểm tra lại trong ứng dụng Vikey.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The OpenAI key didn't work. Check it in the Vikey app."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá OpenAI không đúng. Kiểm tra lại trong ứng dụng Vikey."
+          }
+        }
+      }
+    },
+    "Khoá không đúng. Kiểm tra lại rồi dán lần nữa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That key didn't work. Check it and paste it again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoá không đúng. Kiểm tra lại rồi dán lần nữa."
+          }
+        }
+      }
+    },
+    "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach OpenAI. Check your connection and try again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kết nối được OpenAI. Kiểm tra mạng rồi thử lại."
+          }
+        }
+      }
+    },
+    "Lưu khoá": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu khoá"
+          }
+        }
+      }
+    },
+    "Lưu và bắt đầu nói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save and Start Speaking"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu và bắt đầu nói"
+          }
+        }
+      }
+    },
+    "Micro đang sẵn sàng": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic Is Ready"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro đang sẵn sàng"
+          }
+        }
+      }
+    },
+    "Nhập bằng giọng nói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice Typing"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập bằng giọng nói"
+          }
+        }
+      }
+    },
+    "OpenAI báo lỗi: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI error: %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI báo lỗi: %@"
+          }
+        }
+      }
+    },
+    "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Bàn phím không bao giờ gửi chữ bạn gõ ra khỏi máy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A light tap on every key, like the iPhone keyboard. Needs Allow Full Access: Settings › Vikey › Keyboards. The keyboard never sends what you type off your phone."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rung nhẹ mỗi khi chạm phím, như bàn phím của iPhone. Cần bật Cho phép Truy cập đầy đủ: Cài đặt › Vikey › Bàn phím. Bàn phím không bao giờ gửi chữ bạn gõ ra khỏi máy."
+          }
+        }
+      }
+    },
+    "Thêm khoá OpenAI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Your OpenAI Key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm khoá OpenAI"
+          }
+        }
+      }
+    },
+    "Thử lại": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thử lại"
+          }
+        }
+      }
+    },
+    "Tắt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt"
+          }
+        }
+      }
+    },
+    "Đang nghe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang nghe"
+          }
+        }
+      }
+    },
+    "Micro đang bật": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic On"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro đang bật"
+          }
+        }
+      }
+    },
+    "Tự tắt lúc %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns off at %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự tắt lúc %@"
+          }
+        }
+      }
+    },
+    "Tắt micro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Mic"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt micro"
+          }
+        }
+      }
+    },
+    "Vikey chưa được dùng micro. Bật trong Cài đặt › Vikey.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey can't use the microphone. Turn it on in Settings › Vikey."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey chưa được dùng micro. Bật trong Cài đặt › Vikey."
+          }
+        }
+      }
+    },
+    "Vikey cần dùng micro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey Needs the Microphone"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey cần dùng micro"
+          }
+        }
+      }
+    },
+    "Vikey dùng Truy cập đầy đủ để rung khi gõ phím và để nhập bằng giọng nói. Bàn phím không kết nối mạng, những gì bạn gõ không rời khỏi máy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey uses Full Access for haptics and voice typing. The keyboard never uses the network; what you type stays on your phone."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey dùng Truy cập đầy đủ để rung khi gõ phím và để nhập bằng giọng nói. Bàn phím không kết nối mạng, những gì bạn gõ không rời khỏi máy."
+          }
+        }
+      }
+    },
+    "Vikey dùng khoá OpenAI API của bạn để chuyển giọng nói thành chữ. Tạo khoá tại platform.openai.com › API keys.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey uses your OpenAI API key to turn speech into text. Create a key at platform.openai.com › API keys."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vikey dùng khoá OpenAI API của bạn để chuyển giọng nói thành chữ. Tạo khoá tại platform.openai.com › API keys."
+          }
+        }
+      }
+    },
+    "Xoá khoá": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Key"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá khoá"
+          }
+        }
+      }
+    },
+    "sk-…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sk-…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sk-…"
+          }
+        }
+      }
+    },
+    "Đang kết nối…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang kết nối…"
+          }
+        }
+      }
+    },
+    "Đã lưu khoá.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key saved."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu khoá."
+          }
+        }
+      }
+    },
+    "Đóng": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng"
+          }
+        }
+      }
+    },
+    "Micro đã tắt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic Off"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro đã tắt"
+          }
+        }
+      }
+    },
+    "Chạm micro trên bàn phím để nói.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the mic on the keyboard to speak."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạm micro trên bàn phím để nói."
+          }
+        }
+      }
+    },
+    "Micro đã sẵn sàng": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone is ready"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micro đã sẵn sàng"
+          }
+        }
+      }
+    },
+    "Quay lại ứng dụng trước để bắt đầu nói.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back to the previous app to start talking."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quay lại ứng dụng trước để bắt đầu nói."
+          }
+        }
+      }
+    },
+    "Đổi gói": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change plan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi gói"
           }
         }
       }
