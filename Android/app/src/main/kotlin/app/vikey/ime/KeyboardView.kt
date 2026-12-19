@@ -226,8 +226,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val inkBounds = android.graphics.Rect()
     private val path = Path()
     private val icons = HashMap<Int, Drawable>()
-    /** iOS .semibold (600); Roboto has it from Android 9, medium before. */
-    private val semibold: Typeface = if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private var lastX = 0f; private var lastY = 0f
 
     init { rebuild() }
@@ -471,7 +469,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Return -> if (returnIsDone) null to R.drawable.ic_check else if (returnTitle == null) null to R.drawable.ic_return else returnTitle to null
         KeyKind.Globe -> null to R.drawable.ic_globe
         KeyKind.Emoji -> null to R.drawable.ic_emoji
-        KeyKind.Language -> languageShort to null
+        KeyKind.Language -> null to (if (languageShort == "VI") R.drawable.ic_language_vi else R.drawable.ic_language_en)
         KeyKind.Clipboard -> null to R.drawable.ic_clipboard
         KeyKind.Phrases -> null to R.drawable.ic_phrases
         KeyKind.Tools -> null to R.drawable.ic_grid
@@ -483,17 +481,31 @@ class KeyboardView(ctx: Context) : View(ctx) {
         var (t, ic) = label(k.kind)
         if (cursorMode && k.kind is KeyKind.Char) t = ""   // the system keyboard blanks the keys in cursor mode
         if (ic != null) {
-            val dr = icon(ic); dr.setTint(tint)
-            val sz = (19 * d * (if (isTool(k.kind) || k.kind == KeyKind.Tools) 1.1f else 1.25f)).toInt()
+            val dr = icon(ic)
+            val sz = when {
+                k.kind == KeyKind.Language -> dr.intrinsicWidth
+                isTool(k.kind) || k.kind == KeyKind.Tools -> (19 * d * 1.1f).toInt()
+                else -> (19 * d * 1.25f).toInt()
+            }
             val cx = k.frame.centerX().toInt(); val cy = k.frame.centerY().toInt()
-            dr.setBounds(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2); dr.draw(c)
+            dr.setBounds(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2)
+            if (k.kind == KeyKind.Language && languageChange.isRunning) {
+                val progress = languageChange.animatedFraction
+                dr.setTint(androidx.core.graphics.ColorUtils.blendARGB(brand, tint, progress))
+                c.save()
+                c.translate(0f, (if (languageShort == "VI") -6 else 6) * d * (1 - progress))
+                dr.draw(c)
+                c.restore()
+            } else {
+                dr.setTint(tint)
+                dr.draw(c)
+            }
             return
         }
         if (t.isNullOrEmpty()) return
         text.color = tint
         when (val kind = k.kind) {
             is KeyKind.Char -> { text.typeface = Typeface.DEFAULT; text.textSize = (if (kind.c.length > 1) 16f else if (layer == Layer.NUMPAD) 26f else if (layer == Layer.LETTERS) 23f else 22f) * d }
-            KeyKind.Language -> { text.typeface = semibold; text.textSize = 15 * d }
             KeyKind.Paste -> {   // one line of the copy, shortened to the chip
                 text.typeface = Typeface.DEFAULT; text.textSize = 14 * d; text.color = fg
                 var line = t.replace(Regex("\\s+"), " ").trim()
@@ -505,11 +517,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
             else -> { text.typeface = Typeface.DEFAULT; text.textSize = 16 * d }
         }
         var y = k.frame.centerY() - (text.descent() + text.ascent()) / 2 - d
-        if (k.kind == KeyKind.Language && languageChange.isRunning) {
-            val progress = languageChange.animatedFraction
-            text.color = androidx.core.graphics.ColorUtils.blendARGB(brand, tint, progress)
-            y += (if (t == "VI") -6 else 6) * d * (1 - progress)
-        }
         // , and . beside the space bar: on the baseline they sat at the key's bottom edge; centre their ink, a little low
         if (k.kind is KeyKind.Char && (t == "," || t == ".") && k.frame.top >= (keys.firstOrNull { it.kind == KeyKind.Space }?.frame?.top ?: Float.MAX_VALUE)) {
             text.getTextBounds(t, 0, 1, inkBounds)
