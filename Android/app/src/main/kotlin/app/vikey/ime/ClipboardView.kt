@@ -63,7 +63,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
 
     private val fg get() = if (dark) Color.WHITE else Color.BLACK
     private val secondary get() = if (dark) Color.rgb(150, 150, 158) else Color.rgb(110, 110, 118)
-    private val card get() = if (dark) Color.rgb(48, 48, 53) else Color.WHITE
+    private val card get() = KeyboardView.keyColor(dark)   // the keys' fill on the charcoal panel
     private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
 
     init {
@@ -150,7 +150,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     /** A button under a held card (Pin, Delete). */
     private fun action(label: String, color: Int, f: () -> Unit) = TextView(context).apply {
         text = label; setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER; background = rounded(if (dark) Color.rgb(32, 32, 36) else Color.rgb(236, 237, 241), 8f)
+        gravity = Gravity.CENTER; background = rounded(KeyboardView.panelColor(dark), 8f)
         setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt()); setOnClickListener { openCard = null; f() }
     }
 
@@ -167,7 +167,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))   // a long name ends in "…" and never hides the shortcut
         if (p.shortcut.isNotEmpty()) head.addView(TextView(context).apply {
             text = p.shortcut; setTextColor(brand); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); typeface = Typeface.MONOSPACE
-            background = rounded(if (dark) Color.rgb(32, 32, 36) else Color.rgb(236, 237, 241), 6f)
+            background = rounded(KeyboardView.panelColor(dark), 6f)
             setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0)
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * d).toInt() })
         if (p.name.isNotEmpty() || p.shortcut.isNotEmpty()) box.addView(head)

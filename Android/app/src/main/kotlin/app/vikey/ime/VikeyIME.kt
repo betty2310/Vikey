@@ -253,7 +253,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             if (i.hasExtra("tapmodel")) KeyboardView.tapModelOn = i.getBooleanExtra("tapmodel", true)
             if (i.hasExtra("nudgeEnglish")) NudgeView.englishForTests = i.getBooleanExtra("nudgeEnglish", false)
             if (i.hasExtra("nudge") && ::keyboard.isInitialized) Nudges.Kind.of(i.getStringExtra("nudge")!!)?.let { keyboard.showNudge(it) }
-            if (i.hasExtra("intro") && ::keyboard.isInitialized) keyboard.mark.playIntro()
             if (i.getBooleanExtra("gc", false)) { Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc(); resultCode = 7 }   // memtest.py checks the 7
             if (i.getBooleanExtra("bench", false) &&SuggestLM.readyEN && SuggestLM.readyVI) {   // the models' cost on this device
                 fun ms(f: () -> Unit): Double { val t0 = SystemClock.elapsedRealtimeNanos(); f(); return (SystemClock.elapsedRealtimeNanos() - t0) / 1e6 }
@@ -364,7 +363,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         keyboard.resetTouches()   // a touch cut off when the keyboard last went away must not hold on to a key
-        if (!shown) keyboard.animatesLanguage = false   // the corner takes the saved language without unfurling it
+        if (!shown) keyboard.animatesLanguage = false
         emojiView?.let { if (it.visibility == View.VISIBLE) emojiClose() }
         clipView?.let { if (it.visibility == View.VISIBLE) clipClose() }
         if (KeyboardView.searchTop != null && emojiView?.searching != true) { KeyboardView.searchTop = null; applyHeight() }
@@ -389,7 +388,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (Build.VERSION.SDK_INT < 30) return null
         val d = resources.displayMetrics.density
         val dark = isDark
-        val pill = if (dark) android.graphics.Color.rgb(48, 48, 53) else android.graphics.Color.WHITE
+        val pill = KeyboardView.keyColor(dark)   // like the top bar's pills
         val text = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         val sub = if (dark) android.graphics.Color.rgb(170, 170, 176) else android.graphics.Color.rgb(90, 90, 98)
         val chip = androidx.autofill.inline.common.ViewStyle.Builder()
@@ -492,8 +491,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         emails.forget(cell.text); keyboard.suggestions = emptyList(); scheduleSuggestions()
     }
 
-    /** The keyboard is up: the corner element's opening, the suggestion models paged in (the strip uses them from then
-     *  on, D64), a nudge if one is due. */
+    /** Warm up the suggestion models (D64) and schedule a nudge if one is due. */
     private var shown = false
     override fun onWindowShown() {
         super.onWindowShown()
@@ -501,8 +499,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (!::keyboard.isInitialized) return
         keyboard.animatesLanguage = true
         SuggestLM.warmUp(vietnameseFirst = driver.language == 1) { scheduleSuggestions() }
-        keyboard.playMarkIntro()
-        if (!showDebugNudge()) nudgeSoon(after = 2.3)   // after the mark's intro
+        if (!showDebugNudge()) nudgeSoon(after = 2.3)
     }
 
     /** The keyboard went away: the models' pages may be dropped before it's back, so the next opening reads them again
@@ -1327,7 +1324,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         p == "com.android.vending"
     } catch (_: Exception) { false }
 
-    /** The app's hidden menu asked for a nudge (Settings.DEBUG_NUDGE, "review:<time>"): shown once, after the mark's intro. */
+    /** The app's hidden menu asked for a nudge (Settings.DEBUG_NUDGE, "review:<time>"): shown once. */
     private fun showDebugNudge(): Boolean {
         val p = Settings.prefs(this)
         val v = p.getString(Settings.DEBUG_NUDGE, null) ?: return false

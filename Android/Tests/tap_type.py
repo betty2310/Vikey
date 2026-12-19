@@ -10,9 +10,7 @@ def ime_top(fallback=1655):
     m = re.search(r"InputMethod\}.*?frame=\[0,(\d+)\]\[1080,2400\]", out, re.S)
     return int(m.group(1)) if m else fallback
 def layout(bar_on=True, globe=True):
-    """Key centres in px, relative to the IME window's top. Mirrors KeyboardView.layoutKeys (iOS 26.5 geometry in dp:
-    the side margin and gaps fixed, function keys growing with the width; the VI/EN element in the strip's corner when
-    the strip is on)."""
+    """Key centres in px relative to the IME window's top. Mirrors KeyboardView.layoutKeys for a normal text field."""
     d = DENS; Wd = W / d
     def lerp(a, b): return a + (Wd - 402) * (b - a) / 38
     side = 6.67; gap = 6; key = (Wd - 2 * side - 9 * gap) / 10
@@ -27,15 +25,14 @@ def layout(bar_on=True, globe=True):
     rows["\x10shift"] = pt(side + fn / 2, 2); rows["\b"] = pt(Wd - side - fn / 2, 2)
     x0 = side + (key + gap) * 1.5
     for i, c in enumerate("zxcvbnm"): rows[c] = pt(x0 + i * (key + gap) + key / 2, 2)
-    # bottom row: 123 , space . return (emoji, globe and VI/EN are in the top bar, which is always there)
-    small = key; edge = (lerp(43.33, 48) + lerp(93, 102.33)) / 2   # 123 and return share one width: the space bar is centred; , and . are letter-wide
-    rows["\x10layer"] = pt(side + edge / 2, 3); rows[","] = pt(side + edge + gap + small / 2, 3)
-    x = side + edge + gap + small + gap; space_w = Wd - side - edge - gap - x - (small + gap)
-    rows[" "] = pt(x + space_w / 2, 3); rows["."] = pt(x + space_w + gap + small / 2, 3); rows["\n"] = pt(Wd - side - edge / 2, 3)
-    rows["\x01"] = ((side + 42) * d, (side + 19) * d)   # the language switch (LANG_TOP_W 84, PILL_H 38)
-    # the top bar's tools when it shows no words: clipboard, phrases, emoji, globe share the room right of the corner
+    # 123, VI/EN, comma, space, Return. A literal dot uses the 123 layer.
+    rows["\x10layer"] = pt(side + fn / 2, 3)
+    rows["\x01"] = pt(side + fn + gap + fn / 2, 3)
+    rows[","] = pt(side + 2 * (fn + gap) + key / 2, 3)
+    rows[" "] = pt((Wd + key + gap) / 2, 3)
+    rows["\n"] = pt(Wd - side - fn - gap / 2, 3)
     tools = ["\x10clipboard", "\x10phrases", "\x10emoji"] + (["\x10globe"] if globe else [])
-    tx = side + 84 + gap; n = len(tools); tw = (Wd - side - tx - (n - 1) * gap) / n
+    tx = side; n = len(tools); tw = (Wd - side - tx - (n - 1) * gap) / n
     for i, name in enumerate(tools): rows[name] = ((tx + i * (tw + gap) + tw / 2) * d, (side + 19) * d)
     # number layer: row0 digits, row2 .,?!' five wide keys between the function keys
     for i, c in enumerate("1234567890"): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 0)
@@ -45,8 +42,7 @@ def layout(bar_on=True, globe=True):
     rows["\x10sym"] = pt(side + fn / 2, 2)   # #+= on the numbers layer (123 on the symbols layer)
     for i, c in enumerate("[]{}#%^*+="): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("_\\|~<>€£¥•"): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 1)
-    # the strip's three cells (right of the corner element, centred on it)
-    bx = side + 84 + 6; bw = (Wd - side - 44 - bx) / 3; by = side + 19   # the grid (40 + 4) sits right of the words
+    bx = side; bw = (Wd - side - 44 - bx) / 3; by = side + 19   # the grid (40 + 4) sits right of the words
     for i in range(3): rows["\x10cell%d" % i] = ((bx + bw * (i + 0.5)) * d, by * d)
     return rows
 # long-press alternates (KeyboardView.alternateTable): accented letter -> (base key, index)

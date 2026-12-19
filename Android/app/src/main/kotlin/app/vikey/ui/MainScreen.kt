@@ -223,7 +223,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                     HorizontalDivider(Modifier.padding(start = 16.dp))
                 }
-                // the keyboard's nudges, shown the next time the keyboard opens (after the mark's intro)
+                // The keyboard shows the nudge the next time it opens.
                 fun sendNudge(k: String) { prefs.edit().putString(Settings.DEBUG_NUDGE, "$k:${System.currentTimeMillis() / 1000.0}").apply(); debugSent = k }
                 LinkRow(stringResource(R.string.show_review_nudge), icon = { Icon(Icons.Outlined.StarOutline, null, tint = brand) }) { sendNudge("review") }
                 Row(Modifier.fillMaxWidth().clickable { debugMenu = false; prefs.edit().putBoolean("debugMenu", false).apply() }.padding(16.dp)) {

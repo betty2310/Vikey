@@ -20,8 +20,8 @@ import kotlin.math.sqrt
 
 /**
  * A nudge in the empty suggestion strip: a few words, then an action button, and an ✕. Port of iOS/Keyboard/Nudge.swift
- * (Tony, 2026-11-07): "Thích Vikey? [★ Gửi đánh giá]" invites a review (the bug report's "Gặp lỗi?" went, 2026-12-13). It opens
- * like the corner mark: the capsule springs out, the button's symbol pops in with a turn, the words rise one after
+ * (Tony, 2026-11-07): "Thích Vikey? [★ Gửi đánh giá]" invites a review (the bug report's "Gặp lỗi?" went, 2026-12-13).
+ * The capsule springs out, the button's symbol pops in with a turn, the words rise one after
  * another; ✕ folds it back. Drawn on the keyboard's canvas; KeyboardView routes the strip's touches to it.
  */
 class NudgeView(private val view: View, private val ctx: Context, private val d: Float) {
