@@ -9,7 +9,11 @@
     <string name="ret_next">Tiếp</string>
     <string name="clip_title">Bộ nhớ tạm</string>
     <string name="clip_usage">%1$d · %2$s / %3$s</string>
-    <string name="clip_empty">Chữ bạn sao chép sẽ hiện ở đây và được giữ đến khi lịch sử vượt 10 MB.</string>
+    <string name="clip_empty">Chữ và ảnh bạn sao chép sẽ hiện ở đây. Chữ được giữ đến khi vượt 10 MB, ảnh đến khi vượt 30 MB.</string>
+    <string name="clip_image">Ảnh đã sao chép</string>
+    <string name="clip_image_usage">%1$d ảnh · %2$s / %3$s</string>
+    <string name="clip_image_usage_one">%1$d ảnh · %2$s / %3$s</string>
+    <string name="clip_image_note">Ô này không nhận ảnh. Ảnh chỉ dán được ở nơi ứng dụng cho phép, như ô chat trong Tin nhắn.</string>
     <string name="clip_pin">Ghim</string>
     <string name="clip_unpin">Bỏ ghim</string>
     <string name="clip_delete">Xoá</string>

@@ -5,11 +5,13 @@
     <cloud-backup>
         <exclude domain="file" path="clipboard-history.bin" />
         <exclude domain="file" path="clipboard-history.bin.tmp" />
+        <exclude domain="file" path="clip-images" />
         <exclude domain="sharedpref" path="private.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="clipboard-history.bin" />
         <exclude domain="file" path="clipboard-history.bin.tmp" />
+        <exclude domain="file" path="clip-images" />
         <exclude domain="sharedpref" path="private.xml" />
     </device-transfer>
 </data-extraction-rules>

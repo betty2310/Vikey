@@ -11,7 +11,11 @@
     <string name="ret_next">next</string>
     <string name="clip_title">Clipboard</string>
     <string name="clip_usage">%1$d · %2$s of %3$s</string>
-    <string name="clip_empty">Text you copy shows here and stays until the history passes 10 MB.</string>
+    <string name="clip_empty">Text and images you copy show here. Text stays until it passes 10 MB, images until they pass 30 MB.</string>
+    <string name="clip_image">Copied image</string>
+    <string name="clip_image_usage">%1$d images · %2$s of %3$s</string>
+    <string name="clip_image_usage_one">%1$d image · %2$s of %3$s</string>
+    <string name="clip_image_note">This field does not accept images. Images paste only where the app accepts them, such as a chat in Messages.</string>
     <string name="clip_pin">Pin</string>
     <string name="clip_unpin">Unpin</string>
     <string name="clip_delete">Delete</string>

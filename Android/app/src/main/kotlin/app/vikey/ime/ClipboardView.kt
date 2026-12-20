@@ -18,9 +18,9 @@ import app.vikey.R
 
 /**
  * The panel in place of the keys, with two tabs. Phrases (PhraseBook): one to a row, in the user's order; a tap types
- * it, a long press shows Delete. Clipboard history (like Gboard's): pinned copies first, then the others, newest
- * first, two to a row; a tap pastes, a long press shows Pin and Delete. The Clipboard header shows how much of the
- * 10 MB the history uses.
+ * it, a long press shows Delete. Clipboard history (like Gboard's): copied text and images, pinned copies first, then
+ * the others, newest first, two to a row; a tap pastes, a long press shows Pin and Delete. The Clipboard header shows
+ * how much of the 10 MB (text) and the 30 MB (images) the history uses.
  */
 @SuppressLint("ViewConstructor")
 class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayout(ctx) {
@@ -33,6 +33,9 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         fun phraseDelete(p: Phrase)
         fun phraseNew()
         fun clipSaveAsPhrase(text: String)
+        fun imagePaste(image: ClipboardImages.Image)
+        fun imagePin(image: ClipboardImages.Image, pinned: Boolean)
+        fun imageDelete(image: ClipboardImages.Image)
     }
 
     enum class Tab { PHRASES, CLIPBOARD }
@@ -40,6 +43,11 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     companion object {
         /** Cards drawn at most: the history can hold many thousand small copies. */
         const val SHOWN = 200
+        /** Thumbnails, decoded off the main thread and kept for the next opening (about 12 MB at most). */
+        private val thumbs = object : android.util.LruCache<String, android.graphics.Bitmap>(12 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+        }
+        private val decoder = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 
     var listener: Listener? = null
@@ -56,6 +64,15 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     /** The card whose actions show: a copy's text, or "\u0000" + a phrase's index. */
     private var openCard: String? = null
     private var shown: List<ClipboardHistory.Entry> = emptyList()
+    private var images: List<ClipboardImages.Image> = emptyList()
+    /** Where an image's private copy is (VikeyIME's ClipboardImages). */
+    var imageFile: (ClipboardImages.Image) -> java.io.File = { java.io.File(it.name) }
+    /** False: the field takes no images, so their cards are dimmed and a note says why. */
+    var imagesTaken = true
+        set(v) { if (field != v) { field = v; render() } }
+    private val imageCardViews = ArrayList<Pair<String, View>>()
+    /** The image cards on screen (debug builds' live checks). */
+    fun imageCards(): List<Pair<String, View>> = imageCardViews
     private var bytes = 0L
     private var phrases: List<Phrase> = emptyList()
     var tab = Tab.CLIPBOARD
@@ -77,7 +94,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             t.setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
             t.setOnClickListener { tab = which }
         }
-        usage.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        usage.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); usage.gravity = Gravity.END; usage.maxLines = 2   // text, then images
         newPhrase.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); newPhrase.typeface = Typeface.DEFAULT_BOLD
         newPhrase.setPadding((8 * d).toInt(), (8 * d).toInt(), 0, (8 * d).toInt()); newPhrase.setOnClickListener { listener?.phraseNew() }
         header.addView(back, LayoutParams((40 * d).toInt(), (40 * d).toInt()))
@@ -91,9 +108,10 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         list.setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (6 * d).toInt())
     }
 
-    fun show(entries: List<ClipboardHistory.Entry>, bytes: Long) {
-        shown = entries; this.bytes = bytes
-        if (openCard != null && !openCard!!.startsWith("\u0000") && entries.none { it.text == openCard }) openCard = null
+    fun show(entries: List<ClipboardHistory.Entry>, bytes: Long, images: List<ClipboardImages.Image>) {
+        shown = entries; this.bytes = bytes; this.images = images
+        val open = openCard
+        if (open != null && !open.startsWith("\u0000") && entries.none { it.text == open } && images.none { "\u0001" + it.name == open }) openCard = null
         render()
     }
 
@@ -120,19 +138,26 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         usage.setTextColor(secondary)
         newPhrase.setTextColor(brand); newPhrase.text = str(R.string.phrases_new_short)
         newPhrase.visibility = if (tab == Tab.PHRASES) View.VISIBLE else View.GONE
-        usage.text = if (tab == Tab.CLIPBOARD) str(R.string.clip_usage).format(shown.size, size(bytes), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0)) else ""
+        usage.text = if (tab != Tab.CLIPBOARD) "" else str(R.string.clip_usage).format(shown.size, size(bytes), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0)) +
+            (if (images.isEmpty()) "" else "\n" + str(if (images.size == 1) R.string.clip_image_usage_one else R.string.clip_image_usage).format(images.size, size(images.sumOf { it.bytes }), "%.0f MB".format(ClipboardImages.MAX_BYTES / 1048576.0)))
         back.setColorFilter(fg)
-        list.removeAllViews()
+        list.removeAllViews(); imageCardViews.clear()
         if (tab == Tab.PHRASES) {
             if (phrases.isEmpty()) { empty(R.string.phrases_empty); return }
             for ((i, p) in phrases.withIndex()) list.addView(phraseView(i, p), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt()) })
             return
         }
-        if (shown.isEmpty()) { empty(R.string.clip_empty); return }
-        val ordered = (shown.filter { it.pinned } + shown.filter { !it.pinned }).take(SHOWN)
+        if (shown.isEmpty() && images.isEmpty()) { empty(R.string.clip_empty); return }
+        if (!imagesTaken && images.isNotEmpty()) list.addView(TextView(context).apply {
+            text = str(R.string.clip_image_note); setTextColor(secondary); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding((10 * d).toInt(), (2 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        // text and images in one list, newest first, the pinned ones on top
+        val all = shown.map { Triple(it.pinned, it.time, it as Any) } + images.map { Triple(it.pinned, it.time, it as Any) }
+        val ordered = all.sortedWith(compareBy<Triple<Boolean, Long, Any>> { !it.first }.thenByDescending { it.second }).map { it.third }.take(SHOWN)
         for (row in ordered.chunked(2)) {
             val line = LinearLayout(context).apply { orientation = HORIZONTAL }
-            for (e in row) line.addView(cardView(e), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt()) })
+            for (e in row) line.addView(if (e is ClipboardImages.Image) imageCardView(e) else cardView(e as ClipboardHistory.Entry), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt()) })
             if (row.size == 1) line.addView(View(context), LayoutParams(0, 1, 1f).apply { setMargins((3 * d).toInt(), 0, (3 * d).toInt(), 0) })
             list.addView(line)
         }
@@ -184,6 +209,61 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         box.setOnLongClickListener { openCard = if (openCard == key) null else key; render(); true }
         return box
     }
+
+    /** A copied image: its thumbnail, cropped to the card. A tap pastes it; a long press shows Pin and Delete. */
+    private fun imageCardView(e: ClipboardImages.Image): View {
+        val key = "\u0001" + e.name
+        val box = LinearLayout(context).apply {
+            orientation = VERTICAL; background = rounded(card, 12f)
+            setPadding((4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
+            contentDescription = str(R.string.clip_image)
+            alpha = if (imagesTaken) 1f else 0.45f
+        }
+        val top = FrameLayout(context)
+        val thumb = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(KeyboardView.panelColor(dark), 9f); clipToOutline = true
+        }
+        top.addView(thumb, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (96 * d).toInt()))
+        val cached = thumbs.get(e.name)
+        if (cached != null) thumb.setImageBitmap(cached) else {
+            val file = imageFile(e)
+            decoder.execute {
+                val bmp = decodeThumb(file) ?: return@execute
+                thumbs.put(e.name, bmp)
+                thumb.post { thumb.setImageBitmap(bmp) }
+            }
+        }
+        if (e.pinned) top.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_pin); setColorFilter(brand); background = rounded(card, 10f)
+            setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
+        }, FrameLayout.LayoutParams((20 * d).toInt(), (20 * d).toInt(), Gravity.END or Gravity.TOP).apply { setMargins(0, (4 * d).toInt(), (4 * d).toInt(), 0) })
+        box.addView(top)
+        if (openCard == key) {
+            val actions = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding((4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (2 * d).toInt()) }
+            actions.addView(action(str(if (e.pinned) R.string.clip_unpin else R.string.clip_pin), brand) { listener?.imagePin(e, !e.pinned) },
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (6 * d).toInt() })
+            actions.addView(action(str(R.string.clip_delete), Color.rgb(235, 87, 87)) { listener?.imageDelete(e) },
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            box.addView(actions)
+            box.alpha = 1f   // its actions work in any field
+            // a card low in the panel would open its buttons below the edge: scroll them into view
+            box.post { box.requestRectangleOnScreen(android.graphics.Rect(0, 0, box.width, box.height), false) }
+        }
+        box.setOnClickListener { if (openCard != null) { openCard = null; render() } else listener?.imagePaste(e) }
+        box.setOnLongClickListener { openCard = if (openCard == key) null else key; render(); true }
+        imageCardViews.add(e.name to box)
+        return box
+    }
+
+    /** About 512 px on the long side: enough for a card, a small part of a screenshot's memory. */
+    private fun decodeThumb(file: java.io.File): android.graphics.Bitmap? = try {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, o)
+        var sample = 1
+        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 512) sample *= 2
+        android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    } catch (_: Exception) { null }
 
     private fun cardView(e: ClipboardHistory.Entry): View {
         val box = LinearLayout(context).apply {

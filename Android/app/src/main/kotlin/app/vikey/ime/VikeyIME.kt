@@ -67,6 +67,13 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private val clipFile by lazy { java.io.File(filesDir, "clipboard-history.bin") }
     private val clipWriter = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var clipsLoaded = false
+    /** Copied images (ClipboardImages.kt), private copies in filesDir/clip-images: used on clipWriter only. The UI
+     *  reads [imageList], the copy posted back after each change. */
+    private val images by lazy { ClipboardImages(java.io.File(filesDir, "clip-images")) }
+    private var imageList: List<ClipboardImages.Image> = emptyList()
+    /** The last pasted image's read grant: the app it went to keeps it until the next image paste, a delete of
+     *  that image, or the keyboard's end. No other app ever gets one (the provider is not exported). */
+    private var imageGrant: Pair<String, androidx.core.view.inputmethod.InputContentInfoCompat>? = null
     private var clipView: ClipboardView? = null
     private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager }
     /** The newest copy and when it came: a chip in the top bar pastes it for a while, as on Gboard. */
@@ -97,7 +104,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         loadTextReplacements()
         clipWriter.execute {   // up to 10 MB: read off the main thread
             val loaded = ClipboardHistory().also { it.load(clipFile) }
+            images.load(); val loadedImages = images.entries
             handler.post {
+                imageList = loadedImages
                 // copies made while it loaded go on top of the saved ones
                 val early = clips.entries.reversed()
                 for (e in early) loaded.add(e.text, e.time)
@@ -113,6 +122,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onDestroy() {
         if (BuildConfig.DEBUG) unregisterReceiver(debugReceiver)
         clipboard.removePrimaryClipChangedListener(clipListener)
+        releaseImageGrant()
         if (Build.VERSION.SDK_INT >= 31) getSystemService(android.view.WindowManager::class.java).removeCrossWindowBlurEnabledListener(blurListener)
         clipWriter.shutdown()
         driver.close(); super.onDestroy()
@@ -125,6 +135,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun captureClip(fresh: Boolean) {
         val clip = try { clipboard.primaryClip } catch (_: Exception) { null } ?: return
         if (Build.VERSION.SDK_INT >= 24 && clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
+        captureImage(clip)
         val text = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text?.toString() }.joinToString("\n")
         if (text.isBlank()) return
         val t = System.currentTimeMillis()
@@ -133,7 +144,41 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     }
 
     private fun saveClips() { val list = clips.entries; clipWriter.execute { try { clips.save(list, clipFile) } catch (_: Exception) {} } }
-    private fun showClips() { clipView?.show(clips.entries, clips.bytes) }
+    private fun showClips() { clipView?.show(clips.entries, clips.bytes, imageList) }
+
+    /** An image on the clipboard (a Copy in Gallery, a browser, a chat): a private copy goes into the image history at
+     *  once, because Android takes back our read access to the source when the clipboard changes. Only what is on the
+     *  clipboard: Vikey never looks in the Gallery and has no access to photos. */
+    private fun captureImage(clip: android.content.ClipData) {
+        val own = "$packageName.clipimages"
+        val uri = (0 until clip.itemCount).firstNotNullOfOrNull { k -> clip.getItemAt(k).uri }
+            ?.takeIf { it.scheme == "content" && it.authority != own } ?: return
+        val mime = (0 until clip.description.mimeTypeCount).map { clip.description.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
+            ?: (try { contentResolver.getType(uri) } catch (_: Exception) { null })?.takeIf { it.startsWith("image/") } ?: return
+        val t = System.currentTimeMillis()
+        clipWriter.execute {
+            val changed = try { contentResolver.openInputStream(uri)?.use { images.add(it, mime, t) } ?: false } catch (_: Exception) { false }
+            if (changed) postImages()
+        }
+    }
+
+    /** On clipWriter: the image list to the UI. */
+    private fun postImages() {
+        val list = images.entries
+        handler.post {
+            imageList = list; showClips()
+            // a delete or the budget took the pasted image: its grant ends with it
+            if (imageGrant?.let { g -> list.none { it.name == g.first } } == true) releaseImageGrant()
+        }
+    }
+
+    /** The app's field takes this kind of image: it says so in its EditorInfo (Messages, WhatsApp, Telegram, …). */
+    private fun takesImage(mime: String): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(info).any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+    }
+
+    private fun releaseImageGrant() { imageGrant?.second?.releasePermission(); imageGrant = null }
 
     /** The chip shows the newest copy for 2 minutes, until it is pasted or the keyboard is in a password field. */
     private val recentClipExpiry = Runnable { updateRecentClip() }
@@ -156,11 +201,13 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         clearWord(); driver.resetContext()
         val v = clipView ?: ClipboardView(this) { str(it) }.also { v ->
             v.listener = this
+            v.imageFile = { images.file(it) }
             root.addView(v, insidePanel(heightPx()))
             clipView = v
         }
         v.dark = keyboard.dark; v.panelColor = android.graphics.Color.TRANSPARENT   // the window draws the surface under it
         v.layoutParams = insidePanel(heightPx())
+        v.imagesTaken = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(currentInputEditorInfo ?: EditorInfo()).any { it.startsWith("image/") || it == "*/*" }
         v.tab = tab; v.reset(); showClips(); v.showPhrases(PhraseBook.get(this).entries)
         keyboard.visibility = View.INVISIBLE
         v.visibility = View.VISIBLE
@@ -179,6 +226,22 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         clips.remove(text); saveClips(); showClips()
         if (freshClip?.first == text) { freshClip = null; updateRecentClip() }
     }
+    /** The image goes in through the app's own content API, with a read grant for this one file and this one app.
+     *  A field that takes no images (most plain text fields, which do not list image types) gets the panel's note. */
+    override fun imagePaste(image: ClipboardImages.Image) {
+        val c = ic
+        if (c == null || !takesImage(image.mime)) { clipView?.imagesTaken = false; return }
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.clipimages", images.file(image))
+        val content = androidx.core.view.inputmethod.InputContentInfoCompat(uri, android.content.ClipDescription(str(R.string.clip_image), arrayOf(image.mime)), null)
+        releaseImageGrant()
+        val ok = androidx.core.view.inputmethod.InputConnectionCompat.commitContent(c, currentInputEditorInfo, content,
+            androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        if (!ok) { content.releasePermission(); clipView?.imagesTaken = false; return }
+        imageGrant = image.name to content
+        clipClose()
+    }
+    override fun imagePin(image: ClipboardImages.Image, pinned: Boolean) { clipWriter.execute { images.setPinned(image.name, pinned); postImages() } }
+    override fun imageDelete(image: ClipboardImages.Image) { clipWriter.execute { images.remove(image.name); postImages() } }
     override fun phraseInsert(p: Phrase) { insertPhrase(p); clipClose() }
     /** The app's editor: the keyboard can't type into a form in its own window. */
     override fun phraseNew() {
@@ -295,6 +358,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 val nos = clips.entries.mapNotNull { testNo(it) }
                 val others = clips.entries.filter { testNo(it) == null }.joinToString(" | ") { (if (it.pinned) "[pinned] " else "") + it.text.trim() }
                 android.util.Log.i("VikeyTest", "clips count=${clips.entries.size} bytes=${clips.bytes} max=${ClipboardHistory.MAX_BYTES} testCopies=${nos.size} (${nos.minOrNull()}..${nos.maxOrNull()}) others=$others")
+            }
+            // the image history: its list, the files on disk, and where the panel's image cards are (live checks)
+            if (i.getBooleanExtra("imagereport", false)) {
+                val at = IntArray(2)
+                val cards = clipView?.takeIf { it.isShown }?.imageCards()?.joinToString(";") { (name, v) -> v.getLocationOnScreen(at); "${name.take(8)}=${at[0] + v.width / 2},${at[1] + v.height / 2}" } ?: ""
+                val files = java.io.File(filesDir, "clip-images").list()?.sorted()?.joinToString(",") { it.take(8) } ?: ""
+                android.util.Log.i("VikeyTest", "images count=${imageList.size} bytes=${imageList.sumOf { it.bytes }} max=${ClipboardImages.MAX_BYTES} texts=${clips.entries.size} textBytes=${clips.bytes} " +
+                    "list=${imageList.joinToString("|") { "${it.name.take(8)} ${it.mime} ${it.bytes}${if (it.pinned) " pinned" else ""}" }} files=$files grant=${imageGrant?.first?.take(8)} cards=$cards")
             }
             if (i.getBooleanExtra("report", false)) android.util.Log.i("VikeyTest", "frosted=${::keyboard.isInitialized && keyboard.frosted} blur=$blurOn strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { (if (it.highlighted) "*" else "") + it.text } else ""} ready=${SuggestLM.readyEN},${SuggestLM.readyVI} lang=${driver.language}")
         }
