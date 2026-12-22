@@ -1,33 +1,7 @@
-# Auto switch by the whole sentence (the Android app)
+# Tools for the auto switch that reads the whole sentence
 
-`Engine/AutoSwitchScorer.h` decides the words that Telex changes: is "max" the letters typed, or "mã"? It gives each word a
-score. Above zero the word is Vietnamese. `Engine/Driver.cpp` asks it when a word ends, once more when the next word ends, and
-when the typing stops for half a second. Without a scorer (the other platforms, or "Read the whole sentence" off in the app's
-settings) the rules in `Engine.cpp` decide, as before.
-
-The score comes from a small formula with 24 inputs:
-
-- how likely each reading is after the two words before it, from the suggestion bar's word files
-- how often Vietnamese text means each reading, and next to which words (`AutoSwitch.bin`)
-- whether the sentence so far is English or Vietnamese
-- the order of the keys: "theme" is an unusual way to type "thêm"
-- the capitals, the length and the engine's own word lists
-
-A second formula with 11 inputs corrects the score once the next word is known ("last" + "week"). The words that the writer
-corrected by hand add a number of their own. `LEAN` in the scorer says how much a doubtful word leans to Vietnamese.
-
-## Decisions (Betty, 2026-12-22)
-
-- It is on by default. The settings row "Read the whole sentence" turns it off.
-- The setting is careful: `LEAN = 0.9`, because a broken Vietnamese word is worse than a missed English one.
-- The last word of a message gets no space, so half a second without a key decides it. Enter still sends what is on the screen (D62).
-- The keyboard learns from words corrected by hand and remembers the language of each app. Both stay on the phone, in a file that
-  Android's backup leaves out. A private tab leaves nothing there.
-- Web and email fields keep the engine's rules, because an address is no sentence. The engine never sees a password.
-
-Tried and left out: deciding again after every letter (it hardly changed the result, and more marks went missing during typing), the
-suggestion bar's next-word network (3% fewer changed words, for much more computing), and only the sentence's language without a score
-for each word (it left most of the wrong words).
+[docs/auto-switch.md](../../../docs/auto-switch.md) explains how the Android app's auto switch works, why it is built this way and
+what the tests showed. The programs here test it and build its data file, `AutoSwitch.bin`.
 
 ## Test
 
@@ -40,23 +14,6 @@ echo "hôm qua last week em nghỉ" > text.txt; python3 keys.py text.txt text.ke
 ./type say text.keys                  # what the field shows; add --rules for the engine's rules
 ./type check text.keys --show 20      # counts and lists the words that come out wrong
 ```
-
-## Results
-
-2026-12-22. The practice messages are 67,455 Vietnamese chat messages, forum posts and prompts, and 8,056 English prompts and text
-messages. The scorer was tuned on them. The new messages are 40,000 forum comments and 12,000 English prompts that no earlier run had
-used. They are not in this repository, because the owners of most of them don't allow copies. Each message starts in its own language.
-A broken word is a Vietnamese word that ends up as letters. A changed word is a word of plain letters (English, slang, a name) that
-ends up Vietnamese.
-
-| | Vietnamese words broken | Plain words changed | English messages: words changed |
-|---|---:|---:|---:|
-| practice messages, the engine's rules | 1,221 | 1,955 | 240 |
-| practice messages, the scorer | 259 | 1,086 | 75 |
-| new messages, the engine's rules | 921 | 1,245 | 125 |
-| new messages, the scorer | 154 | 799 | 64 |
-
-A key takes 3.5 µs on average with the scorer and 0.8 µs without it (x86_64 server, 2.2 million keys).
 
 ## Build AutoSwitch.bin again
 

@@ -4,6 +4,10 @@ The engine (`Engine/Engine.cpp`, "Auto switch language from typing behavior")
 decides when a word typed in one mode belongs to the other language. It uses
 `engine/AutoSwitchData.h`, generated here.
 
+The Android app in this fork decides unclear words by the whole sentence instead. [docs/auto-switch.md](../../docs/auto-switch.md)
+explains how, and [scorer/](scorer/README.md) has its tools. The rules here still decide in the other apps, and on Android in web and
+email fields or when "Read the whole sentence" is off.
+
 ## Rebuild the word lists
 
 ```sh

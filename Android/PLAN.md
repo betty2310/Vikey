@@ -123,3 +123,12 @@ Breaks iOS parity on purpose, for Android users who expect Gboard's tools.
 | Saved email addresses | `EmailBook.kt`: the addresses in an email field are counted once per field (when it is sent, left, or the keyboard hides; read from our own copy of the text before the cursor), up to 30, most used first, in the `EmailBook` preference. Email fields show the matching ones in the top bar (all of them when empty); other fields once the word has an `@`. Tap inserts, hold forgets. Never from password fields |
 | Space bar | 123 and return share one width, so the space bar is centred; no label (the top bar's VI/EN shows the language) |
 | Debug hooks | `--ei clipfill N --ei clipsize BYTES`, `--ez clipreport true`, `--ez keys true` (key and top-bar cell centres on screen), `--ez emailreport true`, `--ez emailreset true` |
+
+## Auto switch that reads the whole sentence (betty2310 fork, 2026-12-22)
+
+Breaks iOS parity on purpose. `Engine/AutoSwitchScorer.h` scores each unclear word by the sentence around it, half a second without a key
+decides the last word, each app keeps its own language, and corrected words are remembered. [docs/auto-switch.md](../docs/auto-switch.md)
+explains the changes, the architecture, the algorithms and the results.
+
+Tests: `Tests/sentencetest.py`. Debug hooks: `--ez sentence false` (the older rules), `--ez learnedreset true`, and `sentence=` in the
+line of `--ez report true`.

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="523" viewBox="0 0 480 523" role="img" aria-labelledby="title">
+  <title id="title">The parts of the auto switch and what they pass to each other</title>
+  <style>
+    text { font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #1f2328 }
+    .small { font-size: 11.5px; fill: #59636e }
+    .page, .box { fill: #ffffff }
+    .box, .group { stroke: #d1d9e0 }
+    .group, .line { fill: none }
+    .line { stroke: #59636e }
+    .head { fill: #59636e }
+    .box.new, .line.new { stroke: #0969da }
+    .head.new { fill: #0969da }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #f0f6fc }
+      .small { fill: #9198a1 }
+      .page, .box { fill: #0d1117 }
+      .box, .group { stroke: #3d444d }
+      .line { stroke: #9198a1 }
+      .head { fill: #9198a1 }
+      .box.new, .line.new { stroke: #4493f8 }
+      .head.new { fill: #4493f8 }
+    }
+  </style>
+  <defs>
+    <marker id="old" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="head" d="M0,0L6,3L0,6z"/></marker>
+    <marker id="new" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="head new" d="M0,0L6,3L0,6z"/></marker>
+  </defs>
+  <rect class="page" width="480" height="523"/>
+
+  <rect class="group" x="0.5" y="0.5" width="479" height="98" rx="8"/>
+  <text class="small" x="14" y="19">Android code</text>
+  <rect class="box" x="14.5" y="28.5" width="249" height="56" rx="6"/>
+  <text x="26" y="52">VikeyIME.kt, VikeyDriver.kt</text>
+  <text class="small" x="26" y="70">text field, half-second timer</text>
+  <rect class="box new" x="312.5" y="28.5" width="153" height="56" rx="6"/>
+  <text x="324" y="46">private.xml</text>
+  <text class="small" x="324" y="62">learned words,</text>
+  <text class="small" x="324" y="76">language of each app</text>
+  <path class="line new" d="M264,48H311" marker-end="url(#new)"/>
+  <path class="line new" d="M312,66H265" marker-end="url(#new)"/>
+
+  <path class="line" d="M40.5,85V187" marker-end="url(#old)"/>
+  <text class="small" x="47" y="134">key</text>
+  <path class="line" d="M100.5,188V86" marker-end="url(#old)"/>
+  <text class="small" x="107" y="134">new text</text>
+  <path class="line new" d="M190.5,85V187" marker-end="url(#new)"/>
+  <text class="small" x="197" y="134">text before the cursor, or a pause</text>
+
+  <rect class="group" x="0.5" y="160.5" width="479" height="215" rx="8"/>
+  <text class="small" x="466" y="179" text-anchor="end">Engine, shared with upstream</text>
+  <rect class="box" x="14.5" y="188.5" width="451" height="50" rx="6"/>
+  <text x="26" y="209">Driver.cpp</text>
+  <text class="small" x="26" y="226">asks for a score when a word ends, and makes the change</text>
+
+  <path class="line" d="M34.5,239V305" marker-end="url(#old)"/>
+  <text class="small" x="41" y="276">key, choice</text>
+  <path class="line" d="M118.5,306V240" marker-end="url(#old)"/>
+  <text class="small" x="125" y="276">text</text>
+  <path class="line new" d="M164.5,306V240" marker-end="url(#new)"/>
+  <text class="small" x="171" y="276">both readings</text>
+  <path class="line new" d="M296.5,239V305" marker-end="url(#new)"/>
+  <text class="small" x="303" y="276">both readings</text>
+  <path class="line new" d="M410.5,306V240" marker-end="url(#new)"/>
+  <text class="small" x="417" y="276">score</text>
+
+  <rect class="box" x="14.5" y="306.5" width="205" height="56" rx="6"/>
+  <text x="26" y="324">Engine.cpp</text>
+  <text class="small" x="26" y="340">Telex, both readings of a word,</text>
+  <text class="small" x="26" y="354">the older rules</text>
+  <rect class="box new" x="270.5" y="306.5" width="195" height="56" rx="6"/>
+  <text x="282" y="324">AutoSwitchScorer.h</text>
+  <text class="small" x="282" y="340">score of a word,</text>
+  <text class="small" x="282" y="354">language of the sentence</text>
+
+  <path class="line new" d="M130.5,452V400.5H310.5V364" marker-end="url(#new)"/>
+  <path class="line new" d="M380.5,452V364" marker-end="url(#new)"/>
+
+  <rect class="group" x="0.5" y="424.5" width="479" height="98" rx="8"/>
+  <text class="small" x="14" y="443">Files in the app</text>
+  <rect class="box" x="14.5" y="452.5" width="227" height="56" rx="6"/>
+  <text x="26" y="470">SuggestVI.bin, SuggestEN.bin</text>
+  <text class="small" x="26" y="486">words and the words next to them,</text>
+  <text class="small" x="26" y="500">23 MB, there before</text>
+  <rect class="box new" x="270.5" y="452.5" width="195" height="56" rx="6"/>
+  <text x="282" y="470">AutoSwitch.bin</text>
+  <text class="small" x="282" y="486">word table and two formulas,</text>
+  <text class="small" x="282" y="500">1.1 MB</text>
+</svg>

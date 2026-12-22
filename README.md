@@ -6,6 +6,20 @@ Made by [Tony Dinh](https://tonydinh.com) (Đinh Quang Trung, [@trungdq88](https
 
 Type Telex as usual. When you type an English word in Vietnamese mode, or a Vietnamese word in English mode, Vikey fixes the word and switches the language. No more pressing the switch key every few words.
 
+## Better auto switch in this fork's Android app
+
+The Android app in this fork reads the whole sentence before it decides whether a word is Vietnamese or English. The other apps still use the older rules, which judge one word at a time.
+
+| You type | Older rules | Now |
+| --- | --- | --- |
+| `set max volume nhes` | set **mã** volume nhé | set max volume nhé |
+| `car wifi cungx looix` | **car** wifi cũng lỗi | cả wifi cũng lỗi |
+| `test rooif`, and you stop typing | test **rooif** | test rồi |
+
+In 40,000 forum comments that had no part in building it, broken Vietnamese words fell from 921 to 154. English words, names and slang that wrongly became Vietnamese fell from 1,245 to 799.
+
+The keyboard also decides the last word when you stop typing, remembers the language of each app and learns from the words that you correct. What it learns stays on the phone, and the app has no Internet permission. [docs/auto-switch.md](docs/auto-switch.md) explains the changes, the architecture, the algorithms and the results.
+
 ## Features
 
 - **Telex** with modern or classic tone placement (hoà / hòa), spell checking, and keeping your keys as typed when a word isn't Vietnamese.
