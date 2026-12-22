@@ -25,14 +25,16 @@ jobs:
       # of zsh took 1m40s), so the two .deb files are cached.
       - uses: actions/cache@v4
         id: zsh
-        with: { path: ~/zsh-deb, key: "zsh-deb-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}" }
+        with: { path: ~/zsh-deb, key: "zsh-deb-v1-${{ runner.os }}-${{ runner.arch }}" }
       - name: zsh
         run: |
           if [ "${{ steps.zsh.outputs.cache-hit }}" != true ]; then
             mkdir -p ~/zsh-deb && cd ~/zsh-deb
             apt-get download zsh zsh-common || { sudo apt-get update -q && apt-get download zsh zsh-common; }
           fi
-          sudo dpkg -i ~/zsh-deb/*.deb > /dev/null && zsh --version
+          # a cached .deb that no longer fits the runner image: install it the usual way
+          sudo dpkg -i ~/zsh-deb/*.deb > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends zsh; }
+          zsh --version
       - name: Engine tests
         run: zsh Tools/autoswitch/check.sh
 
