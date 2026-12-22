@@ -12,7 +12,7 @@ plugins {
 val marketingVersion: String = file("../../project.yml").readLines().first { it.contains("MARKETING_VERSION") }.substringAfter('"').substringBefore('"')
 val versionCodeFromVersion: Int = marketingVersion.split('.').let { (it[0].toInt() * 10000) + (it[1].toInt() * 100) + it[2].toInt() } * 10 +
     ((project.findProperty("androidRebuild") as String?)?.toInt() ?: 0)
-// The fork's CI (.github/workflows/android.yml) passes -PbuildNumber=<run number>, which grows with every run. Its builds
+// The fork's CI (.github/workflows/fork-android.yml) passes -PbuildNumber=<run number + 100>, which grows with every run. Its builds
 // get versionCode 1000000 + n, above every code the formula above makes, and versionName "1.0.34.n", which is also the
 // GitHub release tag, so Obtainium sees each build as newer than the one installed.
 val buildNumber: Int? = (project.findProperty("buildNumber") as String?)?.toInt()

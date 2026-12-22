@@ -13,9 +13,6 @@ on:
         required: false
         default: ""
 
-# One release build at a time, so the newest push is published last and stays the latest release.
-concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: false }
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,13 +25,9 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0" > /dev/null
       - uses: gradle/actions/setup-gradle@v4
       - name: Release keystore (tags and the main/android branches only; forks build unsigned)
+        if: env.KS != ''
         env: { KS: "${{ secrets.ANDROID_KEYSTORE_B64 }}", PROPS: "${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}" }
         run: |
-          if [ -z "$KS" ]; then
-            # main publishes a release for the phone; an unsigned APK there could not update the installed app
-            if [ "$GITHUB_REF" = refs/heads/main ]; then echo "::error::ANDROID_KEYSTORE_B64 is not set"; exit 1; fi
-            exit 0
-          fi
           echo "$KS" | base64 -d > Android/release.jks
           printf '%s\n' "$PROPS" > Android/keystore.properties
           echo "storeFile=$PWD/Android/release.jks" >> Android/keystore.properties
@@ -43,19 +36,17 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest
       - name: Build
         working-directory: Android
-        run: ./gradlew --no-daemon assembleRelease -PbuildNumber=${{ github.run_number }}
+        run: ./gradlew --no-daemon assembleRelease
       - name: The suggestion models are in the APK, stored (the keyboard maps them in place)
         run: |
           APK=$(ls Android/app/build/outputs/apk/release/app-release*.apk | head -1)
-          for f in SuggestEN.bin SuggestNN.bin SuggestVI.bin SuggestVINN.bin AutoSwitch.bin NextWords.tsv; do
+          for f in SuggestEN.bin SuggestNN.bin SuggestVI.bin SuggestVINN.bin NextWords.tsv; do
             unzip -v "$APK" "assets/$f" | grep -q " Stored " || { echo "assets/$f missing or compressed"; exit 1; }
           done
       - name: Name the APK by version
         run: |
-          APK=$(ls Android/app/build/outputs/apk/release/app-release*.apk | head -1)
-          VER=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-          echo "VER=$VER" >> "$GITHUB_ENV"
-          mkdir -p out && cp "$APK" "out/Vikey-$VER.apk"
+          VER=$(grep MARKETING_VERSION project.yml | grep -o '"[^"]*"' | tr -d '"')
+          mkdir -p out && cp Android/app/build/outputs/apk/release/app-release*.apk "out/Vikey-$VER.apk"
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out/*.apk }
@@ -63,14 +54,3 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release upload "${{ inputs.release_tag || github.ref_name }}" out/*.apk --clobber -R ${{ github.repository }}
-      - name: Publish the release that Obtainium tracks (main only; tag v<versionName>, for example v1.0.34.7)
-        if: github.ref == 'refs/heads/main' && inputs.release_tag == ''
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/*.apk | grep 'SHA-256'
-          if gh release view "v$VER" -R ${{ github.repository }} > /dev/null 2>&1; then
-            gh release upload "v$VER" out/*.apk --clobber -R ${{ github.repository }}   # a re-run of the same run
-          else
-            gh release create "v$VER" out/*.apk --target "$GITHUB_SHA" --title "Vikey $VER" -R ${{ github.repository }} \
-              --notes "$(git log -1 --format='%s')"
-          fi

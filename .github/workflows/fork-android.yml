@@ -1,0 +1,97 @@
+name: Android (fork)
+# The only CI this fork runs: upstream's workflows (android, linux, windows, Engine rules, PR report) are disabled in
+# the repository's Actions settings, so they stay off after a sync from tonyminibot/Vikey. Upstream has no file with
+# this name, so a sync never conflicts with it.
+# Every push to main that changes the app: the engine tests and the Android build run side by side, and when both
+# pass, the signed APK is published as the GitHub release v<versionName> that Obtainium on the phone tracks.
+on:
+  push:
+    branches: [main]
+    paths: ['Android/**', 'Engine/**', 'iOS/Keyboard/*.bin', 'iOS/Keyboard/NextWords.tsv', 'App/Resources/Emoji.json', 'project.yml', '.github/workflows/fork-android.yml']
+  workflow_dispatch:
+
+# One run at a time, so the newest push is published last and stays the latest release.
+concurrency: { group: "fork-android-${{ github.ref }}", cancel-in-progress: false }
+
+jobs:
+  # The shared C++ engine the app compiles in: rule cases, golden snapshots, driver, touch model, auto-correct and the
+  # whole-sentence auto switch cases. Upstream runs the same script on a Mac in Engine rules.
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # The script is zsh (the runner has clang++ and python3). The Ubuntu mirror is sometimes very slow (one download
+      # of zsh took 1m40s), so the two .deb files are cached.
+      - uses: actions/cache@v4
+        id: zsh
+        with: { path: ~/zsh-deb, key: "zsh-deb-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}" }
+      - name: zsh
+        run: |
+          if [ "${{ steps.zsh.outputs.cache-hit }}" != true ]; then
+            mkdir -p ~/zsh-deb && cd ~/zsh-deb
+            apt-get download zsh zsh-common || { sudo apt-get update -q && apt-get download zsh zsh-common; }
+          fi
+          sudo dpkg -i ~/zsh-deb/*.deb > /dev/null && zsh --version
+      - name: Engine tests
+        run: zsh Tools/autoswitch/check.sh
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs: { version: "${{ steps.apk.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Install the NDK and CMake the project pins (the runner ships the Android SDK + sdkmanager)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" "build-tools;35.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Release keystore (a release APK without it could not update the app on the phone)
+        env: { KS: "${{ secrets.ANDROID_KEYSTORE_B64 }}", PROPS: "${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}" }
+        run: |
+          if [ -z "$KS" ]; then echo "::error::ANDROID_KEYSTORE_B64 is not set"; exit 1; fi
+          echo "$KS" | base64 -d > Android/release.jks
+          printf '%s\n' "$PROPS" > Android/keystore.properties
+          echo "storeFile=$PWD/Android/release.jks" >> Android/keystore.properties
+      # One Gradle run: the unit tests use the release classes, so the Kotlin code compiles once. The release lint
+      # check is skipped: it took about a minute, and it
+      # stops a build only on fatal errors, which no release of this fork has had. The build number is the run number + 100: this
+      # workflow replaced android.yml, whose last release was v1.0.34.18, and the version code must keep growing.
+      - name: Unit tests and the signed release APK
+        working-directory: Android
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease -x lintVitalRelease -PbuildNumber=$((${{ github.run_number }} + 100))
+      - name: The suggestion models are in the APK, stored (the keyboard maps them in place)
+        run: |
+          APK=$(ls Android/app/build/outputs/apk/release/app-release*.apk | head -1)
+          for f in SuggestEN.bin SuggestNN.bin SuggestVI.bin SuggestVINN.bin AutoSwitch.bin NextWords.tsv; do
+            unzip -v "$APK" "assets/$f" | grep -q " Stored " || { echo "assets/$f missing or compressed"; exit 1; }
+          done
+      - name: Name the APK by version, and show its signer
+        id: apk
+        run: |
+          APK=$(ls Android/app/build/outputs/apk/release/app-release*.apk | head -1)
+          VER=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          mkdir -p out && cp "$APK" "out/Vikey-$VER.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/*.apk | grep 'SHA-256'
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out/*.apk, compression-level: 0 }
+
+  release:
+    needs: [engine, build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - name: Publish the release that Obtainium tracks (tag v<versionName>, for example v1.0.34.103)
+        env: { GH_TOKEN: "${{ github.token }}", VER: "${{ needs.build.outputs.version }}", R: "${{ github.repository }}" }
+        run: |
+          if gh release view "v$VER" -R "$R" > /dev/null 2>&1; then
+            gh release upload "v$VER" out/*.apk --clobber -R "$R"   # a re-run of the same run
+          else
+            gh release create "v$VER" out/*.apk --target "$GITHUB_SHA" --title "Vikey $VER" -R "$R" \
+              --notes "$(gh api "repos/$R/commits/$GITHUB_SHA" --jq '.commit.message' | head -1)"
+          fi

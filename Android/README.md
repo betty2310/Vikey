@@ -15,5 +15,5 @@ Release builds are signed when `Android/keystore.properties` exists (storeFile, 
 keyPassword; never committed). Release certificate SHA-256 (this fork's key):
 `48:04:F4:21:AE:E0:67:03:02:13:17:DB:97:66:D8:54:B7:0C:61:7A:BB:33:D8:13:8C:D2:37:FB:F0:53:4B:EE`.
 
-Each push to main that changes the app publishes a signed APK as a GitHub release (`v1.0.34.<run number>`), and
+Each push to main that changes the app publishes a signed APK as a GitHub release (`v1.0.34.<run number + 100>`, from `.github/workflows/fork-android.yml`), and
 Obtainium on the phone tracks https://github.com/betty2310/vikey for updates.

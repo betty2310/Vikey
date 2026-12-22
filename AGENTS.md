@@ -74,6 +74,9 @@ that deletes her settings.
 
 ## Releases
 
-Each push to main that changes the app runs `.github/workflows/android.yml`. It signs the release APK with the key in
-the `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PROPERTIES` secrets and publishes it as the release `v<version>.<run>`
-(for example `v1.0.34.7`). Never change the signing key or the app ID: the phone cannot update across either change.
+Each push to main that changes the app runs `.github/workflows/fork-android.yml`, the only workflow this fork runs.
+It runs the engine tests (`Tools/autoswitch/check.sh`) and the Android unit tests and build side by side, signs the
+release APK with the key in the `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PROPERTIES` secrets, and publishes it as
+the release `v<version>.<run + 100>` (for example `v1.0.34.102`). Upstream's workflows (`android`, `linux`, `windows`,
+`Engine rules`, `PR report`) are disabled in the repository's Actions settings, not deleted, so merges from upstream
+do not conflict with them. Keep their files as upstream has them. Never change the signing key or the app ID: the phone cannot update across either change.
