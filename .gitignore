@@ -17,6 +17,7 @@ Tools/autoswitch/driver/undo_test
 Tools/autoswitch/driver/bench
 Tools/autoswitch/driver/drvlazy
 Tools/autoswitch/touch/touchsim
+Tools/autoswitch/scorer/type
 Windows/installer/out/
 Windows/installer/mkinst.cmd
 

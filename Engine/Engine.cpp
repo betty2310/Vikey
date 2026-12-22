@@ -14,6 +14,7 @@
 #include "AutoSwitchData.h"
 #include "EnglishFormsData.h"
 #include "BigramData.h"
+#include "AutoSwitchScorer.h"
 #include <string>
 #include <unordered_map>
 #include <cstdio>
@@ -1649,6 +1650,9 @@ static void asRememberWord() {
     if (_asPrevCount < AS_LOOKBACK_WORDS) _asPrevCount++;
 }
 
+const AutoSwitchScorer* vAutoSwitchScorer = NULL;
+int vAutoSwitchVerdict = -1;
+
 /** Vietnamese mode, at a word break: are the raw keys an English word the user clearly meant? */
 static Uint32 _asDoubleKeys[MAX_BUFF];   //the keys of the word a doubled tone key switched to English, both presses last
 static int _asDoubleCount = 0;
@@ -1719,6 +1723,14 @@ static bool asSameLetters(const Uint32* a, const int& na, const Uint32* b, const
 static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
     if (!asEnabled() || !_asWordStartOk) return false;
     asInitLetters();
+    if (vAutoSwitchVerdict >= 0 && _stateIndex >= 1 && _stateIndex >= _index) {   //the scorer has decided
+        if (vAutoSwitchVerdict == 0) return false;
+        Uint32 full[MAX_BUFF];   //with the keys Telex dropped on the way
+        _stateIndex = asStatesWithDrops(full, MAX_BUFF - 1);
+        memcpy(KeyStates, full, _stateIndex * sizeof(Uint32));
+        _asDropN = 0;
+        return true;
+    }
     if (_stateIndex < 2 || _stateIndex < _index) return false;
     //D69: the same keys as the word just before read the same way, when that one stayed Vietnamese or auto switch
     //just turned it Vietnamese ("his his" -> "hí hí", then "hí" again)
@@ -1753,7 +1765,7 @@ static bool asShouldRestoreToEnglishCore(bool& literalOnly) {
 #if AS_PLAIN_AFTER_AMBIGUOUS
         //An English-only word that looks the same in both modes ("makes") right after an ambiguous word that
         //stayed Vietnamese ("thí" = this): together they are English. Switch now and fix the earlier word.
-        if (_asPrevCount < 1 || !_asPrev[0].lookbackOk || _asPrev[0].same) return false;
+        if (vAutoSwitchScorer || _asPrevCount < 1 || !_asPrev[0].lookbackOk || _asPrev[0].same) return false;
         if (_asPrev[0].en < _asPrev[0].vn + AS_PLAIN_MARGIN) return false;   //the earlier word must lean English
         if (!asRawWord(KeyStates, _stateIndex, raw)) return false;
         return asEnglishScore(raw) != AS_MISSING && asVietnameseScore(raw) == AS_MISSING;
@@ -1909,7 +1921,7 @@ static void asRestoreToEnglish(const int& handleCode, bool literalOnly) {
     //words before ("bên ASL", "của USA" stay Vietnamese: Tony, D42)
     int back = 0, newCount = _stateIndex, deleteCount = _index;
     bool acronym = !asFewCapitals(KeyStates, _stateIndex);
-    while (!literalOnly && !acronym && back < _asPrevCount && _asPrev[back].lookbackOk &&
+    while (!vAutoSwitchScorer && !literalOnly && !acronym && back < _asPrevCount && _asPrev[back].lookbackOk &&
            newCount + _asPrev[back].rawCount + 1 < MAX_BUFF && deleteCount + _asPrev[back].shownCount + 1 < MAX_BUFF) {
         newCount += _asPrev[back].rawCount + 1;
         deleteCount += _asPrev[back].shownCount + 1;
@@ -1953,6 +1965,7 @@ static bool asIsSwitchBreak(const vKeyEvent& event, const Uint16& data, const Ui
            data == KEY_QUOTE ||                                 //closing quote, or an apostrophe: doesn't, we're
            (data == KEY_SLASH && capsStatus == 1) || (data == KEY_1 && capsStatus == 1) || (data == KEY_0 && capsStatus == 1) ||
            (data == KEY_9 && capsStatus == 1) ||                //"(" right after a word: web(làm (D27)
+           (vAutoSwitchVerdict == 1 && (data == KEY_SLASH || data == KEY_MINUS)) ||   //the scorer: UX/UI, part-time
            (vTelexStyle != 0 && (data == KEY_LEFT_BRACKET || data == KEY_RIGHT_BRACKET));   //Simple Telex brackets, like ( ) (D56)
 }
 
@@ -2049,12 +2062,42 @@ static bool asFewCapitals(const Uint32* keys, const int& count) {
     return capitals < 2;   //USA, EST, IRS, camelCase: acronyms and identifiers stay as typed
 }
 
+/** Some keys typed in Vietnamese mode on a scratch session, for the scorer: what the engine holds is that word until this goes. */
+struct AsScratch {
+    AsEngineState saved; const int request = vAutoSwitchRequest; bool doubled;   //a doubled tone key ("miss") switches to English at once
+    AsScratch(const Uint32* keys, const int& count) {
+        asSaveState(saved);
+        _spaceCount = 0; vAutoSwitchRequest = -1;
+        startNewSession();
+        _asWordStartOk = true;
+        for (int x = 0; x < count; x++) vKeyHandleEvent(vKeyEvent::Keyboard, vKeyEventState::KeyDown, (Uint16)(keys[x] & CHAR_MASK), (keys[x] & CAPS_MASK) ? 1 : 0, false);
+        doubled = vAutoSwitchRequest == 0;
+    }
+    ~AsScratch() { asRestoreState(saved); vAutoSwitchRequest = request; }
+};
+
+/** The scorer chose the Vietnamese form of a word typed in English mode: that word alone, whatever came before it. */
+static void asConvertWord(const Uint32* keys, const int& count) {
+    Uint32 result[MAX_BUFF]; int n;
+    {
+        AsScratch typed(keys, count);
+        n = _index;
+        for (int x = 0; x < n; x++) { _asConverted[x] = TypingWord[x]; result[x] = GET(TypingWord[x]); }
+    }
+    _asConvertedN = n;
+    memcpy(vAutoSwitchUndoData, keys, count * sizeof(Uint32)); vAutoSwitchUndoCount = count;
+    hCode = vRestore; hBPC = (Byte)count; hNCC = (Byte)n; hExt = 3;
+    for (int x = 0; x < n; x++) hData[n - 1 - x] = result[x];
+}
+
 bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
                                  const Uint32* const* previous, const int* previousCounts, const int& previousN) {
     if (!asEnabled() || count < 2 || count >= MAX_BUFF - 1) return false;
     asInitLetters();
     char raw[AS_KEY_LEN];
     if (!asRawWord(keys, count, raw)) return false;
+    if (vAutoSwitchVerdict == 0) asConvertWord(keys, count);
+    if (vAutoSwitchVerdict >= 0) return vAutoSwitchVerdict == 0;
     //2+ capitals: acronyms and identifiers stay as typed. All capitals (Caps Lock Vietnamese, "COONG") may still
     //convert, but only to a common syllable and never when the keys are English (USA, EST stay): D23
     bool allCaps = true;
@@ -2123,7 +2166,7 @@ bool vAutoSwitchCheckEnglishWord(const Uint32* keys, const int& count,
     Uint32 earlier[AS_LOOKBACK_WORDS][MAX_BUFF];
     int earlierCount[AS_LOOKBACK_WORDS];
     bool earlierSame[AS_LOOKBACK_WORDS];
-    for (; back < previousN && back < AS_LOOKBACK_WORDS; back++) {
+    for (; !vAutoSwitchScorer && back < previousN && back < AS_LOOKBACK_WORDS; back++) {
         const Uint32* pk = previous[back];
         int pc = previousCounts[back];
         char praw[AS_KEY_LEN];
@@ -2263,7 +2306,8 @@ void vKeyHandleEvent(const vKeyEvent& event,
         //not after . _ - / etc.
         _afterDigit = IS_NUMBER_KEY(data) && capsStatus != 1;
         _asWordStartOk = event == vKeyEvent::Mouse || otherControlKey || data == KEY_ENTER || data == KEY_RETURN || data == KEY_TAB ||
-                         (data == KEY_9 && capsStatus == 1) || data == KEY_LEFT_BRACKET || data == KEY_QUOTE;
+                         (data == KEY_9 && capsStatus == 1) || data == KEY_LEFT_BRACKET || data == KEY_QUOTE ||
+                         (vAutoSwitchScorer && (data == KEY_SLASH || data == KEY_MINUS));
     } else if (data == KEY_SPACE) {
         _afterDigit = false;
         if (!tempDisableKey && vCheckSpelling) {
@@ -2451,6 +2495,7 @@ bool vAutoSwitchFixDoubledKey(const Uint32* keys, const int& count) {
     char rawFull[AS_KEY_LEN], rawSingle[AS_KEY_LEN];
     if (!asRawWord(full, total, rawFull) || !asRawWord(single, m, rawSingle)) return false;
     bool enFull = asEnglishScore(rawFull) != AS_MISSING, enSingle = asEnglishScore(rawSingle) != AS_MISSING;
+    if (vAutoSwitchScorer && !enSingle && vAutoSwitchScorer->knows(rawFull)) enFull = true;   //names the list is missing: asus, tissot
     const Uint32* shown = _asDoubleBoth ? full : single;
     int shownCount = _asDoubleBoth ? total : m;
     const Uint32* fixed;
@@ -2624,3 +2669,39 @@ int vAutoSwitchWordSide(const Uint32* keys, const int& count) {
     return -1;
 }
 
+// ---- The word being typed, for the scorer (AutoSwitchScorer.h) ------------------------------------
+
+static std::u16string asText(const Uint32* characters, const int& n) {
+    std::u16string s;
+    for (int x = 0; x < n; x++) s.push_back((characters[x] & CHAR_CODE_MASK) ? (char16_t)(characters[x] & 0xFFFF) : (char16_t)keyCodeToCharacter(characters[x]));
+    return s;
+}
+
+bool vAutoSwitchCurrentWord(AutoSwitchWord& w) {
+    Uint32 shown[MAX_BUFF];
+    for (int x = 0; x < _index; x++) shown[x] = GET(TypingWord[x]);
+    w.shown = asText(shown, _index); w.end = _index > 0 ? CHR(_index - 1) : 0;
+    if (_spaceCount > 0 || !_asWordStartOk || _stateIndex < 1 || _index < 1 || _stateIndex < _index || !wordFitsBuffer() || !_longWordHelper.empty()) return false;
+    asInitLetters();
+    char raw[AS_KEY_LEN], word[AS_KEY_LEN];
+    w.count = asStatesWithDrops(w.keys, MAX_BUFF - 1);
+    if (!asRawWord(w.keys, w.count, raw)) return false;
+    bool marked = false, transformed;
+    for (int x = 0; x < _index; x++) if (!IS_CONSONANT(CHR(x)) && (TypingWord[x] & (MARK_MASK | TONE_MASK | TONEW_MASK))) marked = true;
+    w.impossible = tempDisableKey && marked;
+    const bool saved = tempDisableKey;
+    if (!tempDisableKey) checkSpelling(true);   //as at a space: "caẻ" is no syllable
+    const bool invalid = tempDisableKey;
+    tempDisableKey = saved;
+    w.raw = raw;
+    w.tel = invalid && marked ? w.raw : AutoSwitchScorer::lower(w.shown, 0, w.shown.size());
+    w.en = asEnglishScore(raw);
+    w.vn = asWordKey(word, transformed) ? asVietnameseScore(word) : AS_MISSING;
+    return true;
+}
+
+bool vAutoSwitchReading(const Uint32* keys, const int& count, AutoSwitchWord& w) {
+    if (count < 1 || count >= MAX_BUFF - 1) return false;
+    AsScratch typed(keys, count);
+    return !typed.doubled && vAutoSwitchCurrentWord(w);
+}

@@ -13,12 +13,27 @@
 #define VikeyDriver_h
 
 #include "Engine.h"
+#include "AutoSwitchScorer.h"
 #include <string>
+#include <unordered_map>
 
 struct VKEdit {
     int deleteCount = 0;      // characters to delete before the cursor
     std::u16string text;      // then insert this
     bool languageChanged = false;
+    bool undone = false;      // Backspace put a word back to the keys typed: it deleted none of them
+};
+
+/** What this writer meant by the same letters before: a number for every word corrected by hand, added to its score. */
+class AutoSwitchMemory {
+    std::unordered_map<std::string, float> words;
+public:
+    bool changed = false;     // since the platform last saved it
+    double shift(const std::string& raw) const { auto i = words.find(raw); return i == words.end() ? 0 : i->second; }
+    /** The score the word had, and the reading the writer put in its place. */
+    void corrected(const std::string& raw, double score, bool vietnamese);
+    std::string save() const;                  // "max -4.2\n..."
+    void load(const std::string& saved);
 };
 
 class VikeyDriver {
@@ -39,6 +54,21 @@ public:
     bool autoSwitch = true;
     int autoSwitches = 0, undos = 0;
 
+    // With a scorer (AutoSwitchScorer.h; Android), the whole sentence decides the unclear words, not the engine's rules.
+    void setScorer(const AutoSwitchScorer* s);
+    AutoSwitchMemory memory;
+    bool learns = true;       // off in private fields: a correction there leaves no trace
+    /** Before a key or a pause: the text before the cursor as the app has it, its last FOLLOWS characters or all of it.
+     *  The scorer reads the sentence there after anything the driver didn't see (a cursor move, a paste, a picked suggestion). */
+    void follow(const std::u16string& before);
+    static constexpr size_t FOLLOWS = 200;
+    /** The typing stopped for a moment: decides the word being typed as if a space had come (a message's last word gets none). */
+    VKEdit pause();
+    /** The language of the sentence. A single word may be typed in the other one (language()). */
+    int sentenceLanguage() const { return home < 0 ? vLanguage : home; }
+    /** The language to go on in after this text (a word that wasn't typed was added). */
+    int languageAfter(const std::u16string& before) const;
+
 private:
     vKeyHookState* H;
     Uint32 enKeys[MAX_BUFF]; int enCount = 0; bool enValid = true; bool enAfterDouble = false;
@@ -52,6 +82,32 @@ private:
     void rememberFix(int corrected, Uint16 key, bool shift);
     void switchTo(int lang);
     void updatePause(double now);
+    VKEdit pressRules(Uint16 key, bool shift, double now);
+
+    // ---- with a scorer ----
+    const AutoSwitchScorer* scorer = nullptr;
+    struct Choice : AutoSwitchWord { bool on = false, twice = false; size_t at = 0; double score = 0; std::u16string text; };   // text: as the app shows it
+    std::u16string line;                       // the text before the cursor
+    int home = -1;                             // the sentence's language while a word is typed in the other one; -1: the same
+    int chosen = -1; size_t chosenAt = 0;      // the language chosen for the words from there on: with the VI/EN key, or English at the start of a text
+    AutoSwitchScorer::Context context, contextOfLast; bool contextOk = false;   // the words before this one, and before the last one
+    Choice last;                               // the word before this one, while the next word can still change it
+    std::u16string gone; size_t goneAt = 0;    // a word Backspace went into: how it was, where it starts
+    int undoHome = 1;                          // the sentence's language when the word that Backspace puts back began
+    bool putBack = false;                      // Backspace has just put the word back: it stays
+    bool held = false;                         // a letter of the word is held down ("nhéee"): it stays too
+    VKEdit pressScored(Uint16 key, bool shift, double now);
+    void letterTyped(size_t at);
+    void letterDeleted(size_t at, int sentence);
+    void wordEnded(Choice& word, size_t at, Uint16 key);
+    void scoreWord(Choice& w, size_t at);
+    bool reviseLast(const Choice& word, size_t& at);
+    void contextTo(size_t at);
+    bool readWord(AutoSwitchWord& w, size_t at) const;
+    bool learnFix(size_t at);
+    void startMode(int language);
+    void showLetters(const AutoSwitchWord& w, size_t at);
+    std::u16string typeAgain(const Uint32* keys, int n);
 };
 
 #endif

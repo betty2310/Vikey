@@ -78,6 +78,8 @@ ok = clean <= 0.10 and sloppy < model * 0.75
 print(("auto-correct: ok" if ok else "FAIL auto-correct") + f" (clean typing {clean}% wrong, sloppy {model}% -> {sloppy}%)")
 sys.exit(0 if ok else 1)
 PY
+# auto switch by the whole sentence (the Android app; scorer/README.md): keys, and what the field must show after them
+clang++ -std=c++17 -O2 -w ${=EXTRA} -I$E -I$E/platforms -o scorer/type scorer/type.cpp $E/Driver.cpp $SRC && (cd scorer && ./type cases cases.tsv) || rc=1
 # auto-correct on real data (vikey-data, private; skipped when it isn't there): real English typos must get
 # fixed, real Vietnamese social text (shorthand, teencode) must survive. ViLexNorm is held out of the keep-list.
 P=~/Work/vikey-data/public/evals

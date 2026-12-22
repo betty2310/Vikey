@@ -117,6 +117,23 @@ extern Uint32 vAutoSwitchRestoredKeys[];
 extern int vAutoSwitchRestoredCount;
 /** Set by the platform: the previous word passed to vAutoSwitchCheckEnglishWord was put back to English by auto switch. */
 extern bool vAutoSwitchPrevRestored;
+/** A word for the scorer (AutoSwitchScorer.h), with its two readings in lowercase UTF-8. */
+struct AutoSwitchWord {
+    Uint32 keys[MAX_BUFF]; int count = 0;   //as typed, with the ones Telex dropped
+    std::string raw, tel;                   //the letters typed and what Telex makes of them; the same when that is no syllable
+    int en = 0, vn = 0;                     //their scores in the word lists, -1000 when they aren't there
+    std::u16string shown; Uint16 end = 0;   //how the engine has it on screen, and the key of its last letter there without marks
+    bool impossible = false;                //no Vietnamese syllable goes on from here ("gôg")
+};
+class AutoSwitchScorer;
+/** Decides unclear words in place of the rules here; null (every platform but Android): the rules. The driver sets both before each key. */
+extern const AutoSwitchScorer* vAutoSwitchScorer;
+/** The scorer's choice for the word this key ends: 1 the letters typed, 0 their Vietnamese form, -1 none, so the rules decide. */
+extern int vAutoSwitchVerdict;
+/** The word being typed in Vietnamese mode. False when it isn't a whole word with two readings to weigh. */
+bool vAutoSwitchCurrentWord(AutoSwitchWord& w);
+/** The word that these keys would be in Vietnamese mode. */
+bool vAutoSwitchReading(const Uint32* keys, const int& count, AutoSwitchWord& w);
 /** Capitalised mid-sentence counts for ties (D37, experiment): "form<TAB>count" lines. */
 void vAutoSwitchSetCapitalised(const char* path, const int& minCount);
 

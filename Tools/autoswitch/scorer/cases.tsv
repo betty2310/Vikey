@@ -1,0 +1,28 @@
+# Auto switch by the whole sentence (the Android app, README.md): keys, and what the field must show after them.
+# < Backspace, | Enter, # the VI/EN key, ~ no key for half a second, @ the cursor moved
+# start(1=VN,0=EN)	keys	expected text	the sentence's language after	why
+1	hoom qua em nghir car ngayf 	hôm qua em nghỉ cả ngày 	1	the words before decide: "cả" (all), not "car"
+1	xong rooif test ddi 	xong rồi test đi 	1	one English word inside Vietnamese, and Vietnamese goes on
+1	hoom qua last week thif sao 	hôm qua last week thì sao 	1	"lát" becomes "last" once the next word is "week"
+1	nhows last nuwxa ddi 	nhớ lát nữa đi 	1	the same keys next to Vietnamese words
+1	i am on the way home 	i am on the way home 	0	an English sentence typed in Vietnamese mode
+0	the best way to ask him 	the best way to ask him 	0	and in English mode
+0	toois nay em veef 	tối nay em về 	1	Vietnamese typed in English mode
+0	we had phowr for lunch 	we had phở for lunch 	0	one Vietnamese word inside English, and English goes on
+1	mai em sex ddi 	mai em sẽ đi 	1	"sẽ" (will) needs much more evidence to become "sex"
+1	hocj UX/UI ddi 	học UX/UI đi 	1	a slash ends a word
+1	his his vui quas 	hí hí vui quá 	1	people type "hí" twice, hardly ever "his" (D69)
+1	test test 	test test 	1	but "test" twice stays
+1	ddi nhesee nhes 	đi nhéee nhé 	1	a letter held down
+1	ddi nheees nhes 	đi nhéee nhé 	1	and with the tone after it
+1	ok em test~	ok em test	1	a message's last word gets no space: half a second decides it
+1	ok em test|	ok em tét|	1	Enter sends what is on the screen (D62)
+1	hoom qua last week~	hôm qua last week	1	the pause can still change the word before
+1	ddang dduwow~cj ddi 	đang được đi 	1	half a word is left alone
+1	ok em test <<	ok em tét	1	Backspace takes the space, then puts the word back
+1	ok em test << nhes 	ok em tét nhé 	1	and that word stays
+1	ok em test~<	ok em tét	1	the same after a pause
+1	issue nayf 	issue này 	1	the doubled letter comes back
+1	xong rooif@ test ddi 	xong rồi test đi 	1	after a cursor move the text before it still counts
+1	mai #last chance 	mai last chance 	0	the VI/EN key says English
+1	gias max <<<maxx gias max 	giá max giá max 	1	a word corrected by hand is remembered
