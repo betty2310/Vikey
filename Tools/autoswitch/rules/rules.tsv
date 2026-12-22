@@ -196,6 +196,8 @@ OOV-LITERAL	1	amazing 	amazing 	0	a recognized English word containing z still r
 OOV-LITERAL	1	organize 	organize 	0	known English restoration with z remains unchanged
 OOV-LITERAL	1	pizza 	pizza 	1	literal z letters remain in the output
 OOV-LITERAL	1	azure 	azure 	1	z between vowels is retained when it is a literal letter
+MARK-UNDO	1	oofo	òo	1	a second o takes the mark of ồ away and the tone stays, also when the word starts with it (it was an invalid character)
+MARK-UNDO	1	owfw	òw	1	the same for w
 D19	1	curarize 	curarize 	0	z remains literal evidence after a doubled-key switch to English
 D19	1	Curarize 	Curarize 	0	z remains literal evidence after a doubled-key switch to English
 D19	1	deferrize 	deferrize 	0	z remains literal evidence after a doubled-key switch to English
