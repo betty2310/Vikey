@@ -49,6 +49,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
     val prefs = remember { Settings.prefs(ctx) }
     fun pref(key: String): MutableState<Boolean> = mutableStateOf(prefs.getBoolean(key, Settings.defaults[key] ?: false))
     var autoSwitch by remember { pref(Settings.AUTO_SWITCH) }
+    var bySentence by remember { pref(Settings.READ_SENTENCE) }
     var pause by remember { pref(Settings.PAUSE_AFTER_MANUAL) }
     var webEnglish by remember { pref(Settings.ENGLISH_FOR_WEB_FIELDS) }
     var modern by remember { pref(Settings.MODERN_ORTHOGRAPHY) }
@@ -114,6 +115,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
             SectionTitle(stringResource(R.string.sec_auto))
             Card {
                 ToggleRow(R.string.auto_switch, R.string.auto_switch_tip, autoSwitch) { autoSwitch = it; save(Settings.AUTO_SWITCH, it) }
+                ToggleRow(R.string.read_sentence, R.string.read_sentence_tip, bySentence, enabled = autoSwitch) { bySentence = it; save(Settings.READ_SENTENCE, it) }
                 ToggleRow(R.string.pause, R.string.pause_tip, pause, enabled = autoSwitch) { pause = it; save(Settings.PAUSE_AFTER_MANUAL, it) }
                 ToggleRow(R.string.web_english, R.string.web_english_tip, webEnglish, last = true) { webEnglish = it; save(Settings.ENGLISH_FOR_WEB_FIELDS, it) }
             }

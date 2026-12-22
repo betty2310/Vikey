@@ -30,6 +30,8 @@
     <string name="sec_auto">Auto switch</string>
     <string name="auto_switch">Auto-switch</string>
     <string name="auto_switch_tip">Type an English word while in Vietnamese (or the other way round) and Vikey fixes the word and switches. Press delete right after to undo.</string>
+    <string name="read_sentence">Read the whole sentence</string>
+    <string name="read_sentence_tip">Vikey looks at the words around each word, at the order of your keys and at the words you corrected before. It also checks the last word when you stop typing, and remembers the language of each app. What it learns stays on this phone. Off: Vikey judges one word at a time by its older rules.</string>
     <string name="pause">5-second pause</string>
     <string name="pause_tip">When you press the VI/EN key yourself, Vikey doesn\'t switch on its own for 5 seconds, so your choice sticks.</string>
     <string name="web_english">English for web &amp; email</string>

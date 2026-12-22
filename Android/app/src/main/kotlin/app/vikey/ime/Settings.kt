@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 /** Settings the app writes and the keyboard reads (same keys as the Mac and iOS apps). */
 object Settings {
     const val AUTO_SWITCH = "AutoSwitchByTyping"
+    /** The whole sentence decides the unclear words; off: the engine's rules, word by word (Driver.readSentence). */
+    const val READ_SENTENCE = "AutoSwitchBySentence"
     const val PAUSE_AFTER_MANUAL = "PauseAutoAfterManual"
     const val MODERN_ORTHOGRAPHY = "ModernOrthography"
     const val TELEX_STYLE = "TelexStyle"   // Int: 0 Telex, 1 Simple Telex 1, 2 Simple Telex 2 (D56)
@@ -30,18 +32,22 @@ object Settings {
     const val EMOJI_TONE = "emojiTone"
     /** The saved email addresses (EmailBook): address, uses, last use, one per line. */
     const val EMAILS = "EmailBook"
+    /** What auto switch learned from the user's corrections: a word and a number per line (private, like the addresses). */
+    const val LEARNED_WORDS = "AutoSwitchLearned"
+    /** + an app's package name: the language last typed there (private too). */
+    const val APP_LANGUAGE = "Language:"
     /** The app's hidden menu: "review:<time>" shows the review nudge the next time the keyboard opens. */
     const val DEBUG_NUDGE = "DebugNudge"
 
     val defaults = mapOf(
-        AUTO_SWITCH to true, PAUSE_AFTER_MANUAL to true, MODERN_ORTHOGRAPHY to true, SPELLING to true,
+        AUTO_SWITCH to true, READ_SENTENCE to true, PAUSE_AFTER_MANUAL to true, MODERN_ORTHOGRAPHY to true, SPELLING to true,
         RESTORE_IF_INVALID to true, ENGLISH_FOR_WEB_FIELDS to true, AUTO_CAPITALIZE to true, DOUBLE_SPACE_PERIOD to true,
         KEY_SOUND to false, DIAGNOSTICS to false, SUGGESTIONS to true, AUTO_CORRECT to true, FLOATING_PANEL to false,
     )
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("vikey", Context.MODE_PRIVATE)
 
-    /** What the user typed (the saved email addresses): its own file, which Android backup leaves out
+    /** What the user typed (the saved email addresses, corrected words, each app's language): its own file, which Android backup leaves out
      *  (res/xml/backup_rules.xml). The addresses saved in [prefs] before move here on the first read. */
     fun privatePrefs(c: Context): SharedPreferences {
         val p = c.getSharedPreferences("private", Context.MODE_PRIVATE)

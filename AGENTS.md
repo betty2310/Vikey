@@ -61,6 +61,8 @@ Tell the runner thread to do these steps:
    `$env:PYTHONUTF8='1'; $env:PATH="$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:PATH"; python Android\Tests\livetest.py`.
    It takes about 9 minutes. On 2026-12-14 it passed 68 of 83 cases and skipped 8. The 15 failures are shared
    desktop cases that use `{left}`, `{right}`, `{set:...}` or `[`, which the script does not skip yet.
+   `Android\Tests\sentencetest.py` runs the same way. It types the cases of the auto switch that reads the whole
+   sentence (`Tools/autoswitch/scorer/cases.tsv`) in about 3 minutes, and all 25 passed on 2026-12-22.
 4. Look at each screenshot, then send it back with `send_thread_message` and `media_paths`.
 5. Stop the emulator with `& $adb @s emu kill`. Keep the SDK and the AVD.
 

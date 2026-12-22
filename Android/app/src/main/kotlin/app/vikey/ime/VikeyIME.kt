@@ -46,6 +46,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private var lastShiftTap = 0.0
     private var lastSpace = 0.0
     private var fieldLanguage: Int? = null          // language to restore after a web/email field
+    private var bySentence = true                   // Settings.READ_SENTENCE
+    private val privatePrefs by lazy { Settings.privatePrefs(this) }
     private var wordPrefix = StringBuilder()
     private val wordXs = ArrayList<Float>(); private val wordYs = ArrayList<Float>()
     private var wordCaps = 0
@@ -96,8 +98,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         KBLog.init(this)
         if (BuildConfig.DEBUG) registerReceiver(debugReceiver, android.content.IntentFilter("app.vikey.DEBUG"), RECEIVER_EXPORTED)
         driver.language = Settings.prefs(this).getInt(Settings.LANGUAGE, 1)
+        driver.setLearned(privatePrefs.getString(Settings.LEARNED_WORDS, "") ?: "")
         nudges = Nudges(NudgePrefs(Settings.prefs(this)))
-        Settings.privatePrefs(this).let { p -> emails = EmailBook({ p.getString(Settings.EMAILS, "") ?: "" }) { p.edit().putString(Settings.EMAILS, it).apply() } }
+        privatePrefs.let { p -> emails = EmailBook({ p.getString(Settings.EMAILS, "") ?: "" }) { p.edit().putString(Settings.EMAILS, it).apply() } }
         // the suggestion models: only remembered here; nothing is read until the keyboard is up (SuggestLM.warmUp, D64)
         SuggestLM.install(this)
         Thread { EmojiIndex.get(this) }.start()   // the emoji keyboard opens instantly
@@ -310,8 +313,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 textReplacements = i.getStringExtra("replace")!!.split(";").filter { "=" in it }.associate { val (k, v) = it.split("=", limit = 2); k.lowercase() to v }
             }
             fun set(extra: String, key: String) { if (i.hasExtra(extra)) Settings.prefs(c).edit().putBoolean(key, i.getBooleanExtra(extra, true)).commit() }
-            set("autocap", Settings.AUTO_CAPITALIZE); set("autocorrect", Settings.AUTO_CORRECT); set("suggestions", Settings.SUGGESTIONS); set("panel", Settings.FLOATING_PANEL)
-            if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions") || i.hasExtra("panel")) && ::keyboard.isInitialized) { loadSettings(); refresh(); updateAutoShift(lastContext ?: "") }
+            set("autocap", Settings.AUTO_CAPITALIZE); set("autocorrect", Settings.AUTO_CORRECT); set("suggestions", Settings.SUGGESTIONS); set("panel", Settings.FLOATING_PANEL); set("sentence", Settings.READ_SENTENCE)
+            if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions") || i.hasExtra("panel") || i.hasExtra("sentence")) && ::keyboard.isInitialized) { loadSettings(); refresh(); updateAutoShift(lastContext ?: "") }
             // the tap model off measures the engine's pick alone; nudges on demand (tests and screenshots)
             if (i.hasExtra("tapmodel")) KeyboardView.tapModelOn = i.getBooleanExtra("tapmodel", true)
             if (i.hasExtra("nudgeEnglish")) NudgeView.englishForTests = i.getBooleanExtra("nudgeEnglish", false)
@@ -347,6 +350,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 saveClips(); showClips()
             }
             if (i.getBooleanExtra("emailreset", false)) { for (e in emails.entries) emails.forget(e.address) }
+            if (i.getBooleanExtra("learnedreset", false)) { driver.setLearned(""); privatePrefs.edit().remove(Settings.LEARNED_WORDS).apply() }
             if (i.getBooleanExtra("emailreport", false)) android.util.Log.i("VikeyTest", "emails ${emails.entries.joinToString(" | ") { "${it.address} x${it.uses}" }} strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { it.text } else ""}")
             if (i.getBooleanExtra("autofillreport", false)) {
                 val at = IntArray(2)
@@ -367,7 +371,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 android.util.Log.i("VikeyTest", "images count=${imageList.size} bytes=${imageList.sumOf { it.bytes }} max=${ClipboardImages.MAX_BYTES} texts=${clips.entries.size} textBytes=${clips.bytes} " +
                     "list=${imageList.joinToString("|") { "${it.name.take(8)} ${it.mime} ${it.bytes}${if (it.pinned) " pinned" else ""}" }} files=$files grant=${imageGrant?.first?.take(8)} cards=$cards")
             }
-            if (i.getBooleanExtra("report", false)) android.util.Log.i("VikeyTest", "frosted=${::keyboard.isInitialized && keyboard.frosted} blur=$blurOn strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { (if (it.highlighted) "*" else "") + it.text } else ""} ready=${SuggestLM.readyEN},${SuggestLM.readyVI} lang=${driver.language}")
+            if (i.getBooleanExtra("report", false)) android.util.Log.i("VikeyTest", "frosted=${::keyboard.isInitialized && keyboard.frosted} blur=$blurOn strip=${if (::keyboard.isInitialized) keyboard.suggestions.joinToString("|") { (if (it.highlighted) "*" else "") + it.text } else ""} ready=${SuggestLM.readyEN},${SuggestLM.readyVI} lang=${driver.sentenceLanguage} sentence=${driver.readsSentence}")
         }
     }
 
@@ -523,7 +527,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         row.bringToFront()
     }
 
-    override fun onFinishInputView(finishingInput: Boolean) { learnEmails(); stopStallWatch(); KBLog.flush(); super.onFinishInputView(finishingInput) }
+    override fun onFinishInputView(finishingInput: Boolean) {
+        learnEmails()
+        handler.removeCallbacks(typingStopped)
+        driver.learned()?.let { privatePrefs.edit().putString(Settings.LEARNED_WORDS, it).apply() }
+        stopStallWatch(); KBLog.flush(); super.onFinishInputView(finishingInput)
+    }
 
     // MARK: saved email addresses
 
@@ -569,7 +578,10 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         shown = true
         if (!::keyboard.isInitialized) return
         keyboard.animatesLanguage = true
-        SuggestLM.warmUp(vietnameseFirst = driver.language == 1) { scheduleSuggestions() }
+        SuggestLM.warmUp(vietnameseFirst = driver.language == 1) {
+            scheduleSuggestions()
+            if (updateReading() && wordPrefix.isEmpty()) matchText()
+        }
         if (!showDebugNudge()) nudgeSoon(after = 2.3)
     }
 
@@ -579,6 +591,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         super.onWindowHidden()
         shown = false
         SuggestLM.coolDown()
+        driver.readSentence(false)
     }
 
     /** Debug log only: any main-thread freeze over 50 ms, and the key it followed (port of the iOS CADisplayLink watch). */
@@ -612,6 +625,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         driver.spelling = b(Settings.SPELLING)
         driver.restoreIfInvalid = b(Settings.RESTORE_IF_INVALID)
         driver.applySettings()
+        bySentence = driver.autoSwitch && b(Settings.READ_SENTENCE)
+        updateReading()
         webFieldsEnglish = b(Settings.ENGLISH_FOR_WEB_FIELDS)
         autoCapitalize = b(Settings.AUTO_CAPITALIZE)
         doubleSpacePeriod = b(Settings.DOUBLE_SPACE_PERIOD)
@@ -675,14 +690,21 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     /** A new text field: start fresh; web addresses, email and passwords start in English (and go back after). */
     private fun startField(info: EditorInfo) {
         learnEmails()   // the field being left
-        inputType = info.inputType; imeOptions = info.imeOptions
+        handler.removeCallbacks(typingStopped)
+        inputType = info.inputType; imeOptions = info.imeOptions; appName = info.packageName ?: ""
         driver.resetContext()
+        driver.setLearns(!isPrivate)
         applyFieldLayout()
+        updateReading()
         if (isPasswordField || (isWebField && webFieldsEnglish)) {
-            if (fieldLanguage == null) fieldLanguage = driver.language
+            if (fieldLanguage == null) fieldLanguage = driver.sentenceLanguage
             driver.language = 0
-        } else fieldLanguage?.let { driver.language = it; fieldLanguage = null }
+        } else {
+            fieldLanguage?.let { driver.language = it; fieldLanguage = null }
+            if (bySentence) appLanguage()
+        }
         readContext()
+        matchText()
         val known = info.initialSelStart >= 0 && info.initialSelEnd >= 0   // -1 when the editor doesn't know
         cursorPos = if (known) minOf(info.initialSelStart, info.initialSelEnd) else -1
         selLength = if (known) abs(info.initialSelEnd - info.initialSelStart) else 0   // start > end when selected backwards
@@ -692,6 +714,33 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         clearWord()
         updateAutoShift(lastContext ?: "")
         scheduleSuggestions()   // next words, if the cursor sits after a word and a space
+    }
+
+    /** The whole sentence decides once the word files are in memory (D64), but not in web and email fields: an address is no
+     *  sentence. True when that starts now. */
+    private fun updateReading(): Boolean {
+        val was = driver.readsSentence
+        driver.readSentence(bySentence && !isWebField)
+        return driver.readsSentence && !was
+    }
+
+    /** The app being typed in: each app goes on in the language last typed there. A new one starts in the last language used. */
+    private var appName = ""
+    private fun appLanguage() {
+        val key = Settings.APP_LANGUAGE + appName
+        if (privatePrefs.contains(key)) driver.language = privatePrefs.getInt(key, 1) else saveAppLanguage()
+    }
+    private fun saveAppLanguage() {
+        if (bySentence && fieldLanguage == null && !isPrivate) privatePrefs.edit().putInt(Settings.APP_LANGUAGE + appName, driver.sentenceLanguage).apply()
+    }
+    /** The field asks keyboards to remember nothing (a private tab). */
+    private val isPrivate get() = imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+
+    /** Text that wasn't typed (a draft, a picked suggestion) picks the language to go on in. */
+    private fun matchText() {
+        if (!driver.readsSentence || fieldLanguage != null) return
+        val l = driver.languageAfter(lastContext ?: "")
+        if (l != driver.sentenceLanguage) { driver.language = l; saveLanguage(); refresh() }
     }
 
     private fun readContext() {
@@ -730,7 +779,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         }
         clipView?.let { it.dark = keyboard.dark; it.panelColor = android.graphics.Color.TRANSPARENT }
         emojiView?.setBackgroundColor(android.graphics.Color.TRANSPARENT)   // the window draws the surface under the panels
-        keyboard.languageShort = if (driver.language == 1) "VI" else "EN"
+        keyboard.languageShort = if (driver.sentenceLanguage == 1) "VI" else "EN"
         val (title, blue) = returnTitle()
         keyboard.returnTitle = title; keyboard.returnIsBlue = blue
         emojiView?.dark = keyboard.dark
@@ -824,7 +873,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 if (keyboard.layer == KeyboardView.Layer.NUMBERS || keyboard.layer == KeyboardView.Layer.SYMBOLS) keyboard.layer = KeyboardView.Layer.LETTERS
                 if (hasEnterAction) {
                     // the word ends first, as on iOS ("server" was searched for as "sẻver"); Enter never fixes it (D62)
-                    if (!isPasswordField) { val e = driver.typeCharacter("\n", now); apply(Edit(e.deleteCount, e.text.removeSuffix("\n"), e.languageChanged)) }
+                    if (!isPasswordField) { driver.follow(lastContext ?: ""); val e = driver.typeCharacter("\n", now); apply(Edit(e.deleteCount, e.text.removeSuffix("\n"), e.languageChanged)) }
                     driver.resetContext(); learnEmails(); ic?.performEditorAction(imeOptions and EditorInfo.IME_MASK_ACTION)
                 } else type("\n")
             }
@@ -969,9 +1018,22 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     private fun type(s: String) {
         if (isPasswordField) { apply(Edit(0, s, false)); return }   // the engine never sees a password
+        driver.follow(lastContext ?: "")
         val e = driver.typeCharacter(s, now)
         if (e.languageChanged) nudges.autoSwitched()
         apply(e)
+        handler.removeCallbacks(typingStopped)
+        if (driver.readsSentence && s[0].isLetter()) handler.postDelayed(typingStopped, 500)
+    }
+
+    /** No key for half a second: the word being typed is decided now, since a message's last word gets no space. Only
+     *  while the app still has it: it may be sent already, with the news on its way (onUpdateSelection). */
+    private val typingStopped = Runnable {
+        val word = shownWord
+        if (selLength != 0 || word.isEmpty() || ic?.getTextBeforeCursor(word.length, 0)?.toString() != word) return@Runnable
+        driver.follow(lastContext ?: "")
+        val e = driver.pause()
+        if (!e.isEmpty) apply(e)
     }
     /** Delete with text selected removes the selection, like the system keyboard (deleteSurroundingText skips it). */
     private fun deleteSelection(): Boolean {
@@ -980,16 +1042,18 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         return true
     }
     private fun backspace() {
-        if (wordPrefix.isNotEmpty()) {   // every delete shortens the word, a held Delete too ("isnt", held back to "i", + t is "it")
-            wordPrefix.setLength(wordPrefix.length - 1); wordXs.removeAt(wordXs.size - 1); wordYs.removeAt(wordYs.size - 1)
-            wordCaps = minOf(wordCaps, wordPrefix.length)
-        }
+        handler.removeCallbacks(typingStopped)
         val before = lastContext ?: ""
         if (before.isNotEmpty() && wordPrefix.isEmpty() && !before.last().isLetterOrDigit()) {   // emoji, symbols: delete one grapheme, not one code unit
             val n = lastGraphemeLength(before)
             if (n > 1) { ic?.deleteSurroundingText(n, 0); driver.resetContext(); afterEdit(n, ""); return }
         }
+        if (!isPasswordField) driver.follow(before)
         val e = driver.backspace(now)
+        if (wordPrefix.isNotEmpty() && !e.undone) {   // every delete shortens the word, a held Delete too ("isnt", held back to "i", + t is "it")
+            wordPrefix.setLength(wordPrefix.length - 1); wordXs.removeAt(wordXs.size - 1); wordYs.removeAt(wordYs.size - 1)
+            wordCaps = minOf(wordCaps, wordPrefix.length)
+        }
         if (e.languageChanged) nudges.undone()   // Backspace put back what an auto switch changed
         apply(e)
     }
@@ -1262,6 +1326,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         clearWord()
         lastSpace = now
         afterEdit(0, text)
+        matchText()
     }
 
     /** The word the taps of `typed` were most likely meant to spell, when that is clearly not `typed` itself (D63): its
@@ -1298,11 +1363,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         c?.beginBatchEdit(); if (old.isNotEmpty()) c?.deleteSurroundingText(old.length, 0); c?.commitText(insert, 1); c?.endBatchEdit()
         Diag.edits += old.length + 1
         driver.resetContext()
-        if ((driver.language == 1) != vietnamese && driver.autoSwitch) { driver.language = if (vietnamese) 1 else 0; nudges.autoSwitched(); saveLanguage(); refresh() }
+        if (!driver.readsSentence && (driver.language == 1) != vietnamese && driver.autoSwitch) { driver.language = if (vietnamese) 1 else 0; nudges.autoSwitched(); saveLanguage(); refresh() }
         lastCorrection = if (recordUndo) old to insert else null
         lastSpace = if (end == " ") now else 0.0
         clearWord()
         afterEdit(old.length, insert)
+        matchText()
     }
 
     /** Backspace right after an auto-correct puts the typed word back (and keeps it this time). */
@@ -1340,7 +1406,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         replaceWord(cell.text, vi, recordUndo = false)
     }
 
-    private fun saveLanguage() { Settings.prefs(this).edit().putInt(Settings.LANGUAGE, driver.language).apply() }
+    private fun saveLanguage() { Settings.prefs(this).edit().putInt(Settings.LANGUAGE, driver.sentenceLanguage).apply(); saveAppLanguage() }
 
     /** iOS turns smart dashes off for web, email and password fields; Android has no field flag, so the same rule. */
     private val smartDashesHere: Boolean get() = correctsHere

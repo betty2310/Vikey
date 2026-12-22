@@ -26,10 +26,15 @@ static bool keyFor(jchar c, Uint16& key, bool& shift) {
     return false;
 }
 static VikeyDriver* D(jlong h) { return reinterpret_cast<VikeyDriver*>(h); }
-/// Edit result packed as a Java String: first char = deleteCount, second = flags (1 = language changed), then the text.
+/// Edit result packed as a Java String: first char = deleteCount, second = flags (1 = language changed, 2 = a word put back), then the text.
 static jstring packEdit(JNIEnv* env, const VKEdit& e) {
-    std::u16string s; s.push_back((char16_t)e.deleteCount); s.push_back((char16_t)(e.languageChanged ? 1 : 0)); s += e.text;
+    std::u16string s; s.push_back((char16_t)e.deleteCount); s.push_back((char16_t)((e.languageChanged ? 1 : 0) | (e.undone ? 2 : 0))); s += e.text;
     return env->NewString(reinterpret_cast<const jchar*>(s.data()), (jsize)s.size());
+}
+static std::u16string textOf(JNIEnv* env, jstring s) {
+    std::u16string t((size_t)env->GetStringLength(s), 0);
+    env->GetStringRegion(s, 0, (jsize)t.size(), reinterpret_cast<jchar*>(&t[0]));
+    return t;
 }
 static std::vector<TMKey> keysOf(JNIEnv* env, jbyteArray letters, jfloatArray rects) {
     std::vector<TMKey> k; jsize n = env->GetArrayLength(letters);
@@ -68,6 +73,32 @@ JNIEXPORT jstring JNICALL Java_app_vikey_ime_VikeyDriver_typeChar(JNIEnv* env, j
 JNIEXPORT jstring JNICALL Java_app_vikey_ime_VikeyDriver_backspace(JNIEnv* env, jclass, jlong h, jdouble now) { return packEdit(env, D(h)->press(KEY_DELETE, false, now)); }
 JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_manualSwitch(JNIEnv*, jclass, jlong h, jdouble now) { D(h)->manualSwitch(now); }
 JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_resetContext(JNIEnv*, jclass, jlong h) { D(h)->resetContext(); }
+
+// Auto switch by the whole sentence (Engine/AutoSwitchScorer.h)
+/// The scorer reads the three mapped files in place: the Kotlin side keeps them. No files: the engine's rules decide.
+JNIEXPORT jboolean JNICALL Java_app_vikey_ime_VikeyDriver_useScorer(JNIEnv* env, jclass, jlong h, jobject vi, jobject en, jobject data) {
+    static AutoSwitchScorer scorer; static bool open = false;
+    if (vi && en && data && !open)
+        open = scorer.open(env->GetDirectBufferAddress(vi), (size_t)env->GetDirectBufferCapacity(vi), env->GetDirectBufferAddress(en), (size_t)env->GetDirectBufferCapacity(en),
+                           env->GetDirectBufferAddress(data), (size_t)env->GetDirectBufferCapacity(data));
+    const bool on = open && vi && en && data;
+    D(h)->setScorer(on ? &scorer : nullptr);
+    return on;
+}
+JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_follow(JNIEnv* env, jclass, jlong h, jstring before) { D(h)->follow(textOf(env, before)); }
+JNIEXPORT jstring JNICALL Java_app_vikey_ime_VikeyDriver_pause(JNIEnv* env, jclass, jlong h) { return packEdit(env, D(h)->pause()); }
+JNIEXPORT jint JNICALL Java_app_vikey_ime_VikeyDriver_sentenceLanguage(JNIEnv*, jclass, jlong h) { return D(h)->sentenceLanguage(); }
+JNIEXPORT jint JNICALL Java_app_vikey_ime_VikeyDriver_languageAfter(JNIEnv* env, jclass, jlong h, jstring before) { return D(h)->languageAfter(textOf(env, before)); }
+JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_setLearns(JNIEnv*, jclass, jlong h, jboolean on) { D(h)->learns = on; }
+JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_setLearned(JNIEnv* env, jclass, jlong h, jstring words) {
+    const char* w = env->GetStringUTFChars(words, nullptr); D(h)->memory.load(w); env->ReleaseStringUTFChars(words, w);
+}
+/// The learned words to save, or null when nothing was learned since the last call.
+JNIEXPORT jstring JNICALL Java_app_vikey_ime_VikeyDriver_learned(JNIEnv* env, jclass, jlong h) {
+    if (!D(h)->memory.changed) return nullptr;
+    D(h)->memory.changed = false;
+    return env->NewStringUTF(D(h)->memory.save().c_str());
+}
 
 JNIEXPORT jbyte JNICALL Java_app_vikey_ime_VikeyDriver_pickLetter(JNIEnv* env, jclass, jfloat x, jfloat y, jstring prefix, jint vi, jbyteArray letters, jfloatArray rects) {
     std::vector<TMKey> k = keysOf(env, letters, rects); const char* p = env->GetStringUTFChars(prefix, nullptr);

@@ -1,7 +1,11 @@
 package app.vikey.ime
 
+import java.nio.ByteBuffer
+
 /** An edit the engine wants applied before the cursor (Engine/Driver.h VKEdit). */
-class Edit(val deleteCount: Int, val text: String, val languageChanged: Boolean)
+class Edit(val deleteCount: Int, val text: String, val languageChanged: Boolean, val undone: Boolean = false) {
+    val isEmpty get() = deleteCount == 0 && text.isEmpty()
+}
 
 /** A word the fat-finger model or the completer offers (Engine/TouchModel.h TMCandidate). */
 class Candidate(val letters: String, val text: String, val vietnamese: Boolean, val score: Double) {
@@ -27,6 +31,14 @@ object VikeyDriver {
     @JvmStatic external fun backspace(h: Long, now: Double): String
     @JvmStatic external fun manualSwitch(h: Long, now: Double)
     @JvmStatic external fun resetContext(h: Long)
+    @JvmStatic external fun useScorer(h: Long, vi: ByteBuffer?, en: ByteBuffer?, data: ByteBuffer?): Boolean
+    @JvmStatic external fun follow(h: Long, before: String)
+    @JvmStatic external fun pause(h: Long): String
+    @JvmStatic external fun sentenceLanguage(h: Long): Int
+    @JvmStatic external fun languageAfter(h: Long, before: String): Int
+    @JvmStatic external fun setLearns(h: Long, on: Boolean)
+    @JvmStatic external fun setLearned(h: Long, words: String)
+    @JvmStatic external fun learned(h: Long): String?
     @JvmStatic external fun pickLetter(x: Float, y: Float, prefix: String, vi: Int, letters: ByteArray, rects: FloatArray): Byte
     @JvmStatic external fun candidates(typed: String, xs: FloatArray?, ys: FloatArray?, vi: Int, letters: ByteArray, rects: FloatArray, max: Int): Array<String>
     @JvmStatic external fun shouldCorrect(typed: String, cands: Array<String>): Boolean
@@ -56,7 +68,7 @@ class Driver {
         set(v) = VikeyDriver.setLanguage(h, v)
 
     fun applySettings() { VikeyDriver.configure(h, autoSwitch, pauseAfterManual, spelling, restoreIfInvalid, modernOrthography); VikeyDriver.setTelexStyle(telexStyle) }
-    private fun edit(s: String) = Edit(s[0].code, s.substring(2), s[1].code == 1)
+    private fun edit(s: String) = Edit(s[0].code, s.substring(2), s[1].code and 1 != 0, s[1].code and 2 != 0)
     /** One character typed: letters, digits, punctuation, " " or "\n". Anything the engine doesn't know passes through. */
     fun typeCharacter(s: String, now: Double): Edit {
         if (s.length != 1) { resetContext(); return Edit(0, s, false) }
@@ -65,6 +77,28 @@ class Driver {
     fun backspace(now: Double) = edit(VikeyDriver.backspace(h, now))
     fun manualSwitch(now: Double) = VikeyDriver.manualSwitch(h, now)
     fun resetContext() = VikeyDriver.resetContext(h)
+
+    // Auto switch by the whole sentence (Engine/AutoSwitchScorer.h)
+    /** Whether the sentence decides the unclear words; if not, the engine's rules do. */
+    var readsSentence = false; private set
+    /** On once the word files are in memory, so that a key never waits for one (D64). */
+    fun readSentence(on: Boolean) {
+        val use = on && SuggestLM.readyEN && SuggestLM.readyVI
+        if (use != readsSentence) readsSentence = if (use) VikeyDriver.useScorer(h, SuggestLM.vietnamese.file, SuggestLM.shared.file, SuggestLM.autoSwitch) else VikeyDriver.useScorer(h, null, null, null)
+    }
+    /** Before a key or a pause: the text before the cursor. Never a password. */
+    fun follow(before: String) { if (readsSentence) VikeyDriver.follow(h, before.takeLast(200)) }   // VikeyDriver::FOLLOWS
+    /** The typing stopped: the word being typed is decided as at a space. */
+    fun pause() = edit(VikeyDriver.pause(h))
+    /** The sentence's language, for the VI/EN key. One word may be typed in the other one ([language]). */
+    val sentenceLanguage get() = VikeyDriver.sentenceLanguage(h)
+    /** The language to go on in after a text that wasn't typed. */
+    fun languageAfter(before: String) = VikeyDriver.languageAfter(h, before.takeLast(200))
+    /** Off in fields that ask keyboards not to learn (private tabs). */
+    fun setLearns(on: Boolean) = VikeyDriver.setLearns(h, on)
+    /** What the corrections taught: one number per word. */
+    fun setLearned(words: String) = VikeyDriver.setLearned(h, words)
+    fun learned(): String? = VikeyDriver.learned(h)
     fun close() = VikeyDriver.destroy(h)
 
     companion object {

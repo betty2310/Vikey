@@ -47,7 +47,7 @@ jobs:
       - name: The suggestion models are in the APK, stored (the keyboard maps them in place)
         run: |
           APK=$(ls Android/app/build/outputs/apk/release/app-release*.apk | head -1)
-          for f in SuggestEN.bin SuggestNN.bin SuggestVI.bin SuggestVINN.bin NextWords.tsv; do
+          for f in SuggestEN.bin SuggestNN.bin SuggestVI.bin SuggestVINN.bin AutoSwitch.bin NextWords.tsv; do
             unzip -v "$APK" "assets/$f" | grep -q " Stored " || { echo "assets/$f missing or compressed"; exit 1; }
           done
       - name: Name the APK by version

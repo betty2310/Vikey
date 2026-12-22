@@ -28,6 +28,8 @@
     <string name="sec_auto">Tự chuyển</string>
     <string name="auto_switch">Tự chuyển Anh/Việt</string>
     <string name="auto_switch_tip">Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm xoá ngay sau đó để hoàn tác.</string>
+    <string name="read_sentence">Đọc cả câu</string>
+    <string name="read_sentence_tip">Vikey xét các từ xung quanh, thứ tự phím bạn gõ và những từ bạn từng sửa lại. Vikey cũng kiểm tra từ cuối khi bạn ngừng gõ và nhớ ngôn ngữ của từng ứng dụng. Những gì Vikey học được chỉ nằm trên điện thoại này. Tắt: Vikey xét từng từ một theo quy tắc cũ.</string>
     <string name="pause">Tạm dừng 5 giây</string>
     <string name="pause_tip">Khi bạn tự bấm phím VI/EN, Vikey không tự chuyển trong 5 giây, để giữ đúng lựa chọn của bạn.</string>
     <string name="web_english">Tiếng Anh cho web, email</string>

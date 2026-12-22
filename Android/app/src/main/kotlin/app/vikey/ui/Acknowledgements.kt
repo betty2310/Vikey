@@ -26,6 +26,7 @@ object Acknowledgements {
     val wordData = listOf(
         Credit("FrequencyWords (OpenSubtitles 2018)", "Hermit Dave", "CC BY-SA 4.0", "https://github.com/hermitdave/FrequencyWords"),
         Credit("FineWeb-2 and FineWeb", "Hugging Face", "ODC-By 1.0", "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2"),
+        Credit("WildChat", "Allen Institute for AI", "ODC-By 1.0", "https://huggingface.co/datasets/allenai/WildChat-1M"),
         Credit("HPLT v2", "High Performance Language Technologies", "CC0", "https://hplt-project.org"),
         Credit("MADLAD-400", "Google", "ODC-By 1.0", "https://huggingface.co/datasets/allenai/MADLAD-400"),
         Credit("Reddit comments", "tensorshield/reddit_dataset_157", "MIT", "https://huggingface.co/datasets/tensorshield/reddit_dataset_157"),

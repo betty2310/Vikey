@@ -35,6 +35,8 @@ class SuggestLM(data: ByteBuffer?, nnData: ByteBuffer?, private val networkShare
     }
 
     private val b: ByteBuffer?
+    /** The mapped file, for the engine (Driver.readSentence). */
+    val file: ByteBuffer? get() = b
     val wordCount: Int
     private val triCount: Int
     private val total: Double
@@ -587,6 +589,7 @@ class SuggestLM(data: ByteBuffer?, nnData: ByteBuffer?, private val networkShare
         private const val DISCOUNT = 0.75
         private const val EN = "SuggestEN"; private const val EN_NN = "SuggestNN"
         private const val VI = "SuggestVI"; private const val VI_NN = "SuggestVINN"
+        private const val AUTO = "AutoSwitch"
 
         private fun magic(d: ByteBuffer): String = String(ByteArray(8) { d.get(it) }, Charsets.US_ASCII)
 
@@ -671,6 +674,8 @@ class SuggestLM(data: ByteBuffer?, nnData: ByteBuffer?, private val networkShare
         val shared: SuggestLM by lazy { SuggestLM(load("$EN.bin"), load("$EN_NN.bin"), 0.5) }
         /** The same for Vietnamese (syllables; SuggestVI.bin and its network SuggestVINN.bin). */
         val vietnamese: SuggestLM by lazy { SuggestLM(load("$VI.bin"), load("$VI_NN.bin"), 0.5) }   // 0.25-0.75 all within noise
+        /** What auto switch by the whole sentence reads besides the two word files (Tools/autoswitch/scorer). */
+        val autoSwitch: ByteBuffer? by lazy { load("$AUTO.bin") }
 
         // MARK: opening the keyboard
 
@@ -696,7 +701,7 @@ class SuggestLM(data: ByteBuffer?, nnData: ByteBuffer?, private val networkShare
             if (warming) return
             warming = true
             val pass = generation
-            val groups = listOf(false to listOf(EN, EN_NN), true to listOf(VI, VI_NN))
+            val groups = listOf(false to listOf(EN, EN_NN), true to listOf(VI, VI_NN, AUTO))
             val order = if (vietnameseFirst) groups.reversed() else groups
             Thread({
                 for ((n, g) in order.withIndex()) {

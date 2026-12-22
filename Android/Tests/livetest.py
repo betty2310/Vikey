@@ -43,7 +43,8 @@ def bars_top(top):
 def main():
     fx, fy = find_field()
     sh("input tap %d %d" % (fx, fy)); time.sleep(1)
-    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap false >/dev/null"); time.sleep(0.8)
+    # the engine's rules decide here, as on the desktop: sentencetest.py has the cases of the whole sentence
+    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap false --ez sentence false >/dev/null"); time.sleep(0.8)
     sh("input tap %d %d" % (fx, fy)); time.sleep(0.6)
     found = ime_top(None); top = ime_top() if found is None else found; L = layout()
     fails = 0; total = 0; bars = None if found is None else bars_top(top)   # no IME frame: the typing fallback is no origin to check the bars against
@@ -74,7 +75,7 @@ def main():
         ok = got == expected
         if not ok: fails += 1
         print("%-4s %-28s got=%r expected=%r" % ("ok" if ok else "FAIL", name, got, expected))
-    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap true >/dev/null")
+    sh("am broadcast -a app.vikey.DEBUG -p app.betty.vikey --ez autocap true --ez sentence true >/dev/null")
     print("%d/%d passed, %d desktop-only skipped" % (total - fails, total, skipped))
     sys.exit(fails)
 if __name__ == "__main__": main()
