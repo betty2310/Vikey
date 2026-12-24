@@ -1478,7 +1478,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun emojiClose() {
         KeyboardView.searchTop = null
         endEmojiSearchKeys()
-        emojiView?.visibility = View.GONE
+        emojiView?.run { visibility = View.GONE; setSearching(false) }   // or the next field's keys would go to the search
         applyHeight()
         keyboard.visibility = View.VISIBLE
         keyboard.layer = KeyboardView.Layer.LETTERS

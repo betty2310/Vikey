@@ -17,6 +17,7 @@ from livetest import field_text, find_field, clear_field
 L = layout()
 def tap(x, y): return ("tap", x, y)
 def cell(i): return ("cell", i)
+EMOJI_SEARCH_LEFT = ("emoji_search_left",)   # open the emoji search, hide the keyboard with Back, tap the field again
 SELECT5 = ("select5",)   # select the 5 characters before the cursor, from the app's side
 def between(a, b, share=0.5, dy=0.0):
     """A touch `share` of the way from key a's centre to key b's, `dy` dp lower."""
@@ -66,6 +67,7 @@ CASES = [  # name, language (0 EN / 1 VI), autocap, steps (text to type, or a ta
     # space just above the bar after a finished word (Tony: "thanknyou"); a word that goes on keeps the letter
     ("space_above_bar",  0, False, ["thank", below("n"), "you"], "thank you"),
     ("letter_above_bar", 0, False, ["tha", below("n")], "than"),
+    ("types_after_emoji_search", 0, False, [EMOJI_SEARCH_LEFT, "hello"], "hello"),   # the keys went to the search that was gone
 ]
 
 def main():
@@ -80,6 +82,10 @@ def main():
             if isinstance(st, str): type_text(st, top); time.sleep(0.25)
             elif st[0] == "tap": time.sleep(0.3); sh("input tap %d %d" % (st[1], top + st[2])); time.sleep(0.3)
             elif st[0] == "cell": time.sleep(0.5); x, y = L["\x10cell%d" % st[1]]; sh("input tap %d %d" % (x, top + y)); time.sleep(0.4)
+            elif st[0] == "emoji_search_left":
+                x, y = L["\x10emoji"]; sh("input tap %d %d" % (x, top + y)); time.sleep(1)
+                sh("input tap %d %d" % (540, ime_top() + 27 * DENS)); time.sleep(0.8)
+                sh("input keyevent 4"); time.sleep(0.8); sh("input tap %d %d" % (fx, fy)); time.sleep(1.2)
             elif st[0] == "select5": sh("; ".join(["input keycombination -t 200 59 21; sleep 0.3"] * 5)); time.sleep(0.5)   # Shift+Left
         time.sleep(0.6)
         got = field_text(); ok = got == want; fails += not ok
