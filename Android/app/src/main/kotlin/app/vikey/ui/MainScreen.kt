@@ -56,7 +56,7 @@ fun MainScreen(open: (String) -> Unit) {
         Group(
             { s -> ActionRow(s, stringResource(R.string.sec_feel), stringResource(R.string.feel_state, vibrationNames()[Settings.vibration(prefs).coerceIn(Settings.OFF, Settings.STRONG)], onOff(Settings.KEY_SOUND).lowercase()),
                 icon = { TopicIcon(R.drawable.sym_mobile_vibrate) }) { open(Screen.FEEL) } },
-            { s -> ActionRow(s, stringResource(R.string.sec_look), stringResource(R.string.look_state, onOff(Settings.FLOATING_PANEL).lowercase()), icon = { TopicIcon(R.drawable.sym_palette) }) { open(Screen.LOOK) } },
+            { s -> ActionRow(s, stringResource(R.string.sec_look), stringResource(R.string.look_state, themeNames()[Settings.theme(prefs)], onOff(Settings.FLOATING_PANEL).lowercase()), icon = { TopicIcon(R.drawable.sym_palette) }) { open(Screen.LOOK) } },
         )
         Group(
             // Android 13 and later: the phone's own page for the app's language

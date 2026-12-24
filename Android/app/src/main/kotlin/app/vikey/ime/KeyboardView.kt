@@ -68,8 +68,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; rebuild() } }
     var shift: Shift = Shift.OFF
         set(v) { if (field != v) { field = v; invalidate() } }
-    var dark = false
+    var colors = KeyboardColors.of(ctx, false)
         set(v) { if (field != v) { field = v; invalidate() } }
+    val dark get() = colors.dark
     var showsGlobe = false
         set(v) { if (field != v) { field = v; rebuild() } }
     var fieldType = Field.DEFAULT
@@ -80,7 +81,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
      *  a Done bar above the pad the way iOS apps do. */
     var numpadReturn = false
         set(v) { if (field != v) { field = v; if (layer == Layer.NUMPAD) rebuild() } }
-    /** Emoji search: Return is a green checkmark ("done searching"), like the system keyboard (Tony). */
+    /** Emoji search: Return is a checkmark ("done searching"), like the system keyboard (Tony). */
     var returnIsDone = false
         set(v) { if (field != v) { field = v; invalidate() } }
     private val languageChange = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -139,9 +140,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         private val moreBottom get() = if (panelOn) keyMargin - 3f else 0f
         /** The keys' corner radius (dp). */
         const val KEY_R = 8.5f
-        /** The charcoal theme's panel and its keys and pills (ClipboardView and the autofill chips use them too). */
-        fun panelColor(dark: Boolean) = if (dark) Color.rgb(31, 31, 31) else Color.rgb(222, 224, 229)
-        fun keyColor(dark: Boolean) = if (dark) Color.rgb(60, 60, 60) else Color.WHITE
         /** The grid at the end of the suggestions (dp). */
         const val GRID_W = 40f
         var tapModelOn = true   // tests: off measures the engine's pick alone
@@ -383,11 +381,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     // MARK: drawing
 
-    /** What the keys sit on: the charcoal panel, or the darker rim around the floating panel. The same colour is drawn
+    /** What the keys sit on: the panel, or the darker rim around the floating panel. The same colour is drawn
      *  under the system navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
-    val background get() = if (panelOn) (if (dark) Color.rgb(14, 14, 15) else Color.rgb(200, 203, 210)) else panel
-    /** The charcoal panel (betty2310's macOS-style reference): one neutral grey, darker than every key and pill on it. */
-    val panel get() = panelColor(dark)
+    val background get() = if (panelOn) colors.rim else panel
+    /** One colour, darker than every key and pill on it. */
+    val panel get() = colors.panel
     /** The panel's top corners: concentric with the top bar's pills, or with the keys when there is no top bar (dp). */
     val panelTopRadius get() = (if (barVisible) PILL_H / 2 else KEY_R) + keyMargin - panelInset
     /** The background is see-through over a blur of the app behind (VikeyIME turns it on where Android blurs behind
@@ -398,21 +396,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
     val surface get() = if (frosted) (background and 0xFFFFFF) or ((if (panelOn) 0x8C else if (dark) 0xB8 else 0xC2) shl 24) else background
     /** Over the rim: together they let less through on the panel (82%) than on the rim (55%). */
     val panelSurface get() = if (!panelOn) Color.TRANSPARENT else if (frosted) (panel and 0xFFFFFF) or (0x99 shl 24) else panel
-    private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
-    /** Filled marks with white on them (the Go key, the chosen accent): Vikey's indigo in both themes. */
-    private val indigo = Color.rgb(79, 70, 229)
-    // every key and the top bar's pills share one fill, lighter than the panel, with a soft shadow (the reference)
-    private val keyColor get() = keyColor(dark)
-    private val pressedColor get() = if (dark) Color.rgb(92, 92, 95) else Color.rgb(196, 199, 206)
-    private val raisedColor get() = if (dark) Color.rgb(82, 82, 85) else Color.WHITE   // popups
-    private val fg get() = if (dark) Color.WHITE else Color.BLACK
-    private val secondary get() = if (dark) Color.argb(153, 255, 255, 255) else Color.argb(153, 60, 60, 67)
+    private val fg get() = colors.text
 
     override fun onDraw(c: Canvas) {
         val W = width.toFloat()
         if (barVisible) drawBar(c)
         diagnostics?.let { if (searchTop == null) {
-            text.color = secondary; text.typeface = Typeface.MONOSPACE; text.textSize = 11 * d
+            text.color = colors.secondary; text.typeface = Typeface.MONOSPACE; text.textSize = 11 * d
             val lines = it.split("\n")
             for ((i, l) in lines.withIndex()) c.drawText(l, W / 2, (12 + i * 14) * d, text)
         } }
@@ -420,12 +410,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
         for (k in keys) {
             if (hidden(k)) continue
             val top = isTool(k.kind) || k.kind == KeyKind.Tools
-            var bg = keyColor; var tint = fg
-            if (k.kind == KeyKind.Return && returnIsBlue) { bg = indigo; tint = Color.WHITE }
-            if (k.kind == KeyKind.Return && returnIsDone) { bg = if (dark) Color.rgb(48, 209, 88) else Color.rgb(52, 199, 89); tint = Color.WHITE }
-            if (k.kind == KeyKind.Tools) { bg = Color.TRANSPARENT; tint = fg }
-            if (cursorMode && !top) bg = if (dark) Color.rgb(44, 44, 46) else Color.rgb(236, 237, 240)
-            if (k.pressed) bg = pressedColor
+            var (bg, tint) = when {
+                k.kind == KeyKind.Tools -> Color.TRANSPARENT to fg
+                k.kind == KeyKind.Paste -> colors.key to fg
+                top -> colors.tool to colors.onTool
+                k.kind == KeyKind.Return && returnIsDone -> colors.done to colors.onFill
+                k.kind == KeyKind.Return && returnIsBlue -> colors.fill to colors.onFill
+                k.kind == KeyKind.Return -> colors.enter to colors.onEnter
+                isFunction(k) -> colors.function to colors.onFunction
+                else -> colors.key to fg
+            }
+            if (cursorMode && !top) bg = colors.cursorKey
+            if (k.pressed) bg = colors.pressed(if (bg == Color.TRANSPARENT) panel else bg, tint)
+            if (k.kind == KeyKind.Language) tint = colors.language
             val rr = if (top) k.frame.height() / 2 else r   // the top bar's tools are pills
             if (bg != Color.TRANSPARENT) drawKeyFill(c, k.frame, rr, bg)
             drawLabel(c, k, tint)
@@ -434,8 +431,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
         alternatesFor?.let { drawAlternates(c) }
     }
 
+    /** The keys around the letters: shift, delete, 123, the language, and the comma or point beside the space bar. */
+    private fun isFunction(k: Key) = when (k.kind) {
+        KeyKind.Space -> false
+        is KeyKind.Char -> layer != Layer.NUMPAD && besideSpace(k)
+        else -> true
+    }
+    private fun besideSpace(k: Key) = k.frame.top >= (keys.firstOrNull { it.kind == KeyKind.Space }?.frame?.top ?: Float.MAX_VALUE)
+
     /** A key or pill: its fill over a soft shadow, and in dark mode a hairline of light along the top edge, so it
-     *  stands a little off the charcoal panel without blur (the reference). */
+     *  stands a little off the panel without blur (the reference). */
     private fun drawKeyFill(c: Canvas, frame: RectF, rr: Float, bg: Int) {
         fill.color = bg
         fill.setShadowLayer(1.5f * d, 0f, d, if (dark) Color.argb(85, 0, 0, 0) else Color.argb(52, 0, 0, 0))
@@ -475,7 +480,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             dr.setBounds(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2)
             if (k.kind == KeyKind.Language && languageChange.isRunning) {
                 val progress = languageChange.animatedFraction
-                dr.setTint(androidx.core.graphics.ColorUtils.blendARGB(brand, tint, progress))
+                dr.setTint(androidx.core.graphics.ColorUtils.blendARGB(colors.accent, tint, progress))
                 c.save()
                 c.translate(0f, (if (languageShort == "VI") -6 else 6) * d * (1 - progress))
                 dr.draw(c)
@@ -502,7 +507,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
         var y = k.frame.centerY() - (text.descent() + text.ascent()) / 2 - d
         // , and . beside the space bar: on the baseline they sat at the key's bottom edge; centre their ink, a little low
-        if (k.kind is KeyKind.Char && (t == "," || t == ".") && k.frame.top >= (keys.firstOrNull { it.kind == KeyKind.Space }?.frame?.top ?: Float.MAX_VALUE)) {
+        if (k.kind is KeyKind.Char && (t == "," || t == ".") && besideSpace(k)) {
             text.getTextBounds(t, 0, 1, inkBounds)
             y = k.frame.centerY() + 3 * d - inkBounds.exactCenterY()
         }
@@ -519,7 +524,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val it = items.getOrNull(i) ?: continue
             tmp.set(cellX(i) + 2 * d, b.top + 2 * d, cellX(i + 1) - 2 * d, b.bottom - 2 * d)
             if (it.kind == Suggestion.Kind.PHRASE) { drawPhraseChip(c, it.text); continue }
-            if (it.highlighted) { fill.color = keyColor; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
+            if (it.highlighted) { fill.color = colors.key; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
             text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
             var s = if (it.quoted) "“${it.text}”" else it.text
             while (text.measureText(s) > tmp.width() - 8 * d && s.length > 3) s = s.substring(0, s.length / 2 - 1) + "…" + s.substring(s.length / 2 + 1)
@@ -538,11 +543,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun drawPhraseChip(c: Canvas, phrase: String) {
         tmp.inset(0f, 1 * d)
         val r = tmp.height() / 2
-        fill.color = raisedColor; c.drawRoundRect(tmp, r, r, fill)
-        fill.style = Paint.Style.STROKE; fill.strokeWidth = 1.5f * d; fill.color = brand
+        fill.color = colors.raised; c.drawRoundRect(tmp, r, r, fill)
+        fill.style = Paint.Style.STROKE; fill.strokeWidth = 1.5f * d; fill.color = colors.accent
         c.drawRoundRect(tmp, r, r, fill); fill.style = Paint.Style.FILL
         val sz = (16 * d).toInt(); val x = (tmp.left + 10 * d).toInt(); val cy = tmp.centerY().toInt()
-        icon(R.drawable.ic_phrases).apply { setTint(brand); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
+        icon(R.drawable.ic_phrases).apply { setTint(colors.accent); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
         text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 15 * d; text.textAlign = Paint.Align.LEFT
         val left = x + sz + 6 * d; val maxW = tmp.right - 10 * d - left
         var s = PhraseBook.fill(phrase).first.replace(Regex("\\s+"), " ").trim()
@@ -559,7 +564,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (bubble.left < d) bubble.offset(d - bubble.left, 0f)
         if (bubble.right > width - d) bubble.offset(width - d - bubble.right, 0f)
         val label = label(key.kind).first ?: return
-        fill.color = raisedColor
+        fill.color = colors.raised
         fill.setShadowLayer(3 * d, 0f, d, Color.argb(71, 0, 0, 0))
         if (bubble.top < 0) {
             // no room above (top row, no strip): a widened key that grows to the top edge
@@ -591,14 +596,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun drawAlternates(c: Canvas) {
-        fill.color = raisedColor
+        fill.color = colors.raised
         fill.setShadowLayer(4 * d, 0f, d, Color.argb(71, 0, 0, 0))
         c.drawRoundRect(alternatesRect, 10 * d, 10 * d, fill); fill.clearShadowLayer()
         val w = 34 * d
         for ((i, s) in alternates.withIndex()) {
             tmp.set(alternatesRect.left + 4 * d + i * w, alternatesRect.top, alternatesRect.left + 4 * d + (i + 1) * w, alternatesRect.bottom)
-            if (i == alternateIndex) { fill.color = indigo; tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
-            text.color = if (i == alternateIndex) Color.WHITE else fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (s.length > 2) 16f else 24f) * d
+            if (i == alternateIndex) { fill.color = colors.fill; tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
+            text.color = if (i == alternateIndex) colors.onFill else fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (s.length > 2) 16f else 24f) * d
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
     }

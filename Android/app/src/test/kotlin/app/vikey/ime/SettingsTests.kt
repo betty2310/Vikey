@@ -25,6 +25,12 @@ class SettingsTests {
         assertEquals(Settings.OFF, Settings.vibration(prefs(Settings.HAPTICS to true, Settings.VIBRATION to Settings.OFF)))
     }
 
+    @Test fun keyboardThemeIsTwoToneUntilChosen() {
+        assertEquals(Settings.TWO_TONE, Settings.theme(prefs()))
+        assertEquals(Settings.CHARCOAL, Settings.theme(prefs(Settings.THEME to Settings.CHARCOAL)))
+        assertEquals(Settings.CHARCOAL, Settings.theme(prefs(Settings.THEME to 9)))   // a theme this version does not have
+    }
+
     @Test fun floatingPanelIsOffByDefaultAndLeavesTheKeyboardAsMeasured() {
         assertEquals(false, Settings.defaults[Settings.FLOATING_PANEL])
         KeyboardView.portraitWidth = 400f; KeyboardView.searchTop = null

@@ -27,6 +27,9 @@ object Settings {
     const val AUTO_CORRECT = "AutoCorrect"
     /** Experimental: the keys on a rounded panel inside a rim, like Raycast's keyboard (KeyboardView.panelOn). */
     const val FLOATING_PANEL = "FloatingPanel"
+    /** Int: the keyboard's colours, TWO_TONE … CHARCOAL (KeyboardColors), in the order the app lists them. */
+    const val THEME = "KeyboardTheme"
+    const val TWO_TONE = 0; const val SOFT = 1; const val FULL_COLOUR = 2; const val CHARCOAL = 3
     const val LANGUAGE = "Language"
     const val DID_ONBOARD = "didOnboard"
     const val EMOJI_TONE = "emojiTone"
@@ -54,6 +57,7 @@ object Settings {
         return p
     }
     fun bool(c: Context, key: String) = prefs(c).getBoolean(key, defaults[key] ?: false)
+    fun theme(p: SharedPreferences) = p.getInt(THEME, TWO_TONE).coerceIn(TWO_TONE, CHARCOAL)
     /** Until the strength is chosen: the old switch, on (the default) as MEDIUM and off as OFF. */
     fun vibration(p: SharedPreferences) = p.getInt(VIBRATION, if (p.getBoolean(HAPTICS, true)) MEDIUM else OFF)
 }

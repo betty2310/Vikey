@@ -92,6 +92,15 @@
     <string name="ack_words_note">Vikey tự chuyển Anh/Việt nhờ thống kê từ ngữ đếm từ các nguồn này. Trong ứng dụng chỉ có số liệu thống kê, không có văn bản nào.</string>
     <string name="ack_test">Dữ liệu kiểm thử</string>
     <string name="ack_test_note">Chỉ dùng để đo và cải thiện độ chính xác, không có trong ứng dụng.</string>
+    <string name="keyboard_theme">Chủ đề</string>
+    <string name="theme_two_tone">Hai tông</string>
+    <string name="theme_soft">Dịu</string>
+    <string name="theme_full">Đậm màu</string>
+    <string name="theme_charcoal">Than chì</string>
+    <string name="theme_two_tone_tip">Phím chữ để trơn, các phím xung quanh theo màu hình nền.</string>
+    <string name="theme_soft_tip">Tông xám theo hình nền, điểm một chút màu.</string>
+    <string name="theme_full_tip">Cả bàn phím theo màu hình nền.</string>
+    <string name="theme_charcoal_tip">Màu xám cố định, không đổi theo hình nền.</string>
     <string name="floating_panel">Khung phím nổi</string>
     <string name="floating_panel_tip">Các phím nằm trên khung bo tròn, cao hơn một chút. Thử nghiệm.</string>
     <string name="blur_status">Làm mờ nền</string>
@@ -139,7 +148,7 @@
     <string name="feel_state">%1$s · Âm thanh khi gõ: %2$s</string>
     <string name="sec_sound">Âm thanh</string>
     <string name="sec_look">Giao diện</string>
-    <string name="look_state">Khung phím nổi: %1$s</string>
+    <string name="look_state">%1$s · Khung phím nổi: %2$s</string>
     <string name="sec_spelling">Chính tả</string>
     <string name="about">Giới thiệu Vikey</string>
     <string name="about_text">Phiên bản, ghi nhận, giấy phép, hướng dẫn</string>

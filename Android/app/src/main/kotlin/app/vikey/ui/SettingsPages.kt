@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.vikey.R
 import app.vikey.ime.KeyHaptics
+import app.vikey.ime.KeyboardColors
 import app.vikey.ime.KeyboardSurface
 import app.vikey.ime.KeyboardView
 import app.vikey.ime.Settings
@@ -41,6 +42,8 @@ import app.vikey.ime.Suggestion
 /** The two ways to place the tone mark, the new one first. */
 val toneNames = listOf("hoà, thuý", "hòa, thúy")
 @Composable fun telexNames() = listOf("Telex", stringResource(R.string.telex_simple1), stringResource(R.string.telex_simple2))
+/** In the order of Settings.TWO_TONE … CHARCOAL. */
+@Composable fun themeNames() = listOf(R.string.theme_two_tone, R.string.theme_soft, R.string.theme_full, R.string.theme_charcoal).map { stringResource(it) }
 @Composable fun vibrationNames() = listOf(R.string.vibration_off, R.string.vibration_light, R.string.vibration_medium, R.string.vibration_strong).map { stringResource(it) }
 
 @Composable fun AutoSwitchPage(back: () -> Unit) = Page(stringResource(R.string.sec_auto), back) {
@@ -128,7 +131,13 @@ private fun touchVibrationOff(c: Context) = SysSettings.System.getInt(c.contentR
 @Composable fun LookPage(back: () -> Unit) = Page(stringResource(R.string.sec_look), back) {
     val panel = rememberSetting(Settings.FLOATING_PANEL)
     val blur = rememberBlur()
-    KeyboardPreview(emptyList(), panel.value)
+    val prefs = Settings.prefs(LocalContext.current)
+    var theme by remember { mutableIntStateOf(Settings.theme(prefs)) }
+    KeyboardPreview(emptyList(), panel.value, theme)
+    Section(stringResource(R.string.keyboard_theme)) {
+        val tips = listOf(R.string.theme_two_tone_tip, R.string.theme_soft_tip, R.string.theme_full_tip, R.string.theme_charcoal_tip)
+        RadioRows(themeNames().mapIndexed { i, n -> n to stringResource(tips[i]) }, theme) { theme = it; prefs.edit().putInt(Settings.THEME, it).apply() }
+    }
     Group(
         { s -> SwitchRow(s, stringResource(R.string.floating_panel), stringResource(R.string.floating_panel_tip), panel) },
         { s -> ActionRow(s, stringResource(R.string.blur_status), stringResource(when (blur) {
@@ -159,7 +168,7 @@ private enum class Blur { ON, OFF, SAVING, OLD }
 
 /** The keyboard as it is with the phone upright, drawn smaller to fit the page and without touches, so a setting shows
  *  what it changes. */
-@Composable private fun ColumnScope.KeyboardPreview(words: List<String>, panel: Boolean) {
+@Composable private fun ColumnScope.KeyboardPreview(words: List<String>, panel: Boolean, theme: Int = Settings.theme(Settings.prefs(LocalContext.current))) {
     val dark = isSystemInDarkTheme()
     val config = LocalConfiguration.current
     val width = minOf(config.screenWidthDp, config.screenHeightDp)
@@ -169,7 +178,7 @@ private enum class Blur { ON, OFF, SAVING, OLD }
         BoxWithConstraints {
             val scale = maxWidth / width.dp
             Box(Modifier.fillMaxWidth().height(height.dp * scale), Alignment.Center) {
-                AndroidView({ PreviewKeyboard(it.createConfigurationContext(Configuration(it.resources.configuration).apply { orientation = Configuration.ORIENTATION_PORTRAIT })) }, Modifier.requiredSize(width.dp, height.dp).graphicsLayer { scaleX = scale; scaleY = scale }) { it.show(words, dark, panel) }
+                AndroidView({ PreviewKeyboard(it.createConfigurationContext(Configuration(it.resources.configuration).apply { orientation = Configuration.ORIENTATION_PORTRAIT })) }, Modifier.requiredSize(width.dp, height.dp).graphicsLayer { scaleX = scale; scaleY = scale }) { it.show(words, dark, panel, theme) }
             }
         }
     }
@@ -180,8 +189,8 @@ private class PreviewKeyboard(ctx: Context) : FrameLayout(ctx) {
     private val surface = KeyboardSurface(keyboard)
     init { keyboard.showsGlobe = ctx.getSystemService(InputMethodManager::class.java).enabledInputMethodList.size > 1; background = surface; addView(keyboard) }
     /** `panel` too, so that a change of it alone draws the picture again. */
-    fun show(words: List<String>, dark: Boolean, panel: Boolean) {
-        KeyboardView.panelOn = panel; keyboard.dark = dark; keyboard.suggestions = words.map { Suggestion(it) }; keyboard.relayout()
+    fun show(words: List<String>, dark: Boolean, panel: Boolean, theme: Int) {
+        KeyboardView.panelOn = panel; keyboard.colors = KeyboardColors.of(context, dark, theme); keyboard.suggestions = words.map { Suggestion(it) }; keyboard.relayout()
         surface.rim = keyboard.surface; surface.panel = keyboard.panelSurface; surface.invalidateSelf()
     }
     override fun dispatchTouchEvent(e: MotionEvent) = false

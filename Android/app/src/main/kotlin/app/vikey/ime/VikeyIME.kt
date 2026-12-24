@@ -203,7 +203,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             root.addView(v, insidePanel(heightPx()))
             clipView = v
         }
-        v.dark = keyboard.dark; v.panelColor = android.graphics.Color.TRANSPARENT   // the window draws the surface under it
+        v.colors = keyboard.colors
         v.layoutParams = insidePanel(heightPx())
         v.imagesTaken = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(currentInputEditorInfo ?: EditorInfo()).any { it.startsWith("image/") || it == "*/*" }
         v.tab = tab; v.reset(); showClips(); v.showPhrases(PhraseBook.get(this).entries)
@@ -309,7 +309,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
             fun set(extra: String, key: String) { if (i.hasExtra(extra)) Settings.prefs(c).edit().putBoolean(key, i.getBooleanExtra(extra, true)).commit() }
             set("autocap", Settings.AUTO_CAPITALIZE); set("autocorrect", Settings.AUTO_CORRECT); set("suggestions", Settings.SUGGESTIONS); set("panel", Settings.FLOATING_PANEL); set("sentence", Settings.READ_SENTENCE)
-            if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions") || i.hasExtra("panel") || i.hasExtra("sentence")) && ::keyboard.isInitialized) { loadSettings(); refresh(); updateAutoShift(lastContext ?: "") }
+            if (i.hasExtra("theme")) Settings.prefs(c).edit().putInt(Settings.THEME, i.getIntExtra("theme", Settings.TWO_TONE)).commit()
+            if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions") || i.hasExtra("panel") || i.hasExtra("theme") || i.hasExtra("sentence")) && ::keyboard.isInitialized) { loadSettings(); refresh(); updateAutoShift(lastContext ?: "") }
             // the tap model off measures the engine's pick alone
             if (i.hasExtra("tapmodel")) KeyboardView.tapModelOn = i.getBooleanExtra("tapmodel", true)
             if (i.getBooleanExtra("gc", false)) { Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc(); resultCode = 7 }   // memtest.py checks the 7
@@ -454,18 +455,15 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? {
         if (Build.VERSION.SDK_INT < 30) return null
         val d = resources.displayMetrics.density
-        val dark = isDark
-        val pill = KeyboardView.keyColor(dark)   // like the top bar's pills
-        val text = if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
-        val sub = if (dark) android.graphics.Color.rgb(170, 170, 176) else android.graphics.Color.rgb(90, 90, 98)
+        val colors = KeyboardColors.of(this, isDark)
         val chip = androidx.autofill.inline.common.ViewStyle.Builder()
-            .setBackground(android.graphics.drawable.Icon.createWithResource(this, R.drawable.autofill_chip).setTint(pill))
+            .setBackground(android.graphics.drawable.Icon.createWithResource(this, R.drawable.autofill_chip).setTint(colors.key))
             .setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0).build()
         val style = androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder()
             .setChipStyle(chip)
             .setSingleIconChipStyle(chip)
-            .setTitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(text).setTextSize(14f).build())
-            .setSubtitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(sub).setTextSize(12f).build())
+            .setTitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(colors.text).setTextSize(14f).build())
+            .setSubtitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(colors.chipSecondary ?: colors.secondary).setTextSize(12f).build())
             .build()
         val styles = androidx.autofill.inline.UiVersions.newStylesBuilder().addStyle(style).build()
         val h = (KeyboardView.PILL_H * d).toInt()
@@ -603,11 +601,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
         updatePortraitWidth()
-        if (::keyboard.isInitialized) { applyHeight(); refresh() }
+        if (::keyboard.isInitialized) { keyboard.colors = KeyboardColors.of(this, isDark); applyHeight(); refresh() }
     }
 
     private fun loadSettings() {
         val p = Settings.prefs(this)
+        keyboard.colors = KeyboardColors.of(this, isDark)
         fun b(k: String) = p.getBoolean(k, Settings.defaults[k] ?: false)
         driver.autoSwitch = b(Settings.AUTO_SWITCH)
         driver.pauseAfterManual = if (b(Settings.PAUSE_AFTER_MANUAL)) 5.0 else 0.0
@@ -756,7 +755,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private val blurListener = java.util.function.Consumer<Boolean> { on -> blurOn = on; if (::keyboard.isInitialized) refresh() }
 
     private fun refresh() {
-        keyboard.dark = isDark
         keyboard.frosted = blurOn
         paintSurface()
         window.window?.let { w ->
@@ -768,12 +766,12 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
             androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).isAppearanceLightNavigationBars = !keyboard.dark
         }
-        clipView?.let { it.dark = keyboard.dark; it.panelColor = android.graphics.Color.TRANSPARENT }
+        clipView?.colors = keyboard.colors
         emojiView?.setBackgroundColor(android.graphics.Color.TRANSPARENT)   // the window draws the surface under the panels
         keyboard.languageShort = if (driver.sentenceLanguage == 1) "VI" else "EN"
         val (title, blue) = returnTitle()
         keyboard.returnTitle = title; keyboard.returnIsBlue = blue
-        emojiView?.dark = keyboard.dark
+        emojiView?.colors = keyboard.colors
         if (emojiView?.searching == true) updateEmojiQuery()   // VI/EN changes how the query reads
     }
 
@@ -1458,7 +1456,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             root.addView(v, insidePanel(heightPx()))
             emojiView = v
         }
-        ev.dark = keyboard.dark; ev.feedback = keyboard.feedback
+        ev.colors = keyboard.colors; ev.feedback = keyboard.feedback
         ev.load()
         browseEmoji()
     }
@@ -1494,7 +1492,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val ev = emojiView ?: return
         KeyboardView.searchTop = EmojiKeyboardView.SEARCH_HEIGHT
         keyboard.fieldType = KeyboardView.Field.DEFAULT   // the search uses plain letters, whatever the app's field is (no @ or / key, not a number pad)
-        keyboard.returnIsDone = true                       // Return is a green checkmark: done searching
+        keyboard.returnIsDone = true                       // Return is a checkmark: done searching
         applyHeight()
         keyboard.visibility = View.VISIBLE
         keyboard.layer = KeyboardView.Layer.LETTERS

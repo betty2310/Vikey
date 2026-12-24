@@ -15,17 +15,17 @@ import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.platform.LocalContext
 
 /** Material's current design in the colours of the phone's wallpaper (betty2310), as Google's apps have it. Android before
- *  12 has no wallpaper colours: there the app is indigo. The keyboard keeps its own charcoal (KeyboardView). */
+ *  12 has no wallpaper colours: there the app is indigo. */
 @Composable
 fun VikeyTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ctx = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 -> wallpaperColors(ctx, dark)
-        dark -> IndigoDark
-        else -> IndigoLight
-    }
-    MaterialExpressiveTheme(colorScheme = colors, content = content)
+    MaterialExpressiveTheme(colorScheme = vikeyColors(LocalContext.current, isSystemInDarkTheme()), content = content)
+}
+
+/** The app's colours, and the keyboard's (KeyboardColors). */
+fun vikeyColors(ctx: Context, dark: Boolean): ColorScheme = when {
+    Build.VERSION.SDK_INT >= 31 -> wallpaperColors(ctx, dark)
+    dark -> IndigoDark
+    else -> IndigoLight
 }
 
 /** What the pages and their rows are drawn on: rows are lighter than the page in both themes. */

@@ -2,7 +2,6 @@ package app.vikey.ime
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -51,8 +50,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     }
 
     var listener: Listener? = null
-    var dark = false
-    var panelColor = Color.BLACK
+    var colors = KeyboardColors.of(ctx, false)
     private val d = resources.displayMetrics.density
     private val phrasesTab = TextView(ctx)
     private val clipTab = TextView(ctx)
@@ -78,10 +76,10 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     var tab = Tab.CLIPBOARD
         set(v) { if (field != v) { field = v; openCard = null; scroll.scrollTo(0, 0); render() } }
 
-    private val fg get() = if (dark) Color.WHITE else Color.BLACK
-    private val secondary get() = if (dark) Color.rgb(150, 150, 158) else Color.rgb(110, 110, 118)
-    private val card get() = KeyboardView.keyColor(dark)   // the keys' fill on the charcoal panel
-    private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
+    private val fg get() = colors.text
+    private val secondary get() = colors.secondary
+    private val card get() = colors.key   // the keys' fill on the panel
+    private val brand get() = colors.accent
 
     init {
         orientation = VERTICAL
@@ -128,12 +126,11 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
     private fun render() {
-        setBackgroundColor(panelColor)
         for ((t, which) in listOf(phrasesTab to Tab.PHRASES, clipTab to Tab.CLIPBOARD)) {
             val on = tab == which
             t.text = str(if (which == Tab.PHRASES) R.string.phrases_title else R.string.clip_title)
-            t.setTextColor(if (on) fg else secondary); t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            t.background = if (on) rounded(card, 16f) else null
+            t.setTextColor(if (on) colors.onSelected else secondary); t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            t.background = if (on) rounded(colors.selected, 16f) else null
         }
         usage.setTextColor(secondary)
         newPhrase.setTextColor(brand); newPhrase.text = str(R.string.phrases_new_short)
@@ -175,7 +172,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     /** A button under a held card (Pin, Delete). */
     private fun action(label: String, color: Int, f: () -> Unit) = TextView(context).apply {
         text = label; setTextColor(color); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER; background = rounded(KeyboardView.panelColor(dark), 8f)
+        gravity = Gravity.CENTER; background = rounded(colors.panel, 8f)
         setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt()); setOnClickListener { openCard = null; f() }
     }
 
@@ -192,7 +189,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))   // a long name ends in "…" and never hides the shortcut
         if (p.shortcut.isNotEmpty()) head.addView(TextView(context).apply {
             text = p.shortcut; setTextColor(brand); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f); typeface = Typeface.MONOSPACE
-            background = rounded(KeyboardView.panelColor(dark), 6f)
+            background = rounded(colors.panel, 6f)
             setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0)
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * d).toInt() })
         if (p.name.isNotEmpty() || p.shortcut.isNotEmpty()) box.addView(head)
@@ -203,7 +200,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         })
         if (openCard == key) box.addView(LinearLayout(context).apply {
             orientation = HORIZONTAL; setPadding(0, (8 * d).toInt(), 0, 0)
-            addView(action(str(R.string.clip_delete), Color.rgb(235, 87, 87)) { listener?.phraseDelete(p) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(action(str(R.string.clip_delete), colors.error) { listener?.phraseDelete(p) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         })
         box.setOnClickListener { if (openCard != null) { openCard = null; render() } else listener?.phraseInsert(p) }
         box.setOnLongClickListener { openCard = if (openCard == key) null else key; render(); true }
@@ -222,7 +219,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
         val top = FrameLayout(context)
         val thumb = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = rounded(KeyboardView.panelColor(dark), 9f); clipToOutline = true
+            background = rounded(colors.panel, 9f); clipToOutline = true
         }
         top.addView(thumb, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (96 * d).toInt()))
         val cached = thumbs.get(e.name)
@@ -243,7 +240,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             val actions = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding((4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (2 * d).toInt()) }
             actions.addView(action(str(if (e.pinned) R.string.clip_unpin else R.string.clip_pin), brand) { listener?.imagePin(e, !e.pinned) },
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (6 * d).toInt() })
-            actions.addView(action(str(R.string.clip_delete), Color.rgb(235, 87, 87)) { listener?.imageDelete(e) },
+            actions.addView(action(str(R.string.clip_delete), colors.error) { listener?.imageDelete(e) },
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             box.addView(actions)
             box.alpha = 1f   // its actions work in any field
@@ -284,7 +281,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             val actions = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(0, (8 * d).toInt(), 0, 0) }
             actions.addView(action(str(if (e.pinned) R.string.clip_unpin else R.string.clip_pin), brand) { listener?.clipPin(e.text, !e.pinned) },
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (6 * d).toInt() })
-            actions.addView(action(str(R.string.clip_delete), Color.rgb(235, 87, 87)) { listener?.clipDelete(e.text) },
+            actions.addView(action(str(R.string.clip_delete), colors.error) { listener?.clipDelete(e.text) },
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             box.addView(actions)
             // its own row: the card is half the panel wide, a third button would cut its words

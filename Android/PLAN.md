@@ -43,7 +43,7 @@ The original keyboard has none of this. It is for people who expect Gboard's too
 | Top bar | always there, one row: VI/EN in the corner, then the words while typing, else the tools (a chip with the newest copy for 2 minutes, clipboard, emoji, globe). The grid at the end of the words brings the tools back until the next key |
 | Bottom row | 123 `,` space `.` return; email fields `@` instead of `,`, web fields `/`. Hold `.` for `? ! …`, hold `,` for `; :`. VI/EN goes back to the bottom row only under the emoji search |
 | Clipboard history | `ClipboardHistory.kt` + `ClipboardView.kt`: every text copied while Vikey is the keyboard, newest first, no time limit; over 10 MB (UTF-8) the oldest unpinned copies go first. Kept in `filesDir/clipboard-history.bin` (written through a temp file on its own thread); copies Android marks sensitive are skipped. Tap pastes, long press pins or deletes. No new permission |
-| Theme | Raycast-like: near-black (12,12,14) or light grey (236,237,241), quieter function keys and pills. The input window draws edge to edge with the same colour under the navigation bar, so the bar below the keys matches |
+| Theme | `KeyboardColors.kt` has every colour (debug hook: `--ei theme 0…3`). The input window draws edge to edge with the same colour under the navigation bar, so the bar below the keys matches |
 | Saved email addresses | `EmailBook.kt`: the addresses in an email field are counted once per field (when it is sent, left, or the keyboard hides; read from our own copy of the text before the cursor), up to 30, most used first, in the `EmailBook` preference. Email fields show the matching ones in the top bar (all of them when empty); other fields once the word has an `@`. Tap inserts, hold forgets. Never from password fields |
 | Space bar | 123 and return share one width, so the space bar is centred; no label (the top bar's VI/EN shows the language) |
 | Debug hooks | `--ei clipfill N --ei clipsize BYTES`, `--ez clipreport true`, `--ez keys true` (key and top-bar cell centres on screen), `--ez emailreport true`, `--ez emailreset true` |
@@ -60,7 +60,8 @@ line of `--ez report true`.
 ## The app's screens (2026-12-24)
 
 They began as a copy of the iPhone app. Betty chose Material's current design (Material 3 Expressive) in the colours of the
-phone's wallpaper. Android before 12 has no wallpaper colours, so the app is indigo there. The keyboard keeps its own charcoal.
+phone's wallpaper. Android before 12 has no wallpaper colours, so the app is indigo there. The keyboard follows
+them too: its theme (`KeyboardColors.kt`, chosen on the Look page) is Two-tone unless Soft, Full or Charcoal, its first look, is chosen.
 
 | Part | Where |
 |---|---|

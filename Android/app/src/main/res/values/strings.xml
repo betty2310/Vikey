@@ -94,6 +94,15 @@
     <string name="ack_words_note">Vikey switches between English and Vietnamese using word statistics counted from these sources. The app contains only the statistics, never the text.</string>
     <string name="ack_test">Test data</string>
     <string name="ack_test_note">Used only to measure and improve accuracy; not in the app.</string>
+    <string name="keyboard_theme">Theme</string>
+    <string name="theme_two_tone">Two-tone</string>
+    <string name="theme_soft">Soft</string>
+    <string name="theme_full">Full</string>
+    <string name="theme_charcoal">Charcoal</string>
+    <string name="theme_two_tone_tip">Plain letters. The keys around them take your wallpaper\'s color.</string>
+    <string name="theme_soft_tip">Your wallpaper\'s grays, with a touch of its color.</string>
+    <string name="theme_full_tip">The whole keyboard in your wallpaper\'s color.</string>
+    <string name="theme_charcoal_tip">The same grays with every wallpaper.</string>
     <string name="floating_panel">Floating panel</string>
     <string name="floating_panel_tip">Keys on a rounded panel, a little taller. Experimental.</string>
     <string name="blur_status">Background blur</string>
@@ -141,7 +150,7 @@
     <string name="feel_state">%1$s · Sound on keypress: %2$s</string>
     <string name="sec_sound">Sound</string>
     <string name="sec_look">Look</string>
-    <string name="look_state">Floating panel: %1$s</string>
+    <string name="look_state">%1$s · Floating panel: %2$s</string>
     <string name="sec_spelling">Spelling</string>
     <string name="about">About Vikey</string>
     <string name="about_text">Version, credits, license, intro</string>

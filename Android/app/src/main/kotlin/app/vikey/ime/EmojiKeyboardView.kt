@@ -40,7 +40,7 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
         fun emojiStartSearch()
     }
     var listener: Listener? = null
-    var dark = false
+    var colors = KeyboardColors.of(ctx, false)
         set(v) { if (field != v) { field = v; invalidate() } }
     var searching = false; private set
     var feedback: KeyHaptics? = null
@@ -105,11 +105,8 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     private val tmp = RectF()
     private val semibold: Typeface = if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.DEFAULT_BOLD
 
-    private val fg get() = if (dark) Color.WHITE else Color.BLACK
-    private val secondary get() = if (dark) Color.argb(153, 235, 235, 245) else Color.argb(153, 60, 60, 67)
-    /** iOS tertiaryLabel: the section titles. */
-    private val tertiary get() = if (dark) Color.argb(77, 235, 235, 245) else Color.argb(77, 60, 60, 67)
-    private val brand = Color.rgb(79, 69, 229)
+    private val fg get() = colors.text
+    private val secondary get() = colors.emojiSecondary ?: colors.secondary
 
     /** Builds the categories (the index loads in the background when the keyboard opens, so this is quick). */
     fun load() {
@@ -244,8 +241,8 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
         val W = width.toFloat()
         // ‹ and the search field: soft glass, not a grey box; concentric with the keyboard's corner
         drawIcon(c, R.drawable.ic_chevron_left, backRect.centerX(), backRect.centerY(), 26f,
-            if (pressedButton == 1) secondary else if (dark) Color.argb(191, 255, 255, 255) else Color.argb(153, 0, 0, 0))
-        fill.color = if (dark) Color.argb(31, 255, 255, 255) else Color.argb(140, 255, 255, 255)
+            if (pressedButton == 1) secondary else colors.emojiBack ?: fg)
+        fill.color = colors.field
         c.drawRoundRect(fieldRect, 16.67f * d, 16.67f * d, fill)
         drawIcon(c, R.drawable.ic_search, fieldRect.left + 12 * d + 9 * d, fieldRect.centerY(), 18f, secondary)
         text.typeface = Typeface.DEFAULT; text.textSize = 17 * d; text.textAlign = Paint.Align.LEFT
@@ -258,14 +255,14 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
         c.restore()
         if (searching) {   // the caret: before the placeholder, after typed text
             val cx = if (empty) tx - d else min(tx + text.measureText(shown) + d, fieldRect.right - 10 * d)
-            fill.color = brand
+            fill.color = colors.fill
             c.drawRect(cx, fieldRect.centerY() - 10 * d, cx + 2 * d, fieldRect.centerY() + 10 * d, fill)
         }
         text.textAlign = Paint.Align.CENTER
         // grid: titles scroll with their sections
         c.save(); c.clipRect(gridRect)
         if (!searching) {
-            text.typeface = semibold; text.textSize = 12 * d; text.color = tertiary; text.textAlign = Paint.Align.LEFT
+            text.typeface = semibold; text.textSize = 12 * d; text.color = colors.title; text.textAlign = Paint.Align.LEFT
             for (t in titles) {
                 val x = t.x - scrollX
                 if (x > W || x + 260 * d < 0) continue
@@ -295,24 +292,24 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     private fun drawBar(c: Canvas) {
         val s = currentSection()
         catRects.getOrNull(s)?.let { r ->
-            fill.color = if (dark) Color.argb(41, 255, 255, 255) else Color.argb(20, 0, 0, 0)
+            fill.color = colors.emojiCategory ?: colors.selected
             c.drawCircle(r.centerX(), r.centerY(), 15 * d, fill)
         }
-        for ((i, r) in catRects.withIndex()) drawIcon(c, categories[i].icon, r.centerX(), r.centerY(), 19f, if (i == s) fg else secondary)
+        for ((i, r) in catRects.withIndex()) drawIcon(c, categories[i].icon, r.centerX(), r.centerY(), 19f, if (i == s) colors.onSelected else secondary)
         text.color = if (pressedButton == 3) secondary else fg; text.typeface = Typeface.DEFAULT; text.textSize = 17 * d
         c.drawText("ABC", abcRect.centerX(), baseline(abcRect.centerY()), text)
         drawIcon(c, R.drawable.ic_delete, delRect.centerX(), delRect.centerY(), 22f, fg)
     }
 
     private fun drawSkinPopup(c: Canvas) {
-        fill.color = if (dark) Color.rgb(92, 92, 92) else Color.WHITE
+        fill.color = colors.skinPopup ?: colors.raised
         fill.setShadowLayer(6 * d, 0f, 2 * d, Color.argb(77, 0, 0, 0))
         c.drawRoundRect(skinRect, 12 * d, 12 * d, fill); fill.clearShadowLayer()
         val w = 44 * d
         text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = sizeFor(28f * d)
         for ((i, s) in skinItems.withIndex()) {
             tmp.set(skinRect.left + 4 * d + i * w, skinRect.top + 4 * d, skinRect.left + 4 * d + (i + 1) * w, skinRect.top + 48 * d)
-            if (i == skinIndex) { fill.color = Color.argb(64, 79, 69, 229); tmp.inset(d, d); c.drawRoundRect(tmp, 8 * d, 8 * d, fill); tmp.inset(-d, -d) }
+            if (i == skinIndex) { fill.color = (colors.fill and 0xFFFFFF) or (0x40 shl 24); tmp.inset(d, d); c.drawRoundRect(tmp, 8 * d, 8 * d, fill); tmp.inset(-d, -d) }
             c.drawText(s, tmp.centerX(), baseline(tmp.centerY()), text)
         }
     }
