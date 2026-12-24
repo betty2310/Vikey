@@ -8,6 +8,7 @@ This app is built on the code and data below. The app contains only word statist
 - [OpenKey](https://github.com/tuyenvm/OpenKey), Tuyen Mai (GPL-3.0)
 - [AndroidX and Jetpack Compose](https://github.com/androidx/androidx), The Android Open Source Project (Apache-2.0)
 - [Kotlin](https://github.com/JetBrains/kotlin), JetBrains (Apache-2.0)
+- [Material Symbols](https://github.com/google/material-design-icons), Google (Apache-2.0): the icons in the app's screens
 
 ## Word data (counted into the app)
 

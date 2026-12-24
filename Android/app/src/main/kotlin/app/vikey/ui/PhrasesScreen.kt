@@ -1,50 +1,44 @@
 package app.vikey.ui
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.vikey.R
 import app.vikey.ime.Driver
 import app.vikey.ime.Phrase
 import app.vikey.ime.PhraseBook
 
-/** Quick phrases: the list in the order the keyboard shows it (hold ≡ and drag to move one), export and import, and
- *  the editor. `startNew`: opened from the keyboard's "+ New", straight to an empty editor. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Quick phrases: the list in the order the keyboard shows it (drag the handle to move one), export and import. */
 @Composable
-fun PhrasesScreen(startNew: Boolean, back: () -> Unit) {
+fun PhrasesPage(back: () -> Unit, edit: (Int) -> Unit) {
     val ctx = LocalContext.current
     val book = remember { PhraseBook.get(ctx) }
     var list by remember { mutableStateOf(book.entries) }
-    /** The phrase being edited: its index, -1 for a new one, null for the list. */
-    var editing by remember { mutableStateOf<Int?>(if (startNew) -1 else null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let { u -> runCatching { ctx.contentResolver.openOutputStream(u)?.use { it.write(book.export().toByteArray()) } } }
     }
@@ -54,73 +48,80 @@ fun PhrasesScreen(startNew: Boolean, back: () -> Unit) {
         val n = book.import(text); list = book.entries
         Toast.makeText(ctx, ctx.getString(R.string.phrase_imported, n), Toast.LENGTH_SHORT).show()
     }
+    fun move(from: Int, to: Int) { book.move(from, to); list = book.entries }
 
-    editing?.let { i ->
-        PhraseEditor(book, i, done = { list = book.entries; editing = null })
-        return
-    }
-    BackHandler(onBack = back)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        TopAppBar(title = { Text(stringResource(R.string.quick_phrases)) }, navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-            actions = {
-                TextButton({ importer.launch(arrayOf("text/*")) }) { Text(stringResource(R.string.phrase_import)) }
-                TextButton({ exporter.launch("vikey-phrases.txt") }, enabled = list.isNotEmpty()) { Text(stringResource(R.string.phrase_export)) }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Card {
-                LinkRow(stringResource(R.string.phrase_add)) { editing = -1 }
-                var dragIndex by remember { mutableStateOf(-1) }
-                var dragOffset by remember { mutableStateOf(0f) }
-                val heights = remember { mutableStateMapOf<Int, Int>() }
-                for ((i, p) in list.withIndex()) key(p) {
-                    val lifted = i == dragIndex
-                    Row(Modifier.fillMaxWidth().onSizeChanged { heights[i] = it.height }
-                        .graphicsLayer { translationY = if (lifted) dragOffset else 0f; shadowElevation = if (lifted) 8f else 0f }
-                        .background(MaterialTheme.colorScheme.surfaceVariant).clickable { editing = list.indexOf(p) }
-                        .padding(start = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (p.shortcut.isNotEmpty()) Text(p.shortcut, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).background(brand.copy(alpha = 0.12f)).padding(horizontal = 6.dp),
-                                    style = MaterialTheme.typography.labelSmall, color = brand)
-                            }
-                            Text(PhraseBook.fill(p.text).first.replace(Regex("\\s+"), " ").trim(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        // hold and drag: the row follows the finger and changes place with a neighbour past half its height
-                        Icon(Icons.Outlined.DragHandle, null, Modifier.padding(horizontal = 12.dp).size(24.dp).pointerInput(p) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { dragIndex = list.indexOf(p); dragOffset = 0f },
-                                onDragEnd = { dragIndex = -1; dragOffset = 0f },
-                                onDragCancel = { dragIndex = -1; dragOffset = 0f },
-                            ) { change, amount ->
-                                change.consume()
-                                dragOffset += amount.y
-                                val down = dragIndex + 1; val up = dragIndex - 1
-                                if (dragOffset > 0 && down < list.size && dragOffset > (heights[down] ?: 0) / 2) {
-                                    book.move(dragIndex, down); list = book.entries; dragOffset -= heights[down] ?: 0; dragIndex = down
-                                } else if (dragOffset < 0 && up >= 0 && -dragOffset > (heights[up] ?: 0) / 2) {
-                                    book.move(dragIndex, up); list = book.entries; dragOffset += heights[up] ?: 0; dragIndex = up
-                                }
-                            }
-                        }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (i < list.size - 1) HorizontalDivider(Modifier.padding(start = 16.dp))
-                }
+    Page(stringResource(R.string.quick_phrases), back, actions = {
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            RoundButton(R.drawable.sym_more_vert, stringResource(R.string.more)) { menu = true }
+            DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
+                DropdownMenuItem({ Text(stringResource(R.string.phrase_import)) }, { menu = false; importer.launch(arrayOf("text/*")) }, leadingIcon = { Symbol(R.drawable.sym_download) })
+                DropdownMenuItem({ Text(stringResource(R.string.phrase_export)) }, { menu = false; exporter.launch("vikey-phrases.txt") }, leadingIcon = { Symbol(R.drawable.sym_upload) }, enabled = list.isNotEmpty())
             }
-            Footer(stringResource(R.string.quick_phrases_footer))
         }
+    }, fab = {
+        // the overload with a text parameter hides that text from TalkBack
+        ExtendedFloatingActionButton({ edit(-1) }, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+            Symbol(R.drawable.sym_add); Spacer(Modifier.width(12.dp)); Text(stringResource(R.string.phrase_new))
+        }
+    }) {
+        var dragIndex by remember { mutableIntStateOf(-1) }
+        var dragOffset by remember { mutableFloatStateOf(0f) }
+        val heights = remember { mutableStateMapOf<Int, Int>() }   // each with the gap below it
+        val gap = with(LocalDensity.current) { ListItemDefaults.SegmentedGap.roundToPx() }
+        val up = stringResource(R.string.phrase_up); val down = stringResource(R.string.phrase_down)
+        if (list.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            for ((i, p) in list.withIndex()) key(p) {
+                val lifted = i == dragIndex
+                ActionRow(
+                    if (lifted) ListItemDefaults.segmentedShapes(0, 1) else ListItemDefaults.segmentedShapes(i, list.size), p.name, PhraseBook.fill(p.text).first.replace(Regex("\\s+"), " ").trim(),
+                    Modifier.zIndex(if (lifted) 1f else 0f).onSizeChanged { heights[i] = it.height + gap }.graphicsLayer { translationY = if (lifted) dragOffset else 0f }
+                        .semantics { customActions = listOfNotNull(
+                            if (i > 0) CustomAccessibilityAction(up) { move(i, i - 1); true } else null,
+                            if (i < list.lastIndex) CustomAccessibilityAction(down) { move(i, i + 1); true } else null,
+                        ) },
+                    oneLine = true, padding = PaddingValues(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 10.dp), colors = rowColors(if (lifted) MaterialTheme.colorScheme.primaryContainer else rowColor),
+                    end = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (p.shortcut.isNotEmpty()) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                                Text(p.shortcut, Modifier.widthIn(max = 96.dp).padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            // the row follows the finger and changes place with a neighbour past half its height
+                            Symbol(R.drawable.sym_drag_handle, Modifier.pointerInput(p) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { dragIndex = list.indexOf(p); dragOffset = 0f },
+                                    onDragEnd = { dragIndex = -1; dragOffset = 0f },
+                                    onDragCancel = { dragIndex = -1; dragOffset = 0f },
+                                ) { change, amount ->
+                                    change.consume()
+                                    dragOffset += amount
+                                    val below = dragIndex + 1; val above = dragIndex - 1
+                                    if (dragOffset > 0 && below < list.size && dragOffset > (heights[below] ?: 0) / 2) {
+                                        dragOffset -= heights[below] ?: 0; move(dragIndex, below); dragIndex = below
+                                    } else if (dragOffset < 0 && above >= 0 && -dragOffset > (heights[above] ?: 0) / 2) {
+                                        dragOffset += heights[above] ?: 0; move(dragIndex, above); dragIndex = above
+                                    }
+                                }
+                            }.padding(12.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                ) { edit(list.indexOf(p)) }
+            }
+        }
+        Note(stringResource(if (list.isEmpty()) R.string.quick_phrases_empty else R.string.quick_phrases_footer))
+        Spacer(Modifier.height(72.dp))   // the last row and the note clear the button
     }
 }
 
-/** One phrase: name, text with the placeholder buttons, and the shortcut with its warnings. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** One phrase: name, text with the placeholder buttons, and the shortcut with its warnings. `index` -1: a new one. */
 @Composable
-private fun PhraseEditor(book: PhraseBook, index: Int, done: () -> Unit) {
-    val old = book.entries.getOrNull(index)
-    var name by remember { mutableStateOf(old?.name ?: "") }
-    var text by remember { mutableStateOf(TextFieldValue(old?.text ?: "")) }
-    var shortcut by remember { mutableStateOf(old?.shortcut ?: "") }
+fun PhraseEditorPage(index: Int, back: () -> Unit) {
+    val book = PhraseBook.get(LocalContext.current)
+    val old = remember { book.entries.getOrNull(index) }
+    var name by rememberSaveable { mutableStateOf(old?.name ?: "") }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(old?.text ?: "")) }
+    var shortcut by rememberSaveable { mutableStateOf(old?.shortcut ?: "") }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val taken = book.owner(shortcut, index)
     val valid = shortcut.isEmpty() || PhraseBook.validShortcut(shortcut)
     // a word in either language (or shorthand the engine keeps): its chip would show each time it is typed
@@ -132,33 +133,40 @@ private fun PhraseEditor(book: PhraseBook, index: Int, done: () -> Unit) {
     }
     fun save() {
         val n = name.trim().ifEmpty { text.text.trim().lineSequence().first().trim().take(30) }
-        book.put(Phrase(n, text.text.take(PhraseBook.MAX_TEXT), shortcut), index); done()
+        book.put(Phrase(n, text.text.take(PhraseBook.MAX_TEXT), shortcut), index); back()
     }
-    BackHandler(onBack = done)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        TopAppBar(title = { Text(if (old == null) stringResource(R.string.phrase_new) else old.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(done) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
-            actions = { TextButton(::save, enabled = canSave) { Text(stringResource(R.string.phrase_save)) } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.phrase_name)) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.phrase_text)) }, minLines = 3, maxLines = 10)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((label, token) in listOf(R.string.phrase_cursor to "{cursor}", R.string.phrase_date to "{date}", R.string.phrase_time to "{time}"))
-                    AssistChip({ insert(token) }, { Text(stringResource(label)) }, enabled = token != "{cursor}" || "{cursor}" !in text.text)
+    val shape = MaterialTheme.shapes.large
+    // a new phrase starts with the keyboard open, once: not again when the phone turns
+    val first = remember { FocusRequester() }
+    var focused by rememberSaveable { mutableStateOf(old != null) }
+    LaunchedEffect(Unit) { if (!focused) { focused = true; first.requestFocus() } }
+
+    Page(old?.name ?: stringResource(R.string.phrase_new), back, actions = {
+        if (old != null) RoundButton(R.drawable.sym_delete, stringResource(R.string.phrase_delete), Modifier.padding(end = 4.dp)) { deleting = true }
+        Button(::save, Modifier.padding(end = 4.dp), enabled = canSave) { Text(stringResource(R.string.phrase_save)) }
+    }) {
+        TextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(first), label = { Text(stringResource(R.string.phrase_name)) }, singleLine = true, shape = shape, colors = fieldColors(),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.phrase_text)) }, minLines = 3, maxLines = 10, shape = shape, colors = fieldColors())
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, token, icon) in listOf(Triple(R.string.phrase_cursor, "{cursor}", R.drawable.sym_text_select_start), Triple(R.string.phrase_date, "{date}", R.drawable.sym_event), Triple(R.string.phrase_time, "{time}", R.drawable.sym_schedule)))
+                    AssistChip({ insert(token) }, { Text(stringResource(label)) }, leadingIcon = { Symbol(icon, Modifier.size(AssistChipDefaults.IconSize)) }, enabled = token != "{cursor}" || "{cursor}" !in text.text)
             }
-            OutlinedTextField(shortcut, { shortcut = it.lowercase().filter { c -> c in 'a'..'z' }.take(30) }, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.phrase_shortcut)) }, singleLine = true, isError = !valid || taken != null,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                supportingText = {
-                    when {
-                        taken != null -> Text(stringResource(R.string.phrase_shortcut_taken, shortcut, taken.name))
-                        isWord -> Text(stringResource(R.string.phrase_shortcut_word, shortcut), color = MaterialTheme.colorScheme.tertiary)
-                        else -> Text(stringResource(R.string.phrase_shortcut_hint))
-                    }
-                })
-            if (old != null) TextButton({ book.remove(index); done() }) { Text(stringResource(R.string.phrase_delete), color = MaterialTheme.colorScheme.error) }
         }
+        TextField(shortcut, { shortcut = it.lowercase().filter { c -> c in 'a'..'z' }.take(30) }, Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.phrase_shortcut)) }, singleLine = true, isError = !valid || taken != null, shape = shape, colors = fieldColors(),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+            supportingText = {
+                when {
+                    taken != null -> Text(stringResource(R.string.phrase_shortcut_taken, shortcut, taken.name))
+                    isWord -> Text(stringResource(R.string.phrase_shortcut_word, shortcut), color = MaterialTheme.colorScheme.tertiary)
+                    else -> Text(stringResource(R.string.phrase_shortcut_hint))
+                }
+            })
     }
+    if (deleting) AlertDialog({ deleting = false },
+        title = { Text(stringResource(R.string.phrase_delete_ask, old?.name ?: "")) },
+        confirmButton = { TextButton({ book.remove(index); back() }) { Text(stringResource(R.string.clip_delete), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.cancel)) } })
 }

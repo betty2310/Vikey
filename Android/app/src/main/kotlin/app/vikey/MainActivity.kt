@@ -8,15 +8,10 @@ import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateListOf
 import app.vikey.ime.Settings
-import app.vikey.ui.AcknowledgementsScreen
-import app.vikey.ui.MainScreen
-import app.vikey.ui.OnboardingScreen
-import app.vikey.ui.PhrasesScreen
+import app.vikey.ui.Screen
+import app.vikey.ui.Screens
 import app.vikey.ui.VikeyTheme
 
 /** Whether the user has enabled Vikey in Settings › Keyboards, and whether it is the current keyboard. */
@@ -33,29 +28,23 @@ object KeyboardStatus {
 }
 
 class MainActivity : ComponentActivity() {
-    companion object { /** The keyboard's "+ New": open an empty phrase editor. */ const val NEW_PHRASE = "newPhrase" }
-    /** Quick phrases: null closed, false the list, true a new phrase (the keyboard's "+ New" may come while open). */
-    private var phrases by mutableStateOf<Boolean?>(null)
+    companion object { /** The keyboard's "+ New": open an empty phrase editor. */ const val NEW_PHRASE = "newPhrase"; private const val STACK = "screens" }
+    /** The open screens, the one shown last. */
+    private val stack = mutableStateListOf<String>()
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(NEW_PHRASE, false)) phrases = true }
+    private fun newPhrase() {
+        val editor = Screen.EDITOR + -1
+        if (stack.lastOrNull() != editor) { stack.clear(); stack += listOf(Screen.HOME, Screen.PHRASES, editor) }   // a draft that is open stays
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(NEW_PHRASE, false)) newPhrase() }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putStringArrayList(STACK, ArrayList(stack)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null && intent.getBooleanExtra(NEW_PHRASE, false)) phrases = true
-        enableEdgeToEdge()
         val prefs = Settings.prefs(this)
-        setContent {
-            VikeyTheme {
-                var didOnboard by remember { mutableStateOf(prefs.getBoolean(Settings.DID_ONBOARD, false)) }
-                var showAck by remember { mutableStateOf(false) }
-                when {
-                    !didOnboard -> OnboardingScreen { prefs.edit().putBoolean(Settings.DID_ONBOARD, true).apply(); didOnboard = true }
-                    showAck -> AcknowledgementsScreen { showAck = false }
-                    phrases != null -> androidx.compose.runtime.key(phrases) { PhrasesScreen(startNew = phrases == true) { phrases = null } }
-                    else -> MainScreen(onReviewOnboarding = { prefs.edit().putBoolean(Settings.DID_ONBOARD, false).apply(); didOnboard = false }, onAcknowledgements = { showAck = true },
-                        onQuickPhrases = { phrases = false })
-                }
-            }
-        }
+        stack += savedInstanceState?.getStringArrayList(STACK) ?: listOf(if (prefs.getBoolean(Settings.DID_ONBOARD, false)) Screen.HOME else Screen.WELCOME)
+        if (savedInstanceState == null && intent.getBooleanExtra(NEW_PHRASE, false)) newPhrase()
+        enableEdgeToEdge()
+        setContent { VikeyTheme { Screens(stack) { prefs.edit().putBoolean(Settings.DID_ONBOARD, true).apply(); stack.clear(); stack += Screen.HOME } } }
     }
 }

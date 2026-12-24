@@ -5,7 +5,7 @@ its C++ typing engine in `Engine/`, which the build compiles with the NDK, and t
 from tonyminibot/Vikey, whose Mac, Windows, Linux and iPhone apps, website and server were removed on 2026-12-24.
 
 Keep the credit to Tony Dinh and Tuyen Mai: the GPL requires the copyright lines in the source files, `LICENSE`, `NOTICES.txt`,
-`ACKNOWLEDGEMENTS.md`, the credits in `README.md` and in the app (the `footer` string and `ui/Acknowledgements.kt`).
+`ACKNOWLEDGEMENTS.md`, the credits in `README.md` and in the app (the `footer` string and `ui/About.kt`).
 
 ## Build and test on the orb
 
@@ -54,11 +54,11 @@ Tell the runner thread to do these steps:
    & $adb @s shell ime enable app.betty.vikey/app.vikey.ime.VikeyIME
    & $adb @s shell ime set app.betty.vikey/app.vikey.ime.VikeyIME     # again after every `am force-stop app.betty.vikey`
    & $adb @s shell am start -W -n app.betty.vikey/app.vikey.MainActivity
-   & $adb @s shell input tap 540 394                   # the "Try the keyboard" field opens the keyboard
+   & $adb @s shell input tap 540 628                   # about where "Try typing here" is; `uiautomator dump` gives its exact place
    cmd /c "`"$adb`" -s emulator-5554 exec-out screencap -p > C:\Users\Admin\vikey-emu\shot.png"
    ```
 
-   On the first launch, the onboarding screens come first: tap (540, 2294) for "Get started", "Continue" and "Done".
+   On the first launch, the welcome page and the setup steps come first: tap about (540, 2295) for "Get started" and then "Done".
    Run the `setprop` before you start the app, because a process that started before it stays black.
 3. Live test, from `C:\Users\Admin\vikey` with the app's main screen open:
    `$env:PYTHONUTF8='1'; $env:PATH="$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:PATH"; python Android\Tests\livetest.py`.

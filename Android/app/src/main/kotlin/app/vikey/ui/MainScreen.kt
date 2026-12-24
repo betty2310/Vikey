@@ -1,330 +1,71 @@
 package app.vikey.ui
 
-import android.content.Intent
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.UnfoldMore
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import app.vikey.BuildConfig
 import app.vikey.KeyboardStatus
 import app.vikey.R
-import app.vikey.ime.KBLog
-import app.vikey.ime.KeyHaptics
+import app.vikey.ime.PhraseBook
 import app.vikey.ime.Settings
+import java.util.Locale
 
-/** Settings (shared with the keyboard), a place to try it, and the keyboard's status. Port of iOS/App/MainView.swift. */
+/** The first screen: whether Vikey is the keyboard, a place to try it, and one row per topic with its current state. */
 @Composable
-fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, onQuickPhrases: () -> Unit) {
+fun MainScreen(open: (String) -> Unit) {
     val ctx = LocalContext.current
-    val prefs = remember { Settings.prefs(ctx) }
-    fun pref(key: String): MutableState<Boolean> = mutableStateOf(prefs.getBoolean(key, Settings.defaults[key] ?: false))
-    var autoSwitch by remember { pref(Settings.AUTO_SWITCH) }
-    var bySentence by remember { pref(Settings.READ_SENTENCE) }
-    var pause by remember { pref(Settings.PAUSE_AFTER_MANUAL) }
-    var webEnglish by remember { pref(Settings.ENGLISH_FOR_WEB_FIELDS) }
-    var modern by remember { pref(Settings.MODERN_ORTHOGRAPHY) }
-    var telexStyle by remember { mutableStateOf(prefs.getInt(Settings.TELEX_STYLE, 0)) }
-    var spelling by remember { pref(Settings.SPELLING) }
-    var restore by remember { pref(Settings.RESTORE_IF_INVALID) }
-    var autoCap by remember { pref(Settings.AUTO_CAPITALIZE) }
-    var doubleSpace by remember { pref(Settings.DOUBLE_SPACE_PERIOD) }
-    var vibration by remember { mutableStateOf(Settings.vibration(prefs)) }
-    var keySound by remember { pref(Settings.KEY_SOUND) }
-    var touchVibrationOff by remember { mutableStateOf(touchVibrationOff(ctx)) }
-    val feedback = remember { KeyHaptics(ctx) }
-    var diagnostics by remember { pref(Settings.DIAGNOSTICS) }
-    var floatingPanel by remember { pref(Settings.FLOATING_PANEL) }
-    var suggestions by remember { pref(Settings.SUGGESTIONS) }
-    var autoCorrect by remember { pref(Settings.AUTO_CORRECT) }
-    fun save(key: String, v: Boolean) = prefs.edit().putBoolean(key, v).apply()
-    var added by remember { mutableStateOf(KeyboardStatus.isAdded(ctx)) }
-    var selected by remember { mutableStateOf(KeyboardStatus.isSelected(ctx)) }
-    var sample by remember { mutableStateOf("") }
-    var logText by remember { mutableStateOf(KBLog.read(ctx)) }
-    /** The hidden menu: five taps on the version (Tony, 2026-11-07, as on iOS). */
-    var debugMenu by remember { mutableStateOf(prefs.getBoolean("debugMenu", false)) }
-    var versionTaps by remember { mutableStateOf(0) }
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { added = KeyboardStatus.isAdded(ctx); selected = KeyboardStatus.isSelected(ctx); logText = KBLog.read(ctx); touchVibrationOff = touchVibrationOff(ctx) } }
-        owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
-    }
+    val prefs = Settings.prefs(ctx)
+    val status = rememberKeyboardStatus()
+    val phrases = remember { PhraseBook.get(ctx).entries.size }
+    fun on(key: String) = Settings.bool(ctx, key)
+    @Composable fun onOff(key: String) = stringResource(if (on(key)) R.string.state_on else R.string.state_off)
+    val colors = MaterialTheme.colorScheme
 
-    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding(), contentPadding = PaddingValues(16.dp)) {
-        item {   // the wordmark header
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp)) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)))
-                Spacer(Modifier.width(12.dp)); Wordmark(32.sp)
+    Page(stringResource(R.string.app_name), back = null, subtitle = if (!status.selected) null else ({
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Symbol(R.drawable.sym_check_circle, Modifier.size(18.dp), colors.primary)
+            Text(stringResource(R.string.current_keyboard), color = colors.primary, style = MaterialTheme.typography.titleSmall)
+        }
+    })) {
+        if (!status.selected) Group({ s ->
+            ActionRow(s, stringResource(if (!status.added) R.string.add_keyboard else R.string.select_keyboard), stringResource(if (!status.added) R.string.setup_1_text else R.string.setup_2_text),
+                icon = { TopicIcon(R.drawable.sym_keyboard, colors.primary, colors.onPrimary) }, colors = rowColors(colors.primaryContainer, colors.onPrimaryContainer)) {
+                if (!status.added) KeyboardStatus.openSettings(ctx) else KeyboardStatus.showPicker(ctx)
             }
-        }
-        if (!added || !selected) item {
-            Card {
-                Row(Modifier.clickable { if (!added) KeyboardStatus.openSettings(ctx) else KeyboardStatus.showPicker(ctx) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Keyboard, null, tint = brand); Spacer(Modifier.width(12.dp))
-                    Text(stringResource(if (!added) R.string.add_keyboard else R.string.select_keyboard), color = brand)
-                }
-            }
-            if (!added) Footer(stringResource(R.string.add_keyboard_footer))
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            SectionTitle(stringResource(R.string.try_keyboard))
-            Card { OutlinedTextField(sample, { sample = it }, Modifier.fillMaxWidth().padding(8.dp), placeholder = { Text(stringResource(R.string.try_placeholder)) }, minLines = 2, maxLines = 5,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) }
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            SectionTitle(stringResource(R.string.sec_auto))
-            Card {
-                ToggleRow(R.string.auto_switch, R.string.auto_switch_tip, autoSwitch) { autoSwitch = it; save(Settings.AUTO_SWITCH, it) }
-                ToggleRow(R.string.read_sentence, R.string.read_sentence_tip, bySentence, enabled = autoSwitch) { bySentence = it; save(Settings.READ_SENTENCE, it) }
-                ToggleRow(R.string.pause, R.string.pause_tip, pause, enabled = autoSwitch) { pause = it; save(Settings.PAUSE_AFTER_MANUAL, it) }
-                ToggleRow(R.string.web_english, R.string.web_english_tip, webEnglish, last = true) { webEnglish = it; save(Settings.ENGLISH_FOR_WEB_FIELDS, it) }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            SectionTitle(stringResource(R.string.sec_vietnamese))
-            Card {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tip(R.string.telex_style, R.string.telex_style_tip, Modifier.weight(1f))
-                    var open by remember { mutableStateOf(false) }
-                    val names = listOf("Telex", stringResource(R.string.telex_simple1), stringResource(R.string.telex_simple2))
-                    Box {
-                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(names[telexStyle.coerceIn(0, 2)], maxLines = 1)
-                            Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        DropdownMenu(open, { open = false }) {
-                            names.forEachIndexed { i, n ->
-                                DropdownMenuItem({ Text(n) }, { telexStyle = i; prefs.edit().putInt(Settings.TELEX_STYLE, i).apply(); open = false }, leadingIcon = { if (telexStyle == i) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) })
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(start = 16.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tip(R.string.tone_placement, R.string.tone_placement_tip, Modifier.weight(1f))
-                    // a menu like the iOS picker: the value and a chevron, never two lines
-                    var open by remember { mutableStateOf(false) }
-                    Box {
-                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (modern) "hoà, thuý" else "hòa, thúy", maxLines = 1)
-                            Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        DropdownMenu(open, { open = false }) {
-                            DropdownMenuItem({ Text("hoà, thuý") }, { modern = true; save(Settings.MODERN_ORTHOGRAPHY, true); open = false }, leadingIcon = { if (modern) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) })
-                            DropdownMenuItem({ Text("hòa, thúy") }, { modern = false; save(Settings.MODERN_ORTHOGRAPHY, false); open = false }, leadingIcon = { if (!modern) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) })
-                        }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(start = 16.dp))
-                ToggleRow(R.string.spelling, R.string.spelling_tip, spelling) { spelling = it; save(Settings.SPELLING, it) }
-                ToggleRow(R.string.restore, R.string.restore_tip, restore, enabled = spelling, last = true) { restore = it; save(Settings.RESTORE_IF_INVALID, it) }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            SectionTitle(stringResource(R.string.sec_keyboard))
-            Card {
-                ToggleRow(R.string.suggestions, R.string.suggestions_tip, suggestions) { suggestions = it; save(Settings.SUGGESTIONS, it) }
-                ToggleRow(R.string.autocorrect, R.string.autocorrect_tip, autoCorrect) { autoCorrect = it; save(Settings.AUTO_CORRECT, it) }
-                ToggleRow(R.string.autocap, R.string.autocap_tip, autoCap) { autoCap = it; save(Settings.AUTO_CAPITALIZE, it) }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tip(R.string.vibration, R.string.vibration_tip, Modifier.weight(1f))
-                    var open by remember { mutableStateOf(false) }
-                    val names = listOf(R.string.vibration_off, R.string.vibration_light, R.string.vibration_medium, R.string.vibration_strong).map { stringResource(it) }
-                    Box {
-                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(names[vibration.coerceIn(Settings.OFF, Settings.STRONG)], maxLines = 1)
-                            Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        DropdownMenu(open, { open = false }) {
-                            names.forEachIndexed { i, n ->
-                                // each strength plays its key click, so it can be felt before the keyboard is open
-                                DropdownMenuItem({ Text(n) }, { vibration = i; prefs.edit().putInt(Settings.VIBRATION, i).apply(); feedback.strength = i; feedback.play(KeyHaptics.Feel.KEY); open = false },
-                                    leadingIcon = { if (vibration == i) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) })
-                            }
-                        }
-                    }
-                }
-                if (vibration != Settings.OFF && touchVibrationOff) {
-                    Text(stringResource(R.string.touch_vibration_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-                    // some builds have no Sound page (or no Settings app): then the phone's Settings, or nothing
-                    LinkRow(stringResource(R.string.open_sound_settings)) {
-                        runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) }
-                            .recoverCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-                    }
-                } else HorizontalDivider(Modifier.padding(start = 16.dp))
-                ToggleRow(R.string.key_sound, R.string.key_sound_tip, keySound) { keySound = it; save(Settings.KEY_SOUND, it); feedback.sound = it; feedback.click() }
-                ToggleRow(R.string.double_space, R.string.double_space_tip, doubleSpace) { doubleSpace = it; save(Settings.DOUBLE_SPACE_PERIOD, it) }
-                Row(Modifier.fillMaxWidth().clickable(onClick = onQuickPhrases).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.quick_phrases), Modifier.weight(1f))
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            SectionTitle(stringResource(R.string.sec_experimental))
-            Card {
-                ToggleRow(R.string.floating_panel, R.string.floating_panel_tip, floatingPanel) { floatingPanel = it; save(Settings.FLOATING_PANEL, it) }
-                BlurStatusRow()
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        if (debugMenu) item {
-            SectionTitle(stringResource(R.string.sec_hidden))
-            Card {
-                ToggleRow(R.string.diagnostics, R.string.diagnostics_tip, diagnostics) { diagnostics = it; save(Settings.DIAGNOSTICS, it) }
-                if (diagnostics) {
-                    LinkRow(stringResource(R.string.send_log), icon = { Icon(Icons.Outlined.Share, null, tint = brand) }) {
-                        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Vikey keyboard log").putExtra(Intent.EXTRA_TEXT, logText.ifEmpty { ctx.getString(R.string.log_empty_share) })
-                        ctx.startActivity(Intent.createChooser(i, null))
-                    }
-                    LinkRow(stringResource(R.string.clear_log), color = MaterialTheme.colorScheme.error) { KBLog.clear(ctx); logText = "" }
-                    Text(if (logText.isEmpty()) stringResource(R.string.log_empty) else stringResource(R.string.log_lines, logText.lines().count { it.isNotEmpty() }),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
-                }
-                Row(Modifier.fillMaxWidth().clickable { debugMenu = false; prefs.edit().putBoolean("debugMenu", false).apply() }.padding(16.dp)) {
-                    Text(stringResource(R.string.hide_menu), color = MaterialTheme.colorScheme.error)
-                }
-            }
-            Footer(stringResource(R.string.hidden_menu_footer))
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            Card {
-                // per-app language (Android 13+), like the iOS row that opens the app's page in Settings
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    Row(Modifier.fillMaxWidth().clickable { KeyboardStatus.openAppLanguage(ctx) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.app_language), Modifier.weight(1f))
-                        Text(appLanguageName(ctx), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
-                }
-                LinkRow(stringResource(R.string.review_onboarding), onClick = onReviewOnboarding)
-                LinkRow(stringResource(R.string.acknowledgements), onClick = onAcknowledgements)
-                LinkRow(stringResource(R.string.source_code)) { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/betty2310/vikey"))) }
-                // version (build), like iOS; five taps show or hide the hidden menu
-                Row(Modifier.fillMaxWidth().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                    versionTaps++
-                    if (versionTaps >= 5) { versionTaps = 0; debugMenu = !debugMenu; prefs.edit().putBoolean("debugMenu", debugMenu).apply(); if (debugMenu) logText = KBLog.read(ctx) }
-                }.padding(16.dp)) {
-                    Text(stringResource(R.string.version), Modifier.weight(1f)); Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Footer(stringResource(R.string.footer))
-        }
+        })
+        TryField(stringResource(R.string.try_placeholder))
+        Group({ s -> ActionRow(s, stringResource(R.string.quick_phrases), if (phrases == 0) stringResource(R.string.phrases_none) else stringResource(R.string.phrases_saved, phrases),
+            icon = { TopicIcon(R.drawable.sym_bookmark, colors.primary, colors.onPrimary) }) { open(Screen.PHRASES) } })
+        Group(
+            { s -> ActionRow(s, stringResource(R.string.sec_auto), stringResource(if (!on(Settings.AUTO_SWITCH)) R.string.state_off else if (on(Settings.READ_SENTENCE)) R.string.auto_on_sentence else R.string.state_on),
+                icon = { TopicIcon(R.drawable.sym_swap_horiz) }) { open(Screen.AUTO) } },
+            { s -> ActionRow(s, stringResource(R.string.sec_vietnamese), "${telexNames()[prefs.getInt(Settings.TELEX_STYLE, 0).coerceIn(0, 2)]} · ${toneNames[if (on(Settings.MODERN_ORTHOGRAPHY)) 0 else 1]}",
+                icon = { TopicIcon(R.drawable.sym_translate) }) { open(Screen.VIETNAMESE) } },
+            { s -> ActionRow(s, stringResource(R.string.sec_corrections), listOf(Settings.SUGGESTIONS, Settings.AUTO_CORRECT, Settings.AUTO_CAPITALIZE, Settings.DOUBLE_SPACE_PERIOD).let { stringResource(R.string.count_on, it.count(::on), it.size) },
+                icon = { TopicIcon(R.drawable.sym_spellcheck) }) { open(Screen.CORRECTIONS) } },
+        )
+        Group(
+            { s -> ActionRow(s, stringResource(R.string.sec_feel), stringResource(R.string.feel_state, vibrationNames()[Settings.vibration(prefs).coerceIn(Settings.OFF, Settings.STRONG)], onOff(Settings.KEY_SOUND).lowercase()),
+                icon = { TopicIcon(R.drawable.sym_mobile_vibrate) }) { open(Screen.FEEL) } },
+            { s -> ActionRow(s, stringResource(R.string.sec_look), stringResource(R.string.look_state, onOff(Settings.FLOATING_PANEL).lowercase()), icon = { TopicIcon(R.drawable.sym_palette) }) { open(Screen.LOOK) } },
+        )
+        Group(
+            // Android 13 and later: the phone's own page for the app's language
+            if (Build.VERSION.SDK_INT < 33) null else ({ s -> ActionRow(s, stringResource(R.string.app_language), languageName(stringResource(R.string.lang_code)),
+                icon = { TopicIcon(R.drawable.sym_language, colors.secondaryContainer, colors.onSecondaryContainer) }) { KeyboardStatus.openAppLanguage(ctx) } }),
+            { s -> ActionRow(s, stringResource(R.string.about), stringResource(R.string.about_text), icon = { TopicIcon(R.drawable.sym_info, colors.secondaryContainer, colors.onSecondaryContainer) }) { open(Screen.ABOUT) } },
+        )
     }
 }
 
-/** The phone's touch vibration switch is off: Android then drops Vikey's key vibrations (touch feedback). */
-private fun touchVibrationOff(c: android.content.Context) =
-    android.provider.Settings.System.getInt(c.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0
-
-/** The language the app shows, in that language ("Tiếng Việt", "English"), like the iOS row: the strings resolve to
- *  vi or en whatever the phone's language is, so the name comes from the strings, not the system locale. */
-private fun appLanguageName(c: android.content.Context): String {
-    val l = java.util.Locale(c.getString(R.string.lang_code))
-    return l.getDisplayLanguage(l).replaceFirstChar { it.uppercase(l) }
-}
-
-@Composable fun Wordmark(size: androidx.compose.ui.unit.TextUnit) {
-    Row { Text("Vi", fontSize = size, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground); Text("key", fontSize = size, fontWeight = FontWeight.Bold, color = brand) }
-}
-
-@Composable fun SectionTitle(t: String) = Text(t.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
-@Composable fun Footer(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 6.dp))
-@Composable fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), content = content)
-
-/** A setting's title with a (?) that explains it. */
-@Composable fun Tip(title: Int, tip: Int, modifier: Modifier = Modifier) {
-    var shown by remember { mutableStateOf(false) }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(title))
-        Spacer(Modifier.width(6.dp))
-        Box {
-            Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(18.dp).clickable { shown = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-            // below the (?) like the iOS popover; focusable so Back and a tap outside close it
-            val below = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
-            if (shown) Popup(onDismissRequest = { shown = false }, alignment = Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, below),
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-                Surface(Modifier.widthIn(max = 280.dp), shape = RoundedCornerShape(12.dp), tonalElevation = 6.dp, shadowElevation = 6.dp) {
-                    Text(stringResource(tip), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable fun ToggleRow(title: Int, tip: Int, value: Boolean, enabled: Boolean = true, last: Boolean = false, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).alpha(if (enabled) 1f else 0.4f)) { Tip(title, tip) }
-        Switch(value, onChange, enabled = enabled)
-    }
-    if (!last) HorizontalDivider(Modifier.padding(start = 16.dp))
-}
-
-/** Whether the phone blurs what is behind the keyboard now (its frosted background, betty2310), kept current: Android
- *  turns blur off in power saving and with Reduce transparency and blur, and some phones never have it. */
-@Composable fun BlurStatusRow() {
-    val ctx = LocalContext.current
-    var on by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    val owner = LocalLifecycleOwner.current
-    if (android.os.Build.VERSION.SDK_INT >= 31) DisposableEffect(owner) {
-        val wm = ctx.getSystemService(android.view.WindowManager::class.java)
-        val power = ctx.getSystemService(android.os.PowerManager::class.java)
-        fun read() { on = wm.isCrossWindowBlurEnabled; saving = power.isPowerSaveMode }
-        val listener = java.util.function.Consumer<Boolean> { read() }
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) read() }
-        read(); wm.addCrossWindowBlurEnabledListener(ctx.mainExecutor, listener); owner.lifecycle.addObserver(obs)
-        onDispose { wm.removeCrossWindowBlurEnabledListener(listener); owner.lifecycle.removeObserver(obs) }
-    }
-    val old = android.os.Build.VERSION.SDK_INT < 31
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tip(R.string.blur_status, R.string.blur_status_tip, Modifier.weight(1f))
-        Text(stringResource(if (old) R.string.blur_old else if (on) R.string.blur_on else R.string.blur_off),
-            color = if (on) brand else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-    }
-    if (!old && !on) Text(stringResource(if (saving) R.string.blur_off_power else R.string.blur_off_hint), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
-}
-
-@Composable fun LinkRow(title: String, color: Color = brand, icon: (@Composable () -> Unit)? = null, last: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { it(); Spacer(Modifier.width(12.dp)) }
-        Text(title, color = color)
-    }
-    if (!last) HorizontalDivider(Modifier.padding(start = 16.dp))
-}
+/** A language in its own words ("Tiếng Việt", "English"). */
+private fun languageName(code: String): String { val l = Locale(code); return l.getDisplayLanguage(l).replaceFirstChar { it.uppercase(l) } }

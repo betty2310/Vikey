@@ -1559,7 +1559,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 /** The keyboard window's background: the rim to the screen's edges (under the navigation bar too), and the rounded
  *  panel the keys sit on, above the navigation bar. Its bottom corners are concentric with the keys, its top ones
  *  with the top bar's pills. */
-private class KeyboardSurface(private val keyboard: KeyboardView) : android.graphics.drawable.Drawable() {
+internal class KeyboardSurface(private val keyboard: KeyboardView) : android.graphics.drawable.Drawable() {
     var rim = 0; var panel = 0; var bottomInset = 0
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val path = android.graphics.Path()

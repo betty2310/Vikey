@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live typing test on the Android emulator: taps the Vikey keyboard through the real touch path and reads
 the field back. Cases: cases.tsv (from the original project's desktop apps) and cases-android.tsv. Needs a DEBUG build
-installed, the Vikey IME selected, and the app's main screen open (the "Try the keyboard" field).
+installed, the Vikey IME selected, and the app's main screen open (the "Try typing here" field).
 Exit code = number of failures."""
 import subprocess, sys, os, re, time, html
 sys.path.insert(0, os.path.dirname(__file__))

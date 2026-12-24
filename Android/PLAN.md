@@ -20,7 +20,7 @@ A comment such as "Port of iOS/Keyboard/KeyboardView.swift" names a file of the 
 | Emoji keyboard: categories, skin tones, search in Vietnamese, English and Telex, Frequently Used | `ime/EmojiKeyboardView.kt`, `ime/EmojiIndex.kt`, `assets/Emoji.json`. It shows only emoji that the phone's font can draw |
 | Return key titles, field types (number pads, email, web) | the field's `EditorInfo`. Return runs the field's action |
 | Vibration and key sound | `ime/Haptics.kt` |
-| Settings app, first-run steps, credits | Jetpack Compose in `ui/` |
+| The app: first-run steps, settings, quick phrases, credits | Jetpack Compose with Material 3 in `ui/` (see "The app's screens") |
 | Diagnostics (tap Version 5 times) | `ime/KBLog.kt`: timings in `filesDir/keyboard-log.txt`, never the text |
 
 Settings are in `SharedPreferences`, and the keyboard reads them each time it opens. The app has no Internet permission.
@@ -56,3 +56,21 @@ explains the changes, the architecture, the algorithms and the results.
 
 Tests: `Tests/sentencetest.py`. Debug hooks: `--ez sentence false` (the older rules), `--ez learnedreset true`, and `sentence=` in the
 line of `--ez report true`.
+
+## The app's screens (2026-12-24)
+
+They began as a copy of the iPhone app. Betty chose Material's current design (Material 3 Expressive) in the colours of the
+phone's wallpaper. Android before 12 has no wallpaper colours, so the app is indigo there. The keyboard keeps its own charcoal.
+
+| Part | Where |
+|---|---|
+| The open screens as a saved stack, Back and the slide between them | `ui/Screens.kt` |
+| Page, row, switch, choice and note that every screen is built from | `ui/Components.kt`, colours in `ui/Theme.kt` |
+| First screen: keyboard status, a field to try it, one row per topic with its state | `ui/MainScreen.kt` |
+| One page per topic. Look and Suggestions show the real `KeyboardView`, scaled down and without touches | `ui/SettingsPages.kt` |
+| Quick phrases and the editor | `ui/PhrasesScreen.kt` |
+| Welcome and setup steps, which tick themselves | `ui/Onboarding.kt` |
+| Credits, licenses, and the hidden menu | `ui/About.kt` |
+
+A new setting goes on its topic's page, and its explanation is one short line in the row. The icons (`sym_*`) are Google's
+Material Symbols, rounded.

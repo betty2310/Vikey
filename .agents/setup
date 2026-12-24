@@ -6,10 +6,10 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sdk="$HOME/android-sdk"
-# Same versions as Android/app/build.gradle.kts (compileSdk, ndkVersion, cmake) and AGP 8.7's build tools.
-sdk_packages=("platform-tools" "platforms;android-36" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1")
+# Same versions as Android/app/build.gradle.kts (compileSdk, ndkVersion, cmake) and AGP 9.1's build tools.
+sdk_packages=("platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1")
 # Command-line tools 19.0, a plain sdkmanager. Version 24 hands off to the new Android CLI, which downloads more,
-# collects usage data, and writes SDK XML version 4, which AGP 8.7 does not read.
+# collects usage data, and writes SDK XML version 4, which the older tools do not read.
 cmdline_zip="commandlinetools-linux-13114758_latest.zip"
 cmdline_sha1="5fdcc763663eefb86a5b8879697aa6088b041e70"
 

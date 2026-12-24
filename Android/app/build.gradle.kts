@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -17,7 +16,7 @@ val buildNumber: Int? = (project.findProperty("buildNumber") as String?)?.toInt(
 android {
     // The Kotlin package and the JNI names stay app.vikey; only the installed app ID is Betty's own.
     namespace = "app.vikey"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 0 } }
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "app.betty.vikey"
@@ -52,15 +51,14 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    sourceSets["main"].assets.srcDirs("src/main/assets", layout.buildDirectory.dir("generated/legal"))   // LICENSE, NOTICES.txt (copied below)
+    sourceSets["main"].assets.directories += "build/generated/legal"   // LICENSE, NOTICES.txt (copied below)
     // the models stay uncompressed in the APK: the keyboard maps them in place (reading one is a page, not the file)
     androidResources { noCompress += listOf("bin", "tsv") }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
-// The GPL and the data's licenses ask for their text to go with each copy, so the app carries it (Acknowledgements shows it).
+// The GPL and the data's licenses ask for their text to go with each copy, so the app carries it (About shows it).
 val copyLegal by tasks.registering(Sync::class) {
     from("../..") { include("LICENSE", "NOTICES.txt") }
     into(layout.buildDirectory.dir("generated/legal"))
@@ -68,14 +66,13 @@ val copyLegal by tasks.registering(Sync::class) {
 tasks.named("preBuild") { dependsOn(copyLegal) }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.autofill:autofill:1.1.0")   // the inline autofill chips' style (1Password, Bitwarden)
     testImplementation("junit:junit:4.13.2")
 }
