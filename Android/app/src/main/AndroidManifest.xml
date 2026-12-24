@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Not a permission: without it Android 11 and later leave the other keyboards out of the enabled ones, and the
+         picture of the keyboard (ui/SettingsPages.kt) could not tell whether the real one shows its globe. -->
+    <queries><intent><action android:name="android.view.InputMethod" /></intent></queries>
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

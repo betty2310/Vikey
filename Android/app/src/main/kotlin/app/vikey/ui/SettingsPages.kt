@@ -169,7 +169,7 @@ private enum class Blur { ON, OFF, SAVING, OLD }
         BoxWithConstraints {
             val scale = maxWidth / width.dp
             Box(Modifier.fillMaxWidth().height(height.dp * scale), Alignment.Center) {
-                AndroidView({ PreviewKeyboard(it.createConfigurationContext(Configuration(it.resources.configuration).apply { orientation = Configuration.ORIENTATION_PORTRAIT })) }, Modifier.requiredSize(width.dp, height.dp).graphicsLayer { scaleX = scale; scaleY = scale }) { it.show(words, dark) }
+                AndroidView({ PreviewKeyboard(it.createConfigurationContext(Configuration(it.resources.configuration).apply { orientation = Configuration.ORIENTATION_PORTRAIT })) }, Modifier.requiredSize(width.dp, height.dp).graphicsLayer { scaleX = scale; scaleY = scale }) { it.show(words, dark, panel) }
             }
         }
     }
@@ -179,8 +179,9 @@ private class PreviewKeyboard(ctx: Context) : FrameLayout(ctx) {
     private val keyboard = KeyboardView(ctx)
     private val surface = KeyboardSurface(keyboard)
     init { keyboard.showsGlobe = ctx.getSystemService(InputMethodManager::class.java).enabledInputMethodList.size > 1; background = surface; addView(keyboard) }
-    fun show(words: List<String>, dark: Boolean) {
-        keyboard.dark = dark; keyboard.suggestions = words.map { Suggestion(it) }; keyboard.relayout()
+    /** `panel` too, so that a change of it alone draws the picture again. */
+    fun show(words: List<String>, dark: Boolean, panel: Boolean) {
+        KeyboardView.panelOn = panel; keyboard.dark = dark; keyboard.suggestions = words.map { Suggestion(it) }; keyboard.relayout()
         surface.rim = keyboard.surface; surface.panel = keyboard.panelSurface; surface.invalidateSelf()
     }
     override fun dispatchTouchEvent(e: MotionEvent) = false

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,7 +147,7 @@ fun PhraseEditorPage(index: Int, back: () -> Unit) {
         Button(::save, Modifier.padding(end = 4.dp), enabled = canSave) { Text(stringResource(R.string.phrase_save)) }
     }) {
         TextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(first), label = { Text(stringResource(R.string.phrase_name)) }, singleLine = true, shape = shape, colors = fieldColors(),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.phrase_text)) }, minLines = 3, maxLines = 10, shape = shape, colors = fieldColors())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
