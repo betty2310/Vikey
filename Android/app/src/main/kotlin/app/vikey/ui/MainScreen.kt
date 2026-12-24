@@ -50,7 +50,7 @@ fun MainScreen(open: (String) -> Unit) {
                 icon = { TopicIcon(R.drawable.sym_swap_horiz) }) { open(Screen.AUTO) } },
             { s -> ActionRow(s, stringResource(R.string.sec_vietnamese), "${telexNames()[prefs.getInt(Settings.TELEX_STYLE, 0).coerceIn(0, 2)]} · ${toneNames[if (on(Settings.MODERN_ORTHOGRAPHY)) 0 else 1]}",
                 icon = { TopicIcon(R.drawable.sym_translate) }) { open(Screen.VIETNAMESE) } },
-            { s -> ActionRow(s, stringResource(R.string.sec_corrections), listOf(Settings.SUGGESTIONS, Settings.AUTO_CORRECT, Settings.AUTO_CAPITALIZE, Settings.DOUBLE_SPACE_PERIOD).let { stringResource(R.string.count_on, it.count(::on), it.size) },
+            { s -> ActionRow(s, stringResource(R.string.sec_corrections), listOf(Settings.SUGGESTIONS, Settings.AUTO_CORRECT, Settings.AUTO_CAPITALIZE, Settings.DOUBLE_SPACE_PERIOD, Settings.QUICK_MATH).let { stringResource(R.string.count_on, it.count(::on), it.size) },
                 icon = { TopicIcon(R.drawable.sym_spellcheck) }) { open(Screen.CORRECTIONS) } },
         )
         Group(

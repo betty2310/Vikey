@@ -34,7 +34,7 @@ sealed class KeyKind {
 }
 
 /** One cell of the suggestion strip: a word for the one being typed, or a next word after a space. */
-data class Suggestion(val text: String, val quoted: Boolean = false, val highlighted: Boolean = false, val kind: Kind = Kind.WORD) {
+data class Suggestion(val text: String, val quoted: Boolean = false, val highlighted: Boolean = false, val kind: Kind = Kind.WORD, val answer: MathAnswer? = null) {
     enum class Kind { WORD, NEXT, EMAIL, PHRASE }   // EMAIL: a saved address (EmailBook), held to forget it; PHRASE: a quick phrase whose shortcut was typed
 }
 
@@ -104,7 +104,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var diagnostics: String? = null
         set(v) { field = v; invalidate() }
     var suggestions: List<Suggestion> = emptyList()
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) { if (field != v) { cancelBar(); field = v; invalidate() } }
     /** The letters typed so far in the current word and the mode, for the fat-finger model. */
     var wordContext: (() -> Pair<String, Boolean>?)? = null   // null: no fat-finger guessing (password fields)
     /** A word under way: the chances of the next letter (a…z, then the word ending here), from the sentence
@@ -523,7 +523,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         for (i in 0 until n) {
             val it = items.getOrNull(i) ?: continue
             tmp.set(cellX(i) + 2 * d, b.top + 2 * d, cellX(i + 1) - 2 * d, b.bottom - 2 * d)
-            if (it.kind == Suggestion.Kind.PHRASE) { drawPhraseChip(c, it.text); continue }
+            if (it.kind == Suggestion.Kind.PHRASE || it.answer != null) { drawChip(c, it); continue }
             if (it.highlighted) { fill.color = colors.key; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
             text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
             var s = if (it.quoted) "“${it.text}”" else it.text
@@ -538,21 +538,37 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** A quick phrase in the strip cell `tmp`: an outlined pill with the phrase icon and the start of the text, so it
-     *  never reads as the highlighted auto-correct (what Space puts in): this one only goes in on a tap. */
-    private fun drawPhraseChip(c: Canvas, phrase: String) {
+    /** Outlined chips need a tap, unlike the highlighted correction accepted with Space. */
+    private fun drawChip(c: Canvas, item: Suggestion) {
         tmp.inset(0f, 1 * d)
         val r = tmp.height() / 2
         fill.color = colors.raised; c.drawRoundRect(tmp, r, r, fill)
         fill.style = Paint.Style.STROKE; fill.strokeWidth = 1.5f * d; fill.color = colors.accent
         c.drawRoundRect(tmp, r, r, fill); fill.style = Paint.Style.FILL
         val sz = (16 * d).toInt(); val x = (tmp.left + 10 * d).toInt(); val cy = tmp.centerY().toInt()
-        icon(R.drawable.ic_phrases).apply { setTint(colors.accent); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
-        text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 15 * d; text.textAlign = Paint.Align.LEFT
-        val left = x + sz + 6 * d; val maxW = tmp.right - 10 * d - left
-        var s = PhraseBook.fill(phrase).first.replace(Regex("\\s+"), " ").trim()
-        if (text.measureText(s) > maxW) { while (s.isNotEmpty() && text.measureText("$s…") > maxW) s = s.dropLast(1); s = s.trimEnd() + "…" }
+        val answer = item.answer
+        icon(if (answer == null) R.drawable.ic_phrases else R.drawable.ic_calculate).apply { setTint(colors.accent); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
+        val left = x + sz + 6 * d; val right = tmp.right - 10 * d
+        var maxW = right - left
+        if (answer != null && answer.detail.isNotEmpty()) {
+            text.color = colors.accent; text.typeface = Typeface.DEFAULT; text.textSize = 13 * d; text.textAlign = Paint.Align.RIGHT
+            c.drawText(answer.detail, right, tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
+            maxW -= text.measureText(answer.detail) + 8 * d
+        }
+        text.color = fg; text.textAlign = Paint.Align.LEFT
+        val s = if (answer != null) {
+            // Never ellipsize a price: the last digits and the currency matter.
+            text.typeface = Typeface.DEFAULT_BOLD; text.textSize = 17 * d
+            text.textSize *= (maxW / text.measureText(answer.text)).coerceIn(0f, 1f)
+            answer.text
+        } else {
+            text.typeface = Typeface.DEFAULT; text.textSize = 15 * d
+            var s = PhraseBook.fill(item.text).first.replace(Regex("\\s+"), " ").trim()
+            if (text.measureText(s) > maxW) { while (s.isNotEmpty() && text.measureText("$s…") > maxW) s = s.dropLast(1); s = s.trimEnd() + "…" }
+            s
+        }
         c.drawText(s, left, tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
+        text.typeface = Typeface.DEFAULT
         text.textAlign = Paint.Align.CENTER
     }
 
@@ -718,6 +734,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var barPointer = -1; private var barTarget = -1   // the cell touched, or -1
     /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
     private val columns get() = when {
+        suggestions.firstOrNull()?.answer != null -> 1
         suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
         suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> suggestions.size.coerceIn(1, 2)
         else -> 3

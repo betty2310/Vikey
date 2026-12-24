@@ -158,6 +158,17 @@
     <string name="example_written">Vikey writes</string>
     <string name="auto_note">Press delete right after a switch to undo it. Vikey also checks the last word when you stop typing, and remembers the language of each app. What it learns stays on this phone. With “Read the whole sentence” off, it judges one word at a time.</string>
     <string name="corrections_note">Press delete right after a correction to keep what you typed.</string>
+    <string name="quick_math">Quick math</string>
+    <string name="quick_math_tip">Try 1+1, 350k*3 or 1 euro. Tap the answer to replace what you typed. Add = first to keep both.</string>
+    <string name="rates_title">USD and EUR to đồng</string>
+    <string name="rates_date">Frankfurter estimates from %1$s. Vikey hides rates after 7 days.</string>
+    <string name="rates_missing">Conversions are paused. Import rates from the last 7 days to resume.</string>
+    <string name="rates_download">Download rates in your browser</string>
+    <string name="rates_import">Import the downloaded CSV</string>
+    <string name="rates_ok">Rates imported</string>
+    <string name="rates_error">Could not update rates. Choose the latest Frankfurter CSV.</string>
+    <string name="rates_no_browser">No browser available. Open the download link on another device.</string>
+    <string name="rates_no_picker">Enable the Files app to choose a CSV file.</string>
     <string name="telex_w_types">A lone w types ư</string>
     <string name="telex_w_stays">A lone w stays w</string>
     <string name="telex_same">Same as Telex on a phone</string>

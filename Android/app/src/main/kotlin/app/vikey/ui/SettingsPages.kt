@@ -10,6 +10,9 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -29,15 +32,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.vikey.R
+import app.vikey.ime.ExchangeRates
 import app.vikey.ime.KeyHaptics
 import app.vikey.ime.KeyboardColors
 import app.vikey.ime.KeyboardSurface
 import app.vikey.ime.KeyboardView
 import app.vikey.ime.Settings
 import app.vikey.ime.Suggestion
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The two ways to place the tone mark, the new one first. */
 val toneNames = listOf("hoà, thuý", "hòa, thúy")
@@ -99,6 +109,55 @@ val toneNames = listOf("hoà, thuý", "hòa, thúy")
         { s -> SwitchRow(s, stringResource(R.string.double_space), stringResource(R.string.double_space_tip), period) },
     )
     Note(stringResource(R.string.corrections_note))
+    val math = rememberSetting(Settings.QUICK_MATH)
+    Group({ s -> SwitchRow(s, stringResource(R.string.quick_math), stringResource(R.string.quick_math_tip), math) })
+    if (math.value) RateSettings()
+}
+
+@Composable private fun RateSettings() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rates by remember { mutableStateOf(ExchangeRates.latest(ctx)) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                // The download has just three short lines. Don't read an arbitrary picked file into memory.
+                runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                        val csv = reader.readLinesLimited() ?: return@use false
+                        ExchangeRates.import(ctx, csv)
+                    } == true
+                }.getOrDefault(false)
+            }
+            if (ok) rates = ExchangeRates.latest(ctx)
+            Toast.makeText(ctx, if (ok) R.string.rates_ok else R.string.rates_error, Toast.LENGTH_LONG).show()
+        }
+    }
+    val date = rates?.takeIf { it.current(LocalDate.now()) }?.date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+    Section(stringResource(R.string.rates_title)) {
+        Group(
+            { s -> ActionRow(s, stringResource(R.string.rates_download), icon = { Symbol(R.drawable.sym_open_in_new) }) {
+                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, ExchangeRates.DOWNLOAD.toUri())) }
+                catch (_: android.content.ActivityNotFoundException) { Toast.makeText(ctx, R.string.rates_no_browser, Toast.LENGTH_LONG).show() }
+            } },
+            { s -> ActionRow(s, stringResource(R.string.rates_import), icon = { Symbol(R.drawable.sym_download) }) {
+                try { picker.launch(arrayOf("*/*")) }
+                catch (_: android.content.ActivityNotFoundException) { Toast.makeText(ctx, R.string.rates_no_picker, Toast.LENGTH_LONG).show() }
+            } },
+        )
+        Hint(if (date == null) stringResource(R.string.rates_missing) else stringResource(R.string.rates_date, date))
+    }
+}
+
+private fun java.io.Reader.readLinesLimited(): String? {
+    val text = StringBuilder()
+    while (text.length <= 1024) {
+        val ch = read()
+        if (ch == -1) return text.toString()
+        text.append(ch.toChar())
+    }
+    return null
 }
 
 @Composable fun FeelPage(back: () -> Unit) = Page(stringResource(R.string.sec_feel), back) {

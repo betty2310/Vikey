@@ -156,6 +156,17 @@
     <string name="example_written">Vikey viết</string>
     <string name="auto_note">Bấm xoá ngay sau khi Vikey tự chuyển để hoàn tác. Vikey cũng kiểm tra từ cuối khi bạn ngừng gõ và nhớ ngôn ngữ của từng ứng dụng. Những gì Vikey học được chỉ nằm trên điện thoại này. Khi tắt “Đọc cả câu”, Vikey xét từng từ một.</string>
     <string name="corrections_note">Bấm xoá ngay sau khi Vikey sửa để giữ lại từ bạn gõ.</string>
+    <string name="quick_math">Tính nhanh</string>
+    <string name="quick_math_tip">Thử gõ 1+1, 350k*3 hoặc 1 euro. Chạm vào kết quả để thay phần vừa gõ. Gõ thêm dấu = trước khi chạm để giữ cả hai.</string>
+    <string name="rates_title">Đổi USD và EUR sang tiền Việt</string>
+    <string name="rates_date">Tỷ giá tham khảo từ Frankfurter ngày %1$s. Vikey ẩn tỷ giá sau 7 ngày.</string>
+    <string name="rates_missing">Đã tạm ngừng quy đổi. Hãy nhập tỷ giá trong vòng 7 ngày qua để dùng tiếp.</string>
+    <string name="rates_download">Tải tỷ giá bằng trình duyệt</string>
+    <string name="rates_import">Nhập tệp CSV vừa tải</string>
+    <string name="rates_ok">Đã nhập tỷ giá</string>
+    <string name="rates_error">Không thể cập nhật tỷ giá. Hãy chọn tệp CSV mới nhất từ Frankfurter.</string>
+    <string name="rates_no_browser">Không có trình duyệt. Hãy mở liên kết tải trên thiết bị khác.</string>
+    <string name="rates_no_picker">Hãy bật ứng dụng Tệp để chọn tệp CSV.</string>
     <string name="telex_w_types">w đứng riêng ra ư</string>
     <string name="telex_w_stays">w đứng riêng vẫn là w</string>
     <string name="telex_same">Trên điện thoại, giống Telex</string>

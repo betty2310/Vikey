@@ -56,6 +56,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private var keepWord: String? = null
     private var webFieldsEnglish = true; private var autoCapitalize = true; private var doubleSpacePeriod = true
     private var suggestionsOn = true; private var autoCorrectOn = true
+    private var quickMath = true
+    private var rates: ExchangeRates? = null
     private var inputType = 0; private var imeOptions = 0
     private var fieldKind = KeyboardView.Field.DEFAULT
     private val handler = Handler(Looper.getMainLooper())
@@ -623,6 +625,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.feedback.strength = Settings.vibration(p)
         keyboard.feedback.sound = b(Settings.KEY_SOUND)
         suggestionsOn = b(Settings.SUGGESTIONS)
+        quickMath = b(Settings.QUICK_MATH)
+        rates = if (quickMath) ExchangeRates.latest(this) else null
         autoCorrectOn = b(Settings.AUTO_CORRECT)
         Diag.on = b(Settings.DIAGNOSTICS)
         KeyboardView.panelOn = b(Settings.FLOATING_PANEL)   // applyHeight below lays the keys out for it
@@ -1195,6 +1199,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (!correctionOnly) emailSuggestions()?.let { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = it; return }
         val stripOn = suggestionsOn || autoCorrectOn
         val match = if (correctionOnly) null else phraseMatch()
+        if (match == null && mathAllowed && (wordPrefix.isEmpty() || wordPrefix.toString().lowercase() !in textReplacements)) {
+            val answer = QuickMath.find(lastContext ?: "", rates)
+            if (answer != null) {
+                candidates = emptyList(); willCorrect = false; pendingFix = null
+                if (!correctionOnly) keyboard.suggestions = listOf(Suggestion(answer.text, answer = answer))
+                return
+            }
+        }
         // no word under way (after a space, after digits): nothing for Space to fix, the phrase before next words
         if (match != null && wordPrefix.isEmpty()) { candidates = emptyList(); willCorrect = false; pendingFix = null; showPhrase(match); return }
         if (stripOn && correctsHere && !correctionOnly && showNextWords()) return
@@ -1369,9 +1381,29 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         return true
     }
 
+    private val mathAllowed get() = quickMath && correctsHere && !isPrivate && selLength == 0 &&
+        !keyboard.autofillShown && emojiView?.searching != true
+
+    /** A tap can race a cursor move, an app edit or the half-second Telex correction. */
+    private fun acceptAnswer(answer: MathAnswer) {
+        if (!mathAllowed) return
+        val c = ic ?: return
+        val before = c.getTextBeforeCursor(QuickMath.LIMIT + 1, 0)?.toString() ?: return
+        if (!c.getSelectedText(0).isNullOrEmpty() || before != lastContext?.takeLast(QuickMath.LIMIT + 1) ||
+            QuickMath.find(before, rates) != answer) {
+            keyboard.suggestions = emptyList()
+            return
+        }
+        handler.removeCallbacks(typingStopped)
+        driver.resetContext(); clearWord()
+        apply(Edit(answer.replace.length, answer.text, false))
+        lastCorrection = answer.replace to answer.text
+    }
+
     override fun keyboardPickSuggestion(index: Int) {
         val cells = keyboard.suggestions
         val cell = cells.getOrNull(index) ?: return
+        cell.answer?.let { acceptAnswer(it); return }
         if (cell.kind == Suggestion.Kind.NEXT) { insertNextWord(cell.text); return }
         if (cell.kind == Suggestion.Kind.EMAIL) { insertEmail(cell.text); return }
         if (cell.kind == Suggestion.Kind.PHRASE) { phraseMatch()?.let { insertPhrase(it.phrase, typed = (lastContext ?: "").takeLast(it.replace), undo = true) }; return }

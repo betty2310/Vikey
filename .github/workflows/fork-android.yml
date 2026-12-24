@@ -48,6 +48,21 @@ jobs:
       - name: Install the SDK parts the project pins (the runner ships the Android SDK + sdkmanager)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
       - uses: gradle/actions/setup-gradle@v4
+      - name: Bundle dated USD and EUR estimates (Vikey itself stays offline)
+        run: |
+          file="$RUNNER_TEMP/rates.csv"
+          if curl -fsS --max-time 15 --retry 2 --max-filesize 1024 'https://api.frankfurter.dev/v2/rates.csv?base=VND&quotes=USD,EUR' -o "$file" &&
+             awk -F, -v today="$(date -u +%F)" -v oldest="$(date -u -d '7 days ago' +%F)" '
+               { sub(/\r$/, "") }
+               NR == 1 { header = ($0 == "date,base,quote,rate"); next }
+               NR == 2 { date = $1 }
+               NF == 4 && $1 == date && $2 == "VND" && $4 ~ /^0\.[0-9]+$/ && length($4) <= 17 && $4 > 0 { seen[$3]++ }
+               END { exit !(header && NR == 3 && date >= oldest && date <= today && seen["USD"] && seen["EUR"]) }
+             ' "$file"; then
+            cp "$file" Android/app/src/main/assets/rates.csv
+          else
+            echo '::warning::Using the checked-in rates. Vikey hides quotes older than seven days.'
+          fi
       - name: Release keystore (a release APK without it could not update the app on the phone)
         env: { KS: "${{ secrets.ANDROID_KEYSTORE_B64 }}", PROPS: "${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}" }
         run: |

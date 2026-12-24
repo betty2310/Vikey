@@ -22,8 +22,13 @@ and Tony Dinh doesn't support it. For Vikey on macOS, Windows, Linux, iPhone or 
   slang that wrongly became Vietnamese fell from 1,245 to 799. [docs/auto-switch.md](docs/auto-switch.md) explains how it works.
 - **Suggestions, auto-correct and next words** in both languages, and an emoji keyboard with search.
 - **A top bar** with clipboard history for text and images, quick phrases, saved email addresses and password manager logins.
+- **Quick math** offers answers for `1+1`, `350k*3`, `1tr5` and `350k-10%`. Tap the answer to replace the calculation.
+  Type `=` before tapping to keep both, or to ask for a calculation that looks like a date or range (`12/5=`, `10-12=`).
+  Press Backspace immediately to undo.
 
-What you type stays on the phone. The app has no Internet permission.
+What you type stays on the phone. The app has no Internet permission. For `1$` and `1 euro`, the keyboard estimates the price in
+đồng using [Frankfurter](https://frankfurter.dev/) rates included with each release. It hides estimates after seven days.
+To refresh both rates, go to **Text correction → Quick math**, download the file in your browser and import the CSV there.
 
 ## Install
 
