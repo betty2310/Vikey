@@ -1,15 +1,17 @@
 # Acknowledgements
 
-Vikey is built on the code and data below. The app contains only word statistics counted from the data, never the text itself.
+This app is built on the code and data below. The app contains only word statistics counted from the data, never the text itself.
 
 ## Code
 
+- [Vikey](https://github.com/tonyminibot/Vikey), the original project, Tony Dinh (GPL-3.0)
 - [OpenKey](https://github.com/tuyenvm/OpenKey), Tuyen Mai (GPL-3.0)
-- [Sparkle](https://sparkle-project.org), Sparkle Project (MIT)
-- [TweetNaCl](https://tweetnacl.cr.yp.to), Daniel J. Bernstein et al. (public domain), Windows update signature check
-- [Inno Setup](https://jrsoftware.org/isinfo.php), Jordan Russell, Martijn Laan (Inno Setup License), Windows installer
+- [AndroidX and Jetpack Compose](https://github.com/androidx/androidx), The Android Open Source Project (Apache-2.0)
+- [Kotlin](https://github.com/JetBrains/kotlin), JetBrains (Apache-2.0)
 
 ## Word data (counted into the app)
+
+[NOTICES.txt](NOTICES.txt) has the full notices of the English Speller Database, Emojibase and Unicode CLDR.
 
 Only frequency counts, word-pair and word-triple counts, a list of English word forms, a small next-word network trained on the FineWeb and Reddit text below, and the two auto-switch formulas of the Android app (trained on FineWeb-2 and WildChat) are built in.
 
@@ -20,7 +22,7 @@ Only frequency counts, word-pair and word-triple counts, a list of English word 
 - [HPLT v2](https://hplt-project.org), High Performance Language Technologies (CC0)
 - [MADLAD-400](https://huggingface.co/datasets/allenai/MADLAD-400), Google (ODC-By 1.0)
 - [Reddit comments](https://huggingface.co/datasets/tensorshield/reddit_dataset_157), tensorshield/reddit_dataset_157 (MIT)
-- [Vietnamese forums and reader comments](https://vikey.app/acknowledgements), VnExpress, Tuổi Trẻ, Tinhte, Otofun, Dạy Nhau Học (word statistics)
+- [Vietnamese forums and reader comments](https://github.com/tonyminibot/Vikey/blob/main/ACKNOWLEDGEMENTS.md), VnExpress, Tuổi Trẻ, Tinhte, Otofun, Dạy Nhau Học (word statistics)
 - [Emoji names and keywords (CLDR)](https://cldr.unicode.org), Unicode, Inc. (Unicode License v3)
 - [Emojibase](https://emojibase.dev), Miles Johnson (MIT)
 
@@ -36,5 +38,5 @@ Used only to measure and tune accuracy.
 - [GitHub Typo Corpus](https://github.com/mhagiwara/github-typo-corpus), Hagiwara & Mita, LREC 2020 (research use)
 - [Birkbeck spelling error corpus](https://www.dcs.bbk.ac.uk/~roger/corpora.html), Roger Mitton (free to use)
 - [Lists of common misspellings](https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings), Wikipedia (CC BY-SA 4.0)
-- [Hacker News](https://news.ycombinator.com) comments (the suggestion bar benchmark, Tools/suggest)
+- [Hacker News](https://news.ycombinator.com) comments (the original project's test of the suggestion bar)
 

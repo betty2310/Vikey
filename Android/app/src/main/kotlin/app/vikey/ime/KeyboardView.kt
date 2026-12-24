@@ -69,7 +69,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var shift: Shift = Shift.OFF
         set(v) { if (field != v) { field = v; invalidate() } }
     var dark = false
-        set(v) { if (field != v) { field = v; nudge.dark = v; invalidate() } }
+        set(v) { if (field != v) { field = v; invalidate() } }
     var showsGlobe = false
         set(v) { if (field != v) { field = v; rebuild() } }
     var fieldType = Field.DEFAULT
@@ -103,13 +103,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var diagnostics: String? = null
         set(v) { field = v; invalidate() }
     var suggestions: List<Suggestion> = emptyList()
-        set(v) {
-            if (field == v) return
-            field = v
-            // words coming in: the nudge goes at once (its fold isn't drawn under them), and a finger on it no longer acts
-            if (v.isNotEmpty() && nudge.visible) { nudge.hideNow(); if (barTarget < -1) cancelBar() }
-            invalidate()
-        }
+        set(v) { if (field != v) { field = v; invalidate() } }
     /** The letters typed so far in the current word and the mode, for the fat-finger model. */
     var wordContext: (() -> Pair<String, Boolean>?)? = null   // null: no fat-finger guessing (password fields)
     /** A word under way: the chances of the next letter (a…z, then the word ending here), from the sentence
@@ -122,8 +116,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var lastTapPoint: Pair<Float, Float>? = null
     var keyRects = KeyRects(ByteArray(0), FloatArray(0)); private set
     val feedback = KeyHaptics(ctx)
-    /** A nudge's button (true) or its ✕ (false). */
-    var onNudge: ((Nudges.Kind, Boolean) -> Unit)? = null
     /** The newest copy while it is fresh: a chip in the top bar pastes it, as on Gboard. */
     var recentClip: String? = null
         set(v) { if (field != v) { field = v; rebuild() } }
@@ -197,10 +189,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
      *  chips over it, so the bar draws nothing there and takes no touches. */
     var autofillShown = false
         set(v) { if (field != v) { field = v; invalidate() } }
-    private val toolsShown get() = barVisible && !autofillShown && !nudge.visible && (suggestions.isEmpty() || toolsForced)
+    private val toolsShown get() = barVisible && !autofillShown && (suggestions.isEmpty() || toolsForced)
     private val gridShown get() = barVisible && !autofillShown && suggestions.isNotEmpty() && !toolsForced
     private fun hidden(k: Key) = (isTool(k.kind) && !toolsShown) || (k.kind == KeyKind.Tools && !gridShown)
-    val nudge = NudgeView(this, ctx, d)
 
     // touches
     private var pointerId = -1                 // the touch that owns the current key
@@ -376,13 +367,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         return RectF(side * d, barY * d, width - right * d, (barY + BAR_H - 4) * d)
     }
 
-    /** A nudge needs an empty strip. */
-    fun showNudge(k: Nudges.Kind): Boolean {
-        if (suggestions.isNotEmpty() || !barVisible || width == 0 || !isShown) return false   // isShown: not under the emoji keyboard
-        nudge.show(k); invalidate(); return true
-    }
-    val nudgeShown get() = nudge.visible
-
     /** Where the autofill chips go: the top bar (px, in this view); null when the bar is not shown
      *  (number pad, emoji search). */
     fun autofillArea(): RectF? = if (barVisible) barRect() else null
@@ -528,7 +512,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun drawBar(c: Canvas) {
         val b = barRect()
         if (autofillShown) return
-        if (nudge.visible && suggestions.isEmpty()) { tmp.set(b); tmp.inset(2 * d, 2 * d); nudge.draw(c, tmp); return }
         if (toolsShown) return   // the tools are keys: drawn with the others
         val n = columns
         val items = suggestions
@@ -691,18 +674,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
         Diag.touchStart = SystemClock.uptimeMillis()
         Diag.delayMs = max(Diag.delayMs, (Diag.touchStart - eventTime).toDouble())
         if (barVisible && !toolsShown && !autofillShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
-            if (nudge.interactive && suggestions.isEmpty()) {
-                barTarget = when { nudge.closeRect.contains(x, y) -> -2; nudge.buttonRect.contains(x, y) -> -3; else -> -1 }
-                if (barTarget == -3) nudge.press(true)
-                if (barTarget != -1) barPointer = id
-            } else if (suggestions.isNotEmpty()) {
-                val i = barCell(x)
-                if (i < suggestions.size) {
-                    barPointer = id; barTarget = i
-                    if (suggestions[i].kind == Suggestion.Kind.EMAIL) {   // held: forget the address, and the lift picks nothing
-                        val r = Runnable { if (barTarget == i) { cancelBar(); listener?.keyboardHoldSuggestion(i); feedback.play(KeyHaptics.Feel.LONG_PRESS) } }
-                        barHold = r; handler.postDelayed(r, 600)
-                    }
+            val i = barCell(x)
+            if (i < suggestions.size) {
+                barPointer = id; barTarget = i
+                if (suggestions[i].kind == Suggestion.Kind.EMAIL) {   // held: forget the address, and the lift picks nothing
+                    val r = Runnable { if (barTarget == i) { cancelBar(); listener?.keyboardHoldSuggestion(i); feedback.play(KeyHaptics.Feel.LONG_PRESS) } }
+                    barHold = r; handler.postDelayed(r, 600)
                 }
             }
             return
@@ -733,7 +710,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
-    private var barPointer = -1; private var barTarget = -1   // a cell, or -2 the nudge's ✕, -3 its button
+    private var barPointer = -1; private var barTarget = -1   // the cell touched, or -1
     /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
     private val columns get() = when {
         suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
@@ -749,17 +726,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     private fun barCell(x: Float): Int = (0 until columns).firstOrNull { x < cellX(it + 1) } ?: (columns - 1)
     private var barHold: Runnable? = null
-    private fun cancelBar() { barPointer = -1; barTarget = -1; nudge.press(false); barHold?.let { handler.removeCallbacks(it) }; barHold = null }
+    private fun cancelBar() { barPointer = -1; barTarget = -1; barHold?.let { handler.removeCallbacks(it) }; barHold = null }
     /** Lift on the strip: pick the cell the finger went down on if it is still over it (sliding off cancels). */
     private fun barUp(x: Float, y: Float) {
         val i = barTarget; cancelBar()
         val b = barRect(); b.inset(0f, -8 * d)
-        when {
-            // the ✕ or the button, if that nudge is still there to take it: recorded now, the fold is only the look
-            i == -2 && nudge.interactive && nudge.closeRect.contains(x, y) -> { onNudge?.invoke(nudge.kind, false); nudge.fold() }
-            i == -3 && nudge.interactive && nudge.buttonRect.contains(x, y) -> { onNudge?.invoke(nudge.kind, true); nudge.fold() }
-            i >= 0 && b.contains(x, y) && barCell(x) == i && i < suggestions.size -> listener?.keyboardPickSuggestion(i)
-        }
+        if (i >= 0 && b.contains(x, y) && barCell(x) == i && i < suggestions.size) listener?.keyboardPickSuggestion(i)
     }
 
     private fun moved(x: Float, y: Float) {

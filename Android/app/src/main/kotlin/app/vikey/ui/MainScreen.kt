@@ -15,8 +15,6 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,7 +72,6 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
     /** The hidden menu: five taps on the version (Tony, 2026-11-07, as on iOS). */
     var debugMenu by remember { mutableStateOf(prefs.getBoolean("debugMenu", false)) }
     var versionTaps by remember { mutableStateOf(0) }
-    var debugSent by remember { mutableStateOf<String?>(null) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { added = KeyboardStatus.isAdded(ctx); selected = KeyboardStatus.isSelected(ctx); logText = KBLog.read(ctx); touchVibrationOff = touchVibrationOff(ctx) } }
@@ -82,17 +79,10 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
     }
 
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding(), contentPadding = PaddingValues(16.dp)) {
-        item {   // the wordmark header (design/BRAND.md)
+        item {   // the wordmark header
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp)) {
                 Image(painterResource(R.drawable.logo), null, Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)))
                 Spacer(Modifier.width(12.dp)); Wordmark(32.sp)
-                Spacer(Modifier.weight(1f))
-                // send feedback, top right of the header (Tony picked the capsule with text on iOS)
-                Row(Modifier.clip(RoundedCornerShape(50)).background(brand.copy(alpha = 0.12f)).clickable { openFeedback(ctx) }.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Forum, null, Modifier.size(18.dp), tint = brand); Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.feedback_short), color = brand, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                }
             }
         }
         if (!added || !selected) item {
@@ -225,14 +215,11 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                     HorizontalDivider(Modifier.padding(start = 16.dp))
                 }
-                // The keyboard shows the nudge the next time it opens.
-                fun sendNudge(k: String) { prefs.edit().putString(Settings.DEBUG_NUDGE, "$k:${System.currentTimeMillis() / 1000.0}").apply(); debugSent = k }
-                LinkRow(stringResource(R.string.show_review_nudge), icon = { Icon(Icons.Outlined.StarOutline, null, tint = brand) }) { sendNudge("review") }
                 Row(Modifier.fillMaxWidth().clickable { debugMenu = false; prefs.edit().putBoolean("debugMenu", false).apply() }.padding(16.dp)) {
                     Text(stringResource(R.string.hide_menu), color = MaterialTheme.colorScheme.error)
                 }
             }
-            Footer(debugSent?.let { stringResource(R.string.nudge_sent_review) } ?: stringResource(R.string.hidden_menu_footer))
+            Footer(stringResource(R.string.hidden_menu_footer))
             Spacer(Modifier.height(16.dp))
         }
         item {
@@ -247,8 +234,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
                 }
                 LinkRow(stringResource(R.string.review_onboarding), onClick = onReviewOnboarding)
                 LinkRow(stringResource(R.string.acknowledgements), onClick = onAcknowledgements)
-                LinkRow(stringResource(R.string.send_feedback)) { openFeedback(ctx) }
-                LinkRow("vikey.app") { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://vikey.app"))) }
+                LinkRow(stringResource(R.string.source_code)) { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/betty2310/vikey"))) }
                 // version (build), like iOS; five taps show or hide the hidden menu
                 Row(Modifier.fillMaxWidth().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
                     versionTaps++
@@ -260,12 +246,6 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit, o
             Footer(stringResource(R.string.footer))
         }
     }
-}
-
-/** vikey.app/feedback (English page when the app is in English) with the platform and version, like iOS. */
-private fun openFeedback(ctx: android.content.Context) {
-    val en = ctx.getString(R.string.lang_code) != "vi"
-    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://vikey.app${if (en) "/en" else ""}/feedback?platform=android&v=${BuildConfig.VERSION_NAME}")))
 }
 
 /** The phone's touch vibration switch is off: Android then drops Vikey's key vibrations (touch feedback). */
@@ -341,10 +321,10 @@ private fun appLanguageName(c: android.content.Context): String {
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
 }
 
-@Composable fun LinkRow(title: String, color: Color = brand, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+@Composable fun LinkRow(title: String, color: Color = brand, icon: (@Composable () -> Unit)? = null, last: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.let { it(); Spacer(Modifier.width(12.dp)) }
         Text(title, color = color)
     }
-    HorizontalDivider(Modifier.padding(start = 16.dp))
+    if (!last) HorizontalDivider(Modifier.padding(start = 16.dp))
 }

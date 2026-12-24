@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds App/Resources/Emoji.json for the emoji picker (Mac + iOS) from:
+"""Builds Android/app/src/main/assets/Emoji.json for the emoji keyboard from:
   emojibase-data (MIT): the emoji list, order, groups, skin tones, Unicode version, English tags + GitHub shortcodes
   Unicode CLDR annotations (Unicode License): English and Vietnamese names + keywords
 Each entry: [emoji, group, version, en name, vi name, en keywords, vi keywords, [5 skin-tone variants] or 0, popularity,
@@ -9,7 +9,7 @@ Run: python3 Tools/emoji/build_emoji.py   (downloads the npm packages into a tem
 import json, os, subprocess, tarfile, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-OUT = os.path.join(ROOT, "App/Resources/Emoji.json")
+OUT = os.path.join(ROOT, "Android/app/src/main/assets/Emoji.json")
 PKGS = {"emojibase-data": "18.0.0", "cldr-annotations-full": "49.0.0", "cldr-annotations-derived-full": "49.0.0"}
 
 def fetch(tmp):

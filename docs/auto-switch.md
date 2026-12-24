@@ -1,7 +1,7 @@
 # Auto switch that reads the whole sentence
 
-The Android app in this fork reads the whole sentence before it decides whether a word is Vietnamese or English. The
-other apps still use the older rules, which judge one word at a time. In 40,000 forum comments that had no part in
+The keyboard reads the whole sentence before it decides whether a word is Vietnamese or English. The older rules, which come
+from [the original Vikey](https://github.com/tonyminibot/Vikey), judge one word at a time. In 40,000 forum comments that had no part in
 building the new version, wrong words fell from 2,166 to 953. The app has it since version 1.0.34.18.
 
 ## What changed
@@ -24,7 +24,7 @@ building the new version, wrong words fell from 2,166 to 953. The app has it sin
 
 "Read the whole sentence" in the app's settings is on by default. The older rules decide again when you turn it off.
 
-The work also fixed a Telex bug in the shared engine. "Ồ" and another "o" gave an invalid character, and they give "òo"
+The work also fixed a Telex bug in the engine. "Ồ" and another "o" gave an invalid character, and they give "òo"
 now.
 
 ## Results
@@ -67,7 +67,7 @@ The blue parts are new.
 | [`Engine.cpp`](../Engine/Engine.cpp) | Types Telex as before, gives both readings of a word, and holds the older rules |
 | [`AutoSwitchScorer.h`](../Engine/AutoSwitchScorer.h) | Works out the score of a word and the language of the sentence |
 | [`AutoSwitch.bin`](../Android/app/src/main/assets) | Holds the word table and the two formulas, 1.1 MB |
-| [`SuggestVI.bin`, `SuggestEN.bin`](../iOS/Keyboard) | Tell how likely a word is after the two words before it. The suggestion bar had them already |
+| [`SuggestVI.bin`, `SuggestEN.bin`](../Android/app/src/main/assets) | Tell how likely a word is after the two words before it. The suggestion bar had them already |
 
 One key takes these steps:
 
@@ -243,12 +243,12 @@ fixes it on your phone.
 
 The test messages have no typing slips, so everyday typing can give other numbers. The speed on a phone isn't measured.
 
-## Tests, training and upstream
+## Tests and training
 
 - [`Tools/autoswitch/check.sh`](../Tools/autoswitch/check.sh) runs the older rules' tests and the sentences in
   [`cases.tsv`](../Tools/autoswitch/scorer/cases.tsv). `Android/Tests/sentencetest.py` types the same sentences in the app.
 - [`Tools/autoswitch/scorer`](../Tools/autoswitch/scorer/README.md) has the programs that type messages, count wrong words
   and build `AutoSwitch.bin` again.
-- The engine is shared with upstream. The scorer is a new file, and it needs 356 added lines in `Driver.cpp` and `Driver.h`
-  and 104 in `Engine.cpp` and `Engine.h`. Upstream decided against learned switching (decision 4), so expect to carry the
-  lines through every sync. Run `check.sh` after each one.
+- The scorer is a new file, and it needs 356 added lines in `Driver.cpp` and `Driver.h` and 104 in `Engine.cpp` and `Engine.h`.
+  The original project decided against learned switching (decision 4), so an engine change copied from there can touch the same
+  lines. Run `check.sh` after each one.

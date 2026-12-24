@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Live typing test on the Android emulator: taps the Vikey keyboard through the real touch path and reads
-the field back. Same cases as Windows/Tests/cases.tsv and Linux/Tests/livetest.py. Needs a DEBUG build
+the field back. Cases: cases.tsv (from the original project's desktop apps) and cases-android.tsv. Needs a DEBUG build
 installed, the Vikey IME selected, and the app's main screen open (the "Try the keyboard" field).
 Exit code = number of failures."""
 import subprocess, sys, os, re, time, html
 sys.path.insert(0, os.path.dirname(__file__))
 from tap_type import type_text, sh, ime_top, layout, DENS
-CASES = os.path.join(os.path.dirname(__file__), "..", "..", "Windows", "Tests", "cases.tsv")
+CASES = os.path.join(os.path.dirname(__file__), "cases.tsv")
 # the engine decisions since the first parity pass, typed on the phone (Tools/autoswitch/rules/rules.tsv cases)
 ANDROID_CASES = os.path.join(os.path.dirname(__file__), "cases-android.tsv")
 # desktop-only keys in the shared cases (held modifiers, the numeric keypad, Home, Caps Lock): no phone key for them

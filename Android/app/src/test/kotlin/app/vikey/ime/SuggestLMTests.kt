@@ -16,7 +16,7 @@ import java.nio.channels.FileChannel
  *  iOS/Tests/SuggestLMTests.swift (and AIAssistFlowTests' table test). JVM: the network runs its Kotlin loops. */
 class SuggestLMTests {
     companion object {
-        private val dir = File("../../iOS/Keyboard")
+        private val dir = File("src/main/assets")
         fun map(name: String): ByteBuffer? {
             val f = File(dir, name)
             if (!f.exists()) return null

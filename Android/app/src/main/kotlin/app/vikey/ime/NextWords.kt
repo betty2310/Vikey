@@ -7,7 +7,7 @@ import java.text.Normalizer
  * Next-word table: "context<TAB>w1<TAB>w2<TAB>w3" lines, sorted by context bytes (Tools/predict/pack.py from
  * vikey-data's counts of 2- and 3-word sequences). Memory-mapped and binary-searched: no load time, little memory.
  * The bar's last resort, when neither model has next words. Port of iOS/Keyboard/NextWords.swift (the same file,
- * iOS/Keyboard/NextWords.tsv).
+ * assets/NextWords.tsv).
  */
 class NextWords(data: ByteBuffer?) {
     // no line index: the search finds line starts in the mapped bytes, so opening the keyboard neither reads the

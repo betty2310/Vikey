@@ -1,8 +1,11 @@
 # Agent guidance
 
-In this fork (betty2310/vikey), work only on the Android app in `Android/` (app ID `app.betty.vikey`; the Kotlin package stays `app.vikey`). Do not change,
-build or test the iOS, macOS or Windows apps unless the user asks. `Engine/` is shared C++. The Android build
-compiles it with the NDK, so change it when the Android work needs it.
+This repository is Betty's Android keyboard: the app in `Android/` (app ID `app.betty.vikey`; the Kotlin package stays `app.vikey`),
+its C++ typing engine in `Engine/`, which the build compiles with the NDK, and the engine's tests and data scripts in `Tools/`. It came
+from tonyminibot/Vikey, whose Mac, Windows, Linux and iPhone apps, website and server were removed on 2026-12-24.
+
+Keep the credit to Tony Dinh and Tuyen Mai: the GPL requires the copyright lines in the source files, `LICENSE`, `NOTICES.txt`,
+`ACKNOWLEDGEMENTS.md`, the credits in `README.md` and in the app (the `footer` string and `ui/Acknowledgements.kt`).
 
 ## Build and test on the orb
 
@@ -77,6 +80,20 @@ that deletes her settings.
 Each push to main that changes the app runs `.github/workflows/fork-android.yml`, the only workflow this fork runs.
 It runs the engine tests (`Tools/autoswitch/check.sh`) and the Android unit tests and build side by side, signs the
 release APK with the key in the `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PROPERTIES` secrets, and publishes it as
-the release `v<version>.<run + 100>` (for example `v1.0.34.102`). Upstream's workflows (`android`, `linux`, `windows`,
-`Engine rules`, `PR report`) are disabled in the repository's Actions settings, not deleted, so merges from upstream
-do not conflict with them. Keep their files as upstream has them. Never change the signing key or the app ID: the phone cannot update across either change.
+the release `v<version>.<run + 100>` (for example `v1.0.34.102`). `<version>` is `marketingVersion` in `Android/app/build.gradle.kts`.
+Never rename the workflow file: GitHub counts runs per file, so the version code would go down and the phone would refuse every update.
+Never change the signing key or the app ID: the phone cannot update across either change.
+
+## Taking one change from the original project
+
+Do not merge tonyminibot/Vikey: it would bring back the removed apps. When Betty wants one of its improvements, copy that change alone:
+
+```sh
+git fetch https://github.com/tonyminibot/Vikey main
+git log --oneline 2b04e35..FETCH_HEAD -- Engine Android Tools/autoswitch iOS/Keyboard/'*.bin' iOS/Keyboard/NextWords.tsv App/Resources/Emoji.json
+git show <commit> -- Engine Android Tools/autoswitch | git apply --3way                  # code: the paths are the same here
+git show FETCH_HEAD:iOS/Keyboard/SuggestVI.bin > Android/app/src/main/assets/SuggestVI.bin   # data: Suggest*.bin, NextWords.tsv, Emoji.json
+```
+
+Then run `Tools/autoswitch/check.sh`, the unit tests and `Android/Tests/sentencetest.py`, and name the original commit and its author in the
+commit message. `2b04e35` (2026-12-18) is the last version of the original that was merged.

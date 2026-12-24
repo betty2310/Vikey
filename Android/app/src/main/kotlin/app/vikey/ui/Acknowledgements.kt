@@ -10,7 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowOutward
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,17 +20,23 @@ import app.vikey.R
 
 class Credit(val name: String, val by: String, val license: String, val url: String)
 
-/** Credits for the code and the data Vikey is built from (same list as ACKNOWLEDGEMENTS.md and App/Model/Acknowledgements.swift). */
+/** Credits for the code and the data Vikey is built from (same list as ACKNOWLEDGEMENTS.md). */
 object Acknowledgements {
-    val code = listOf(Credit("OpenKey", "Tuyen Mai", "GPL-3.0", "https://github.com/tuyenvm/OpenKey"))
+    val code = listOf(
+        Credit("Vikey (tonyminibot/Vikey)", "Tony Dinh", "GPL-3.0", "https://github.com/tonyminibot/Vikey"),
+        Credit("OpenKey", "Tuyen Mai", "GPL-3.0", "https://github.com/tuyenvm/OpenKey"),
+        Credit("AndroidX and Jetpack Compose", "The Android Open Source Project", "Apache-2.0", "https://github.com/androidx/androidx"),
+        Credit("Kotlin", "JetBrains", "Apache-2.0", "https://github.com/JetBrains/kotlin"),
+    )
     val wordData = listOf(
         Credit("FrequencyWords (OpenSubtitles 2018)", "Hermit Dave", "CC BY-SA 4.0", "https://github.com/hermitdave/FrequencyWords"),
+        Credit("English Speller Database (SCOWL)", "Kevin Atkinson", "SCOWL license", "https://github.com/en-wl/wordlist"),
         Credit("FineWeb-2 and FineWeb", "Hugging Face", "ODC-By 1.0", "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2"),
         Credit("WildChat", "Allen Institute for AI", "ODC-By 1.0", "https://huggingface.co/datasets/allenai/WildChat-1M"),
         Credit("HPLT v2", "High Performance Language Technologies", "CC0", "https://hplt-project.org"),
         Credit("MADLAD-400", "Google", "ODC-By 1.0", "https://huggingface.co/datasets/allenai/MADLAD-400"),
         Credit("Reddit comments", "tensorshield/reddit_dataset_157", "MIT", "https://huggingface.co/datasets/tensorshield/reddit_dataset_157"),
-        Credit("Vietnamese forums and reader comments", "VnExpress, Tuổi Trẻ, Tinhte, Otofun, Dạy Nhau Học", "word statistics", "https://vikey.app/acknowledgements"),
+        Credit("Vietnamese forums and reader comments", "VnExpress, Tuổi Trẻ, Tinhte, Otofun, Dạy Nhau Học", "word statistics", "https://github.com/tonyminibot/Vikey/blob/main/ACKNOWLEDGEMENTS.md"),
         Credit("Emoji names and keywords (CLDR)", "Unicode, Inc.", "Unicode License v3", "https://cldr.unicode.org"),
         Credit("Emojibase", "Miles Johnson", "MIT", "https://emojibase.dev"),
     )
@@ -50,11 +56,26 @@ object Acknowledgements {
 @Composable
 fun AcknowledgementsScreen(back: () -> Unit) {
     val ctx = LocalContext.current
-    androidx.activity.compose.BackHandler(onBack = back)   // system Back returns to Settings, like the iOS navigation back
+    var file by remember { mutableStateOf<String?>(null) }   // the license text on screen, an asset (build.gradle.kts copyLegal)
+    val up = { if (file != null) file = null else back() }
+    androidx.activity.compose.BackHandler(onBack = up)   // system Back returns to Settings, like the iOS navigation back
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        TopAppBar(title = { Text(stringResource(R.string.acknowledgements)) }, navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
+        TopAppBar(title = { Text(stringResource(R.string.acknowledgements)) }, navigationIcon = { IconButton(up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+        file?.let { name ->
+            // the files break their lines at about 75 characters: a long line goes on in the next one, a short one ends there
+            val text = remember(name) { ctx.assets.open(name).bufferedReader().readText().split("\n\n").map { it.replace(Regex("(?<=.{50})\n *"), " ").replace(Regex("\n +"), "\n").trim() } }
+            LazyColumn(contentPadding = PaddingValues(16.dp)) { items(text.size) { Text(text[it] + "\n", style = MaterialTheme.typography.bodySmall) } }
+            return@Column
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp)) {
+            item {
+                Card {
+                    LinkRow(stringResource(R.string.license_gpl)) { file = "LICENSE" }
+                    LinkRow(stringResource(R.string.license_notices), last = true) { file = "NOTICES.txt" }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
             section(R.string.ack_code, Acknowledgements.code, null) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
             section(R.string.ack_words, Acknowledgements.wordData, R.string.ack_words_note) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
             section(R.string.ack_test, Acknowledgements.testData, R.string.ack_test_note) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }

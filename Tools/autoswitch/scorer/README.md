@@ -1,6 +1,6 @@
 # Tools for the auto switch that reads the whole sentence
 
-[docs/auto-switch.md](../../../docs/auto-switch.md) explains how the Android app's auto switch works, why it is built this way and
+[docs/auto-switch.md](../../../docs/auto-switch.md) explains how the app's auto switch works, why it is built this way and
 what the tests showed. The programs here test it and build its data file, `AutoSwitch.bin`.
 
 ## Test

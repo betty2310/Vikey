@@ -1,9 +1,7 @@
 package app.vikey.ime
 
-import android.content.Intent
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -62,8 +60,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private var fieldKind = KeyboardView.Field.DEFAULT
     private val handler = Handler(Looper.getMainLooper())
     private val ic: InputConnection? get() = currentInputConnection
-    /** When the strip's nudges show (Nudges.kt). */
-    private lateinit var nudges: Nudges
     /** Clipboard history (ClipboardHistory.kt): kept in filesDir, written on its own thread. */
     private var clips = ClipboardHistory()
     private val clipFile by lazy { java.io.File(filesDir, "clipboard-history.bin") }
@@ -99,7 +95,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (BuildConfig.DEBUG) registerReceiver(debugReceiver, android.content.IntentFilter("app.vikey.DEBUG"), RECEIVER_EXPORTED)
         driver.language = Settings.prefs(this).getInt(Settings.LANGUAGE, 1)
         driver.setLearned(privatePrefs.getString(Settings.LEARNED_WORDS, "") ?: "")
-        nudges = Nudges(NudgePrefs(Settings.prefs(this)))
         privatePrefs.let { p -> emails = EmailBook({ p.getString(Settings.EMAILS, "") ?: "" }) { p.edit().putString(Settings.EMAILS, it).apply() } }
         // the suggestion models: only remembered here; nothing is read until the keyboard is up (SuggestLM.warmUp, D64)
         SuggestLM.install(this)
@@ -315,10 +310,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             fun set(extra: String, key: String) { if (i.hasExtra(extra)) Settings.prefs(c).edit().putBoolean(key, i.getBooleanExtra(extra, true)).commit() }
             set("autocap", Settings.AUTO_CAPITALIZE); set("autocorrect", Settings.AUTO_CORRECT); set("suggestions", Settings.SUGGESTIONS); set("panel", Settings.FLOATING_PANEL); set("sentence", Settings.READ_SENTENCE)
             if ((i.hasExtra("autocap") || i.hasExtra("autocorrect") || i.hasExtra("suggestions") || i.hasExtra("panel") || i.hasExtra("sentence")) && ::keyboard.isInitialized) { loadSettings(); refresh(); updateAutoShift(lastContext ?: "") }
-            // the tap model off measures the engine's pick alone; nudges on demand (tests and screenshots)
+            // the tap model off measures the engine's pick alone
             if (i.hasExtra("tapmodel")) KeyboardView.tapModelOn = i.getBooleanExtra("tapmodel", true)
-            if (i.hasExtra("nudgeEnglish")) NudgeView.englishForTests = i.getBooleanExtra("nudgeEnglish", false)
-            if (i.hasExtra("nudge") && ::keyboard.isInitialized) Nudges.Kind.of(i.getStringExtra("nudge")!!)?.let { keyboard.showNudge(it) }
             if (i.getBooleanExtra("gc", false)) { Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc(); resultCode = 7 }   // memtest.py checks the 7
             if (i.getBooleanExtra("bench", false) &&SuggestLM.readyEN && SuggestLM.readyVI) {   // the models' cost on this device
                 fun ms(f: () -> Unit): Double { val t0 = SystemClock.elapsedRealtimeNanos(); f(); return (SystemClock.elapsedRealtimeNanos() - t0) / 1e6 }
@@ -395,7 +388,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             if (isPasswordField) null else englishLetterOdds(compute = false)?.let { it to false } ?: vietnameseKeyOdds(compute = false)?.let { it to true }
         }
         keyboard.wordEnds = { letter -> !isPasswordField && wordEnds(letter) }
-        keyboard.onNudge = { k, acted -> if (acted) { nudges.acted(k); openNudge() } else nudges.closed(k) }
         surface = KeyboardSurface(keyboard); root.background = surface; paintSurface()
         root.addView(keyboard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
         emojiView = null; clipView = null; autofillRow = null
@@ -571,7 +563,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         emails.forget(cell.text); keyboard.suggestions = emptyList(); scheduleSuggestions()
     }
 
-    /** Warm up the suggestion models (D64) and schedule a nudge if one is due. */
+    /** Warm up the suggestion models (D64). */
     private var shown = false
     override fun onWindowShown() {
         super.onWindowShown()
@@ -582,7 +574,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             scheduleSuggestions()
             if (updateReading() && wordPrefix.isEmpty()) matchText()
         }
-        if (!showDebugNudge()) nudgeSoon(after = 2.3)
     }
 
     /** The keyboard went away: the models' pages may be dropped before it's back, so the next opening reads them again
@@ -862,10 +853,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 if (keyboard.layer != KeyboardView.Layer.LETTERS && keyboard.layer != KeyboardView.Layer.NUMPAD && c == "'") keyboard.layer = KeyboardView.Layer.LETTERS
             }
             KeyKind.Space -> {
-                val ended = (lastContext ?: "").lastOrNull()?.let { it in ".!?" } ?: false
                 if (!autoCorrectAtBreak()) spaceKey()
                 clearWord()
-                if (ended) nudgeSoon()   // a sentence's end: a quiet moment
             }
             KeyKind.Return -> {
                 clearWord()
@@ -879,7 +868,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
             KeyKind.Backspace -> {
                 if (deleteSelection()) return
-                if (undoCorrection()) { nudges.undone(); return }
+                if (undoCorrection()) return
                 backspace()
             }
             KeyKind.Shift -> {
@@ -894,7 +883,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                 if (kind.l == KeyboardView.Layer.LETTERS) updateAutoShift(lastContext ?: "")   // back on ABC after a new line or ". ": the capital shows
             }
             KeyKind.Language -> {
-                nudges.manualSwitch()
                 lastCorrection = null; driver.manualSwitch(now); fieldLanguage = null; saveLanguage(); refresh()
             }
             KeyKind.Globe -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false) else keyboardGlobeHold()
@@ -1020,7 +1008,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (isPasswordField) { apply(Edit(0, s, false)); return }   // the engine never sees a password
         driver.follow(lastContext ?: "")
         val e = driver.typeCharacter(s, now)
-        if (e.languageChanged) nudges.autoSwitched()
         apply(e)
         handler.removeCallbacks(typingStopped)
         if (driver.readsSentence && s[0].isLetter()) handler.postDelayed(typingStopped, 500)
@@ -1054,7 +1041,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             wordPrefix.setLength(wordPrefix.length - 1); wordXs.removeAt(wordXs.size - 1); wordYs.removeAt(wordYs.size - 1)
             wordCaps = minOf(wordCaps, wordPrefix.length)
         }
-        if (e.languageChanged) nudges.undone()   // Backspace put back what an auto switch changed
         apply(e)
     }
     private fun lastGraphemeLength(s: String): Int {
@@ -1363,7 +1349,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         c?.beginBatchEdit(); if (old.isNotEmpty()) c?.deleteSurroundingText(old.length, 0); c?.commitText(insert, 1); c?.endBatchEdit()
         Diag.edits += old.length + 1
         driver.resetContext()
-        if (!driver.readsSentence && (driver.language == 1) != vietnamese && driver.autoSwitch) { driver.language = if (vietnamese) 1 else 0; nudges.autoSwitched(); saveLanguage(); refresh() }
+        if (!driver.readsSentence && (driver.language == 1) != vietnamese && driver.autoSwitch) { driver.language = if (vietnamese) 1 else 0; saveLanguage(); refresh() }
         lastCorrection = if (recordUndo) old to insert else null
         lastSpace = if (end == " ") now else 0.0
         clearWord()
@@ -1441,42 +1427,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (capAll) { keyboard.shift = KeyboardView.Shift.ON; return }
         if (capWords && (before.isEmpty() || before.endsWith(" "))) start = true
         keyboard.shift = if (start) KeyboardView.Shift.ON else KeyboardView.Shift.OFF
-    }
-
-    // MARK: nudges
-
-    /** The nudge due, if any, a moment from now, on an empty strip while no word is being typed. The review invite only
-     *  when Vikey came from Google Play (a review there needs the Play install). */
-    private fun nudgeSoon(after: Double = 0.8) {
-        handler.postDelayed({
-            if (!::keyboard.isInitialized || !shown || keyboard.suggestions.isNotEmpty() || wordPrefix.isNotEmpty() || keyboard.nudgeShown) return@postDelayed
-            val k = nudges.due() ?: return@postDelayed
-            if (k == Nudges.Kind.REVIEW && !fromPlay) return@postDelayed
-            if (keyboard.showNudge(k)) nudges.shown(k)   // counted only when it showed (not on a number pad, say)
-        }, (after * 1000).toLong())
-    }
-    private val fromPlay: Boolean get() = try {
-        val p = if (Build.VERSION.SDK_INT >= 30) packageManager.getInstallSourceInfo(packageName).installingPackageName
-            else @Suppress("DEPRECATION") packageManager.getInstallerPackageName(packageName)
-        p == "com.android.vending"
-    } catch (_: Exception) { false }
-
-    /** The app's hidden menu asked for a nudge (Settings.DEBUG_NUDGE, "review:<time>"): shown once. */
-    private fun showDebugNudge(): Boolean {
-        val p = Settings.prefs(this)
-        val v = p.getString(Settings.DEBUG_NUDGE, null) ?: return false
-        if (v == p.getString("debugNudgeShown", null)) return false
-        val k = Nudges.Kind.of(v.substringBefore(':')) ?: return false
-        handler.postDelayed({ if (::keyboard.isInitialized && shown && keyboard.showNudge(k)) p.edit().putString("debugNudgeShown", v).apply() }, 2300)
-        return true
-    }
-
-    /** A nudge's button: the Play listing to rate Vikey (the iOS app opens the App Store's review page). */
-    private fun openNudge() {
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(i) } catch (_: Exception) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-        }
     }
 
     private companion object {

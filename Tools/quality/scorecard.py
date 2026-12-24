@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vikey quality scorecard, from the public repo only (runs on CI).
+"""Vikey quality scorecard, from the data in this repository only.
 
   scorecard.py                      the current engine
   scorecard.py --compare REF        and the engine at git REF (e.g. origin/main, HEAD~5), side by side
@@ -14,7 +14,7 @@ Numbers (higher is better unless marked ↓):
                       edit made elsewhere that came out wrong) in realistic typing; must be 0
   slip recovery       slips (typo + Backspace, Backspace into the last word, cursor ← → trips, clicks,
                       edits elsewhere, switch round trips, stray punctuation) fixed without retyping a word
-  auto-correct        iOS/Android: right words changed on clean typing ↓, wrong words left on sloppy typing ↓
+  auto-correct        right words changed on clean typing ↓, wrong words left on sloppy typing ↓
   speed ↓             engine time per key (ns)
   edge cases          rules.tsv cases this engine passes (the current list, so an older engine shows the gap)
   reported bugs       engine bugs Tony reported (rules/reported.tsv, his exact keys) that this engine gets right

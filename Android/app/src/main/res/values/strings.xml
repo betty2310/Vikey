@@ -77,9 +77,11 @@
     <string name="app_language">App language</string>
     <string name="review_onboarding">Show the intro again</string>
     <string name="acknowledgements">Acknowledgements</string>
-    <string name="send_feedback">Send feedback</string>
     <string name="version">Version</string>
-    <string name="footer">Vikey is designed and built by Tony Dinh, based on the open-source OpenKey project by Tuyen Mai. Open source under the GPL-3.0 license.</string>
+    <string name="source_code">Source code</string>
+    <string name="license_gpl">License: GNU GPL version 3</string>
+    <string name="license_notices">Notices for the data</string>
+    <string name="footer">Betty’s Android keyboard, made from Vikey by Tony Dinh and changed since 13 December 2026. Vikey is based on OpenKey by Tuyen Mai.\n\n© 2019 Tuyen Mai, © 2026 Tony Dinh, changes © 2026 betty2310. Free software under the GPL-3.0 license: you may share and change it. It comes with no warranty.</string>
 
     <string name="onb_start">Get started</string>
     <string name="onb_continue">Continue</string>
@@ -103,7 +105,6 @@
     <string name="ack_words_note">Vikey switches between English and Vietnamese using word statistics counted from these sources. The app contains only the statistics, never the text.</string>
     <string name="ack_test">Test data</string>
     <string name="ack_test_note">Used only to measure and improve accuracy; not in the app.</string>
-    <string name="feedback_short">Feedback</string>
     <string name="sec_experimental">Experimental</string>
     <string name="floating_panel">Floating panel</string>
     <string name="floating_panel_tip">The keys sit on a rounded panel inside a darker rim, like the Raycast keyboard. The keyboard gets a little taller.</string>
@@ -115,10 +116,8 @@
     <string name="blur_off_power">Power saving is on. Turn it off to see the blur.</string>
     <string name="blur_off_hint">Check Settings &gt; Accessibility &gt; Visibility enhancements &gt; Reduce transparency and blur, and Developer options &gt; Allow window-level blurs. Some phones do not support blur.</string>
     <string name="sec_hidden">Hidden menu</string>
-    <string name="show_review_nudge">Show the review invite</string>
     <string name="hide_menu">Hide this menu</string>
     <string name="hidden_menu_footer">Tap Version 5 times to hide or show this menu.</string>
-    <string name="nudge_sent_review">Open the Vikey keyboard: the review invite shows after the logo has played.</string>
     <string name="quick_phrases">Quick phrases</string>
     <string name="quick_phrases_footer">Text you type often, such as your address or bank account. Tap the bookmark in the keyboard\'s top bar to type one, or type its shortcut and tap the phrase above the keys. Hold ≡ and drag to change the order.</string>
     <string name="phrases_new_short">+ New</string>

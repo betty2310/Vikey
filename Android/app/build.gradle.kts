@@ -6,19 +6,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// One version for every platform: project.yml's MARKETING_VERSION. Android versionCode = version * 10 + a rebuild digit
-// (1.0.31 -> 100310; -PandroidRebuild=1 -> 100311): Google Play never takes the same versionCode twice, so a fixed
-// build of the same version needs its own. (1.0.31 was 10031 under the old scheme; every new code is higher.)
-val marketingVersion: String = file("../../project.yml").readLines().first { it.contains("MARKETING_VERSION") }.substringAfter('"').substringBefore('"')
-val versionCodeFromVersion: Int = marketingVersion.split('.').let { (it[0].toInt() * 10000) + (it[1].toInt() * 100) + it[2].toInt() } * 10 +
-    ((project.findProperty("androidRebuild") as String?)?.toInt() ?: 0)
-// The fork's CI (.github/workflows/fork-android.yml) passes -PbuildNumber=<run number + 100>, which grows with every run. Its builds
-// get versionCode 1000000 + n, above every code the formula above makes, and versionName "1.0.34.n", which is also the
-// GitHub release tag, so Obtainium sees each build as newer than the one installed.
+// The release version is this number + the build number. It started as the version of the original project that this app
+// comes from.
+val marketingVersion = "1.0.34"
+// CI (.github/workflows/fork-android.yml) passes -PbuildNumber=<run number + 100>, which grows with every run. Its builds
+// get versionCode 1000000 + n and versionName "1.0.34.n", which is also the GitHub release tag, so Obtainium sees each
+// build as newer than the one installed. The code must never go down: Android refuses the update.
 val buildNumber: Int? = (project.findProperty("buildNumber") as String?)?.toInt()
 
 android {
-    // The Kotlin package and the JNI names stay app.vikey; only the installed app ID is the fork's own.
+    // The Kotlin package and the JNI names stay app.vikey; only the installed app ID is Betty's own.
     namespace = "app.vikey"
     compileSdk = 36
     ndkVersion = "27.2.12479018"
@@ -26,7 +23,7 @@ android {
         applicationId = "app.betty.vikey"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (buildNumber != null) 1_000_000 + buildNumber else versionCodeFromVersion
+        versionCode = 1_000_000 + (buildNumber ?: 0)
         versionName = if (buildNumber != null) "$marketingVersion.$buildNumber" else marketingVersion
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++17"; arguments += listOf("-DANDROID_STL=c++_static") } }
@@ -57,21 +54,18 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    // Emoji.json shared with the Mac/iOS apps; the suggestion models shared with the iOS keyboard (copied below)
-    sourceSets["main"].assets.srcDirs("src/main/assets", "../../App/Resources", layout.buildDirectory.dir("generated/models"))
+    sourceSets["main"].assets.srcDirs("src/main/assets", layout.buildDirectory.dir("generated/legal"))   // LICENSE, NOTICES.txt (copied below)
     // the models stay uncompressed in the APK: the keyboard maps them in place (reading one is a page, not the file)
-    androidResources { ignoreAssetsPattern = "!Assets.xcassets:!Sounds"; noCompress += listOf("bin", "tsv") }
+    androidResources { noCompress += listOf("bin", "tsv") }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
-// The iOS keyboard's suggestion models (word counts and next-word networks, English and Vietnamese, and the next-word
-// table): one copy in the repo, under iOS/Keyboard, copied into the APK's assets at build time.
-val suggestModels = listOf("SuggestEN.bin", "SuggestNN.bin", "SuggestVI.bin", "SuggestVINN.bin", "NextWords.tsv")
-val copySuggestModels by tasks.registering(Sync::class) {
-    from("../../iOS/Keyboard") { include(suggestModels) }
-    into(layout.buildDirectory.dir("generated/models"))
+// The GPL and the data's licenses ask for their text to go with each copy, so the app carries it (Acknowledgements shows it).
+val copyLegal by tasks.registering(Sync::class) {
+    from("../..") { include("LICENSE", "NOTICES.txt") }
+    into(layout.buildDirectory.dir("generated/legal"))
 }
-tasks.named("preBuild") { dependsOn(copySuggestModels) }
+tasks.named("preBuild") { dependsOn(copyLegal) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

@@ -7,7 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-/** The brand (design/BRAND.md): one accent color, indigo #4F46E5 (#8C87FF in dark mode). */
+/** The brand: one accent color, indigo #4F46E5 (#8C87FF in dark mode). */
 val BrandLight = Color(0xFF4F46E5)
 val BrandDark = Color(0xFF8C87FF)
 val brand: Color @Composable get() = if (isSystemInDarkTheme()) BrandDark else BrandLight

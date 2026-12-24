@@ -1,70 +1,59 @@
-# Vikey
+# Vikey for Android
 
-Vietnamese typing for macOS, Windows, Linux, iOS and Android that switches between Vietnamese and English for you.
+A Vietnamese and English keyboard for Android that reads the whole sentence and switches between the two languages while you
+type. betty2310 builds it for her own phone.
 
-Made by [Tony Dinh](https://tonydinh.com) (Đinh Quang Trung, [@trungdq88](https://github.com/trungdq88)). Free and open source under GPL-3.0; based on [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai.
+This is a changed version of [Vikey](https://github.com/tonyminibot/Vikey) by [Tony Dinh](https://tonydinh.com). It isn't the original,
+and Tony Dinh doesn't support it. For Vikey on macOS, Windows, Linux, iPhone or Android, go to
+[the original project](https://github.com/tonyminibot/Vikey).
 
-Type Telex as usual. When you type an English word in Vietnamese mode, or a Vietnamese word in English mode, Vikey fixes the word and switches the language. No more pressing the switch key every few words.
+## What it does
 
-## Better auto switch in this fork's Android app
+- **Telex** with modern or classic tone marks (hoà or hòa) and spell checking. A word that isn't Vietnamese keeps the keys you typed.
+- **Auto switch** decides unclear words by the sentence around them:
 
-The Android app in this fork reads the whole sentence before it decides whether a word is Vietnamese or English. The other apps still use the older rules, which judge one word at a time.
+  | You type | Rules of the original | This keyboard |
+  | --- | --- | --- |
+  | `set max volume nhes` | set **mã** volume nhé | set max volume nhé |
+  | `car wifi cungx looix` | **car** wifi cũng lỗi | cả wifi cũng lỗi |
+  | `test rooif`, and you stop typing | test **rooif** | test rồi |
 
-| You type | Older rules | Now |
-| --- | --- | --- |
-| `set max volume nhes` | set **mã** volume nhé | set max volume nhé |
-| `car wifi cungx looix` | **car** wifi cũng lỗi | cả wifi cũng lỗi |
-| `test rooif`, and you stop typing | test **rooif** | test rồi |
+  In 40,000 forum comments that had no part in building it, broken Vietnamese words fell from 921 to 154. English words, names and
+  slang that wrongly became Vietnamese fell from 1,245 to 799. [docs/auto-switch.md](docs/auto-switch.md) explains how it works.
+- **Suggestions, auto-correct and next words** in both languages, and an emoji keyboard with search.
+- **A top bar** with clipboard history for text and images, quick phrases, saved email addresses and password manager logins.
 
-In 40,000 forum comments that had no part in building it, broken Vietnamese words fell from 921 to 154. English words, names and slang that wrongly became Vietnamese fell from 1,245 to 799.
+What you type stays on the phone. The app has no Internet permission.
 
-The keyboard also decides the last word when you stop typing, remembers the language of each app and learns from the words that you correct. What it learns stays on the phone, and the app has no Internet permission. [docs/auto-switch.md](docs/auto-switch.md) explains the changes, the architecture, the algorithms and the results.
+## Install
 
-## Features
+[Obtainium](https://github.com/ImranR98/Obtainium) can follow this repository's [releases](https://github.com/betty2310/vikey/releases). The
+app needs Android 8 or later.
 
-- **Telex** with modern or classic tone placement (hoà / hòa), spell checking, and keeping your keys as typed when a word isn't Vietnamese.
-- **Auto switch:**
-  - `more` → stays English;
-  - `treen` → `trên`;
-  - `truowfng`, `truongwf`, `truwownfg` → `trường`;
-  - `this makes sense` comes out right in Vietnamese mode, because ambiguous words are fixed once the context is clear.
-- **Programming-aware:**
-  - `var`, `const`, `git push`, `obj.dir` and `my_var` are left alone.
-- **Undo:** press Delete right after an automatic fix to undo it.
-- **Remembers the language** for each app, and for each website in Chrome, Safari, Arc, Brave, Edge, Vivaldi and Opera.
-- **Switch hotkey:** a key with modifiers, or modifiers alone (⌃⇧), with an optional beep.
-- **Works with Dvorak and other layouts:** Vikey steps aside automatically for other input languages (Japanese, Chinese…).
-
-## Build
-
-Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+## Build and test
 
 ```sh
-xcodegen generate
-xcodebuild -project Vikey.xcodeproj -scheme Vikey -configuration Release build
+cd Android && ./gradlew assembleDebug testDebugUnitTest   # the app and its unit tests: JDK 21, Android SDK, NDK
+Tools/autoswitch/check.sh                                 # the typing engine's tests: zsh, clang++, Python 3
 ```
 
-Vikey needs Accessibility permission (to read and rewrite keystrokes). On first launch it walks you through granting it.
+| Folder | What it holds |
+| --- | --- |
+| [`Android/`](Android/README.md) | The app, the keyboard and their tests. The suggestion models and the emoji list are in `app/src/main/assets` |
+| `Engine/` | The typing engine in C++: Telex, spelling, auto switch and touch correction |
+| `Tools/` | The engine's tests, and the scripts that build the word data |
+| [`docs/`](docs/auto-switch.md) | How the auto switch works |
+| [`DECISIONS.md`](DECISIONS.md) | Why the typing rules are as they are |
 
-## Debug typing log
+## Credits and license
 
-For tuning auto switch, turn on Gỡ lỗi → Ghi nhật ký gõ in the menu bar. It counts manual vs automatic switches and writes a record with the time, app bundle ID, and site host for each switch. It also (optionally) records the keys of each word to `~/Library/Application Support/Vikey/typing-log.jsonl`. Recording keys is a separate switch in the log window and is off by default, so by default the file has no key text. When on, it skips password fields, password managers and standalone terminals, but not terminals built into other apps (VS Code, Cursor, JetBrains…), where a `sudo` or `ssh` password can be recorded: leave it off, or check the file before sharing it. The log itself is off by default. Analyze with `Tools/autoswitch/analyze_log.py`.
+- [Vikey](https://github.com/tonyminibot/Vikey) by [Tony Dinh](https://tonydinh.com) (Đinh Quang Trung, [@trungdq88](https://github.com/trungdq88))
+  and its contributors, © 2026. The auto switch rules, the keyboard, the suggestions, the emoji search, the name and the icon come from there.
+- [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai, © 2019. Vikey's typing engine is based on it.
+- betty2310 has changed this version since 13 December 2026. The [commit history](https://github.com/betty2310/vikey/commits/main) shows each
+  change with its author and date. On 24 December 2026 the repository became an Android-only project, and the original's other apps
+  and its website were removed.
 
-## Engine tests
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) credits the word data, and [NOTICES.txt](NOTICES.txt) has the notices that go with it.
 
-Every typing rule is locked down by tests: rule-tagged cases, golden snapshots of typing a mixed Vietnamese/English corpus, and every Vietnamese syllable.
-
-```sh
-Tools/autoswitch/check.sh
-```
-
-See [DECISIONS.md](DECISIONS.md) for every rule and why it exists.
-
-## Contributing
-
-Pull requests are welcome, AI-written code included. Show the problem with a screenshot or video, describe the
-before and after, and add test cases. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License and credits
-
-Vikey is based on [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai, and is distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+Like the original, this is free software under the GNU General Public License v3.0, without any warranty. See [LICENSE](LICENSE).

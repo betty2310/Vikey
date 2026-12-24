@@ -1,9 +1,15 @@
-# Vikey decisions log
+# Decisions about typing and the keyboard
 
-Product decisions for Vikey (tonyminibot/Vikey, based on OpenKey by Tuyen Mai), written as user stories.
-Each entry records what was asked, what was decided, and its status. Newest first.
+Why the typing engine and the keyboard behave as they do. Tony Dinh and the other authors of the original
+[Vikey](https://github.com/tonyminibot/Vikey) made these decisions, and most of them shaped this app too, so they stay here in
+their words. "Tony" is Tony Dinh. Newest first.
 
-Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built yet), **Rejected**.
+Comments and test cases name a decision by its number, such as D61. Decisions about the original's Mac, Windows, Linux and
+iPhone apps and its website are not here. A missing number is in the
+[original's log](https://github.com/tonyminibot/Vikey/blob/2b04e35/DECISIONS.md), and so are the files under `iOS/`, `App/`, `Windows/` and
+`Linux/` that some entries name.
+
+Where this app differs, [Android/PLAN.md](Android/PLAN.md) and [docs/auto-switch.md](docs/auto-switch.md) come first.
 
 ## 77. Email, web and Twitter fields get the usual keyboard
 
@@ -17,16 +23,6 @@ Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built
 - Kept, as the system keyboard does: the number pads for number, phone and decimal fields, and the 123 page for numbers-and-punctuation fields.
 - Kept: English in web address, email and web search fields (the app's setting), and no auto-correct or suggestions there.
 - Replaces the field layouts of D75 ("@ and . for email") and the iOS email, URL, web search and Twitter rows.
-
-## 76. The pointer freezes and jumps while Vikey runs
-
-**Status:** Agreed (2026-11-02): a bug fix, branch fix/click-listen-only-tap.
-
-**Problem.** On a Mac short of memory (swap almost full) the pointer froze, then jumped, with a Bluetooth mouse and with a Bolt receiver alike. With Vikey quit it moved smoothly. The event tap took clicks as well as keys, and as an active tap macOS held each click until Vikey's main thread answered. Exactly how that slowed the pointer was not measured: with Vikey's main thread paused for 5 s, pointer moves still arrived within 4 ms.
-
-**Measured (2026-11-03, with the fix).** Over 30 s of moving the mouse, moves reached the end of the session event chain with median 1.0 ms, p95 3.5 ms, max 18 ms, none over 50 ms; the same with Vikey quit. The user found the pointer smooth with Vikey running.
-
-**Fix.** Clicks get their own listen-only tap: macOS passes them on without waiting, and Vikey still sees each one. Vikey never changed or swallowed a click, so nothing is lost. A key first handles the clicks that came before it (their run loop source is also in a private mode the key callback runs), so a click still ends the word typed before it. If macOS refuses the listen-only tap, clicks stay on the keyboard tap as before.
 
 ## 75. Android catches up with iOS (second parity pass)
 
@@ -93,90 +89,6 @@ Status values: **Shipped** (in a build Tony has), **Agreed** (decided, not built
 - Model timing on the emulator: next words 2-4 ms (19 ms the first time), completions 1.5-2.3 ms, the next letter's odds under 0.1 ms, the next Telex key under 1.2 ms.
 
 **Details:** `Android/PLAN.md`.
-
-## 74. Linux catches up with the Mac (second parity pass)
-
-**Status:** Built 2026-12-10, not in a release yet. Asked by Tony (2026-12-10): "let's port all the features and changes/improvements from the iOS/macOS to the other platform. always use the iOS/macOS as the base for other platform (excluding platform specific stuff)". The base is the Mac app at 1.0.34 plus #154; the first pass (D45) stopped at 1.0.26.
-
-**Ported**
-
-- **Main window tabs** (Mac 1.0.30): Chung, Tự chuyển, Gõ tiếng Việt, Emoji, Loại trừ, with the Mac's rows, copy, order and defaults. The window fits the tab shown, reopens on the last one and scrolls only when a tab is taller than the screen.
-- **Excluded apps** (Mac 1.0.29-1.0.30): in the apps listed, every key goes to the app as typed (no Telex, no auto switch, no pre-edit, no emoji hotkey, no language memory); the switch hotkey still works. The list starts with Linux remote desktop clients (Remmina, TeamViewer, AnyDesk, RustDesk, VNC viewers, FreeRDP, Parsec, Moonlight, Citrix, Horizon, NoMachine, X2Go...). The tab shows only apps installed here (a `.desktop` entry for the app), one row per app; one "Thêm ứng dụng" button lists the apps open now, then "Chọn ứng dụng khác…" (every installed app, with search); "Mặc định" puts the list back.
-- **Auto switch per app** (Mac 1.0.29): the panel menu has "Tự chuyển ở <app>", or "<app>: đã loại trừ" in an excluded app. A choice equal to the setting for every app isn't kept.
-- **Gửi góp ý…** in the panel menu (Mac 1.0.25; Linux had only the window's row).
-- **Teencode setting** (D53): a "Chính tả teencode" row under Gõ tiếng Việt; the engine reads it (it was always on).
-- **Typing log key recording off by default** (#154): also the Mac's caption, and the log window's "Làm mới" and the question before "Xoá log…". The window reads only the end of the log.
-- **Frequently Used emoji ranked like Apple's** (D68): the Mac/iOS rule in `Linux/settings/EmojiUsage.h`; the old fading scores start the new list once, in the same order.
-- **Hotkey rules** (Mac, #59): the emoji hotkey needs Ctrl, Alt or Super (Shift+E would take every capital E); the two hotkeys never share keys, the default Alt+Z included (Linux compared with the default's old high bits and missed it); turning the picker on clears a collision left from before; a saved emoji hotkey that breaks these rules is cleared at start. Holding the emoji hotkey opens the picker once.
-- **Live cases** for the Mac's decisions since 1.0.26 (D48-D53, D56-D58, D60-D62, D69, letters kept on a restore), excluded apps and auto switch per app. The runner takes the shared cases' Windows key names ({down:alt}, {num1}, {home}), a setting per case and the language a case must end in.
-
-**What Linux can't do: excluded apps and auto switch per app in Wayland-only apps.** These follow the app in front, and Linux tells Vikey which app that is only for X11 windows: every app in an X11 session, XWayland apps on Wayland (the same limit per-app memory has, D45). On GNOME Wayland, GNOME Shell passes the text fields of every Wayland app to IBus through one input context of its own ("gnome-shell"), so an input method can't tell them apart. An app Vikey can't name is never excluded, follows the setting for every app, and the panel shows no per-app item for it. Most remote desktop clients on Linux run on X11/XWayland (TeamViewer, AnyDesk, VNC viewers, FreeRDP, Citrix, Horizon); Remmina and GNOME Connections run on Wayland by default, where only an X11 session (or `GDK_BACKEND=x11`) lets them be excluded.
-
-**Not ported (Mac-only):** Sparkle and installing updates, per-website memory (both approved as non-gaps in D46); the Mac's per-key front app and Spotlight lookups, ⌘, and the macOS 14/15 window sizing fixes; custom keyboard layouts (#130: Linux reads the character the layout types, not a key position, so the Mac's layout-language guess has no Linux twin); iPhone-only decisions (D59, D63-D67, D70, D71). D49-D52, D57, D58, D60, D61, D62 and D69 were already in the shared engine or the Linux core; they get live cases here.
-
-**Tests.** `Linux/check.sh` now also runs `emoji_usage_test` (the iOS golden lists: the same picks give Apple's lists) and `prefs_test` (the settings file, excluded apps, auto switch per app). Live typing in the Ubuntu 24.04 VM (GNOME Wayland) from the installed package: 68/70. The two that fail also fail on main (41/49 there): `telex_basic`, the first case, gets the runner's own start-up keys because the test window doesn't have the keyboard focus yet, and `restore_then_home_moves` (Home right after a restored word) types the letter at the end.
-
-## 73. Windows catches up with the Mac (second parity pass)
-
-**Status:** Agreed (built 2026-12-10), not in a Windows release yet.
-
-**Asked by Tony** (2026-12-10): "let's port all the features and changes/improvements from the iOS/macOS to the other platform. always use the iOS/macOS as the base for other platform (excluding platform specific stuff)". The Mac app at this point is the base: every change since D44 (1.0.26) that isn't Mac-only.
-
-**Ported (Windows)**
-
-- **Main window with tabs** (Mac 1.0.30): Chung, Tự chuyển, Gõ tiếng Việt, Emoji, Loại trừ, with the Mac's icons, rows, copy, order and defaults. The window fits each tab and opens on the last tab. It keeps its top edge, unless a taller tab would go past the bottom of the screen: then it moves up. A tab taller than the screen stops at its edge and scrolls (#51).
-- **Teencode row** ("Chính tả teencode", D53, on by default). Until now the Windows core never read the setting, so teencode was always on.
-- **Excluded apps** (Mac 1.0.29/1.0.30). In the listed apps, Vikey leaves every key alone: no Telex, no auto switch, no Backspace undo, no emoji hotkey, and no language memory. The switch hotkey still works. Apps are matched by exe name. The list starts with the Windows remote-desktop clients: Remote Desktop Connection, the Remote Desktop client and Windows App sessions, TeamViewer, AnyDesk, RustDesk, Parsec, VNC viewers, Citrix Workspace, VMware Horizon, Moonlight. The tab shows only installed apps, with one "Thêm ứng dụng" menu (apps with a window open, then "Chọn ứng dụng khác…") and "Mặc định".
-- **Auto switch per app in the tray menu** (Mac 1.0.29): "Tự chuyển ở <app>" for the app in front, or "<app>: đã loại trừ". A choice equal to the global setting isn't stored. Clicking the tray icon no longer makes the taskbar the app in front.
-- **Typing log** (#154): recording each word's keys is off by default, with the Mac's note. The window reads only the last 300 events, on a background thread: on Windows the thread that draws the windows also runs the keyboard hook.
-- **Frequently Used emoji ranked like Apple's** (D68), the same rule as the Mac panel. The old fading scores start the list once.
-- **Hotkeys** (Mac #59): holding the emoji hotkey opens or closes the picker once. The switch hotkey can't take the emoji picker's keys while the picker is on, and the emoji hotkey can't take the switch hotkey's keys, the default Alt+Z included. An emoji hotkey saved before these rules is cleared at launch.
-- **Less work per key** (Mac 1.0.31): the per-app and per-site language table is written to the registry after the key, not inside the keyboard hook.
-- **Typing** already in the shared engine and the Windows core: D48, D49, D50, D51, D52, D53, D56, D57, D58, D60, D61, D62, D69 and the literal restore of 1.0.32 (dessert, currentState). Each now has Windows live cases, most of them the Mac's.
-
-**Not ported (Mac-only)**
-
-- Sparkle (Windows has its own updater), the ⌘, shortcut (no app menu on Windows), custom keyboard layouts (#130, macOS layout API; Windows reads the layout's language id and has no such bug), Dvorak/AZERTY hotkeys (the macOS layout-compat path), turning the event tap back on (macOS turns a slow tap off; Windows gives no such event), asking the window server once per key, and the SwiftUI window-size fixes.
-- The emoji caret redrawing only itself (Mac 1.0.31): the Windows picker draws a frame with Direct2D twice a second, a small cost.
-
-**Verified.** Windows 11 ARM64 VM: live typing test 78/78 (the 33 cases before and 45 new: Enter, Backspace, arrows, teencode on and off, Simple Telex, excluded apps, auto switch per app). Emoji ranking test 9/9 (`Windows/Tests/emoji_usage_test.cpp`: the same lists as Apple's code for the same picks; `check.ps1` runs it). No engine change: `Tools/autoswitch/check.sh` passes before and after. Every new screen checked by hand: the five tabs, the excluded apps menu, file picker and a long scrolled list, the tray menu, the typing log window.
-
----
-
-## 72. Keyboards in the "Nâng cao" tab: the user chooses which keyboards Vikey types on (Mac)
-
-**Status:** Proposed (pull request). Not in a build yet.
-
-**Problem.** Vikey guesses from a keyboard's language whether to stay out of the way (Japanese, Chinese, Korean...). The guess can be wrong for a keyboard the user made, and there was no way to change it.
-
-**Decision.**
-- A new "Nâng cao" (Advanced) tab holds "Loại trừ" (excluded apps, moved from its own tab) and a "Bàn phím" section (maintainer: the feature is too specific for a tab of its own). The section lists keyboards the user added, each with a switch (Vikey types on it or not). "Thêm bàn phím" adds any keyboard macOS has, custom layouts included; the minus button removes it. A keyboard not in the list keeps Vikey's own guess. The choice beats the guess, both ways (it can turn Vikey on for a keyboard it would skip).
-
-**Tests.** Mac app level, run by hand on a Mac (see the pull request). `Engine/` and the other platforms are untouched.
-
----
-
-## 71. The keyboard's launch log: catch iOS's launch crash on the phone (iOS)
-
-**Status:** Agreed (2026-12-02): built in 1.0.6 (70), hardened in 1.0.6 (71). Tony: "Cant you so something to collect the original error to fix the root cause?", then "I will install the version with launch log so I can give you the debug log when more future show up".
-
-**Why.** D70's crash happens inside iOS before any Vikey code runs, and the phone keeps nothing the user can find. Xcode's reports (13 of them) arrive days later, without what the phone was doing. 12 of the 13 hit a keyboard process 0-2 seconds after it started.
-
-**What.** Each keyboard process writes one line when it starts (`Keyboard/LaunchMark.m`, a C constructor: a few microseconds, before iOS starts any opening), and Vikey adds one when its controller loads, when the keyboard shows and when it closes, with the time since the start, the memory and Full Access. No typed text. The lines go to the keyboard's own Caches; with Full Access they move to the app group. No file lock (iOS kills a keyboard that it suspends while it holds one in the app group), and no file is written by two processes: each keyboard process writes only its own file; only that process turns it into a batch (or anyone, once the process is gone); each batch becomes its own file in the app group's launch-log folder, written whole and named after the batch (by UTC time that never goes back within a process), before the batch is deleted. A move cut off anywhere is sent again later as the same file, so no line is lost or doubled. The keyboard moves its lines when it shows and when it closes. The summary reads each process's lines in the order written (not by local time, which daylight saving can turn back), matches them to processes by pid (one whose start went out with the folder's oldest files begins at its first line left) and doesn't judge a process that is still running (by pid and boot time: a process from another boot is gone, whatever has its pid now). There is no clear button: the folder keeps itself to the newest 600 files, and a clear would have to reach lines still waiting in the keyboard. The menu's last stop is the last one in the log's order, shown as the time of that process's last line: it stopped after that. A process whose lines stop at its start line was stopped by iOS at launch; one that stops at "loaded" died in Vikey's own loading; one that stops at "shown" died while the keyboard was up.
-
-**Where.** The Vikey app's hidden menu (tap Phiên bản 5 times): counts of each kind, the last stop, "Gửi nhật ký khởi động" to share the log. The times match Xcode's crash reports, so each stop can be paired with its stack.
-
-**Tests.** `LaunchLogTests` (14): a writer whose file was taken, a clock set back, a process from another boot, a process whose start went out, a clock going back an hour, another process's file left alone while it runs, build 70's files still read, the summary (also with two processes interleaved), the start line's format and file, the move (in order, nothing left behind), a move cut off midway, waiting without access, and the folder's limit.
-
-## 70. Opening the keyboard: iOS's own crash no longer takes Vikey down (iOS)
-
-**Status:** Rejected (2026-12-02): built in TestFlight 1.0.6 (68), removed in 1.0.6 (69). Asked 2026-11-30 (Tony: "Started seeing vikey crash again after upgrading my iphonr to the latest version. Ios 27.2.1", and he sees "the bare ios keyboard").
-
-**Cause.** Xcode's crash reports: 14 crashes from 12 phones in two weeks (Vikey 1.0.2-1.0.5, iOS 18.7, 26.5-26.6 and 27.0-27.3), all with the same stack and no Vikey code on it. When a text field asks for the keyboard, iOS's ExtensionFoundation (`-[EXExtensionContextImplementation _willPerformHostCallback:]`) pings the app through an XPC proxy before it starts the keyboard. Sometimes the proxy says it takes the ping and then throws "`-[_NSXPCDistantObject ___nsx_pingHost:]`: unrecognized selector" (on iOS 18, logging that failure throws instead). Nothing catches it, the keyboard's process dies, and iOS shows its bare keyboard.
-
-**What was tried.** `Keyboard/HostPingGuard.m` wrapped that iOS method when the keyboard loaded: an exception thrown before iOS went on was caught, and Vikey went on the way iOS does without the ping. In the simulator, with the exception forced, Vikey came up.
-
-**Why it was removed.** On Tony's iPhone (build 68, 2026-12-02) Vikey came up, but its link to the text field was dead: keys moved the suggestion bar and no text reached the app (screen recording in Telegram). At other openings no keyboard showed, or iOS swapped in another keyboard after a couple of seconds of vibration. A keyboard that types nothing is worse than iOS's bare keyboard, so the guard is gone and the crash is back to how 1.0.5 handles it. The crash itself is still open.
 
 ## 69. A word typed twice: "hí hí" stays Vietnamese
 
@@ -383,7 +295,6 @@ Tony rejected a first version that guessed from suffixes (any listed word + -s, 
 
 **Fix.** When Backspace brings a word back, its keys are rebuilt from the letters (as after D50). A word whose keys can't all be rebuilt (a very long word, or a character no key makes) is never restored. Cases tagged D57 in `rules.tsv`.
 
----
 
 ## 56. Telex style: Telex, Simple Telex 1, Simple Telex 2
 
@@ -398,25 +309,6 @@ Tony rejected a first version that guessed from suffixes (any listed word + -s, 
 
 `uw`, `ow`, `aw` give ư, ơ, ă in all three. Users coming from OpenKey keep their Simple Telex choice. Test cases: `Tools/autoswitch/rules/telex_simple1.tsv` and `telex_simple2.tsv`.
 
----
-
-## 55. Linux: an Arch Linux package
-
-**Status:** Agreed (2026-10-31), in PR #27.
-
-**Decision.** Vikey ships an Arch Linux package (`.pkg.tar.zst`, x64 and ARM64) next to the .deb and .rpm. CI repacks it from the .deb, so the files are the same. The download page lists Arch as supported and shows an Arch button on the Linux card.
-
----
-
-## 54. Linux: pre-edit in apps that never report the text around the cursor
-
-**Status:** Fix for #24 (2026-10-31).
-
-**Problem.** On Wayland the desktop (GNOME Shell, KWin) relays IBus for every app and always claims it can delete text around the cursor. Terminals (GNOME Terminal, Ghostty, kitty) and Zed ignore that delete, so `gox` showed `goõ`; GNOME Terminal on Ubuntu 24.04 crashed on it. Synthetic Backspace keys are dropped on Wayland.
-
-**Decision.** Apps that send their surrounding text after they get the focus keep the direct mode (text typed straight in, as on macOS and Windows). Apps that never do get pre-edit: the current word and the two before it (what auto switch may still rewrite) are shown underlined until they are final. Everything is committed before any key that goes to the app (Enter, Tab, arrows, shortcuts).
-
----
 
 ## How behavior is locked down
 
@@ -434,7 +326,6 @@ It checks:
 
 If every listed change is intended, accept them with `Tools/autoswitch/check.sh update`. Add a case for the new decision to `rules.tsv`. GitHub Actions runs the same check on every push.
 
----
 
 ## 53. Teencode spelling (engine, off by default)
 
@@ -507,48 +398,6 @@ If every listed change is intended, accept them with `Tools/autoswitch/check.sh 
 
 **Result.** Val macro 0.119% → 0.120% wrong words (99.88%); chat_typos one manual switch and one wrong word fewer. Rules D48 (3 cases).
 
-## 46. Linux: no per-website memory, no automatic install (approved)
-
-**Status:** Approved by Tony, 2026-10-30 (Telegram 247): "This is ok and approved." Do not raise these again.
-
-**Per-website memory.** Linux gives an input method no way to read the browser's address bar (no accessibility hook on Wayland, nothing in IBus). Vikey for Linux remembers the language per app only. Getting it would need a browser extension; not planned.
-
-**Automatic install of updates.** Installing silently needs root or an apt/dnf repository. Vikey for Linux checks vikey.app/release.json once a day and shows a notification with a link to the download page; the user installs the new .deb/.rpm.
-
----
-
-## 45. Linux catches up with the Mac app
-
-**Asked by Tony** (2026-10-29): "Use the iOS and macOS app as the baseline. Port all the features to Windows/Linux/Android. Try to reach 100% feature parity."
-
-**Decided**
-
-- The Linux core (`Linux/ibus/Core.cpp`) follows `VikeyCore.mm` again: undo then type on (D32), digits start a word (D33), look forward (D35); D39/D41/D42 come with the shared engine. Live cases for each in `Linux/Tests/cases-linux.tsv`.
-- Switch sound: the Mac's two notes (`.caf` → `.wav`), played inside the engine with GStreamer, not the system bell.
-- Emoji picker: `vikey-settings --emoji`, a port of the Mac panel and its search (English, Vietnamese, Telex keys, Frequently Used, sections, arrows by row, Enter, Esc clears then closes, closes on click elsewhere). The engine opens it on the hotkey and types the choice into the app through the command file.
-- Guide (first run, menu "Hướng dẫn…"): the Mac's steps and copy; the Accessibility step becomes "add Vikey to the input sources", checked live on GNOME.
-- Menu "Kiểm tra cập nhật…" and a real "Tự động cập nhật" switch: a daily check of vikey.app/release.json with a notification; the user installs the package (no repo yet).
-- "Ghi nhận" in About (the Mac list without Sparkle). Every row name and tip re-checked against MainView.swift.
-- Not matched: per-website memory (needs a browser extension), positioning the picker as a pure Wayland client (it runs on XWayland), installing updates by itself (`Linux/PLAN.md`).
-
-**Verified.** Live typing in the Ubuntu 24.04 VM (GNOME Wayland) from the installed package: 25/25 (14 shared + 11 Linux). Picker, guide, update dialogs, notification and the panel menu checked by hand with screenshots; the switch sound recorded from the audio output.
-## 44. Windows catches up with the Mac (parity pass)
-
-**Status:** Built 2026-10-30 on branch `windows`, not in a release yet.
-
-**Asked by Tony.** "Use the iOS and macOS app as the baseline. Port all the features to Windows/Linux/Android. Try to reach 100% feature parity."
-
-**Decided (Windows)**
-
-- The platform core (`Windows/App/Core.cpp`) has every VikeyCore.mm change since 1.0.14: Backspace undo then typing on (D32), digits start a word (D33), look forward (D35), the emoji hotkey, and the "sparkle" switch sound (the Mac's two .caf files as WAV resources). D39, D41 and D42 come with the shared engine. Live test: 23 cases (9 new, one per rule), all pass in the ARM64 VM.
-- Emoji picker: same search (English, Vietnamese, Telex keys, emoticons), same layout (Frequently Used first, sections, 9 columns), same keys. A popup that never takes the focus; the keyboard hook hands it the keys, so the app in front keeps its caret. Drawn with Direct2D/DirectWrite: GDI+ can't draw colour emoji. Country flags are left out: Windows' emoji font draws them as two letters.
-- Onboarding: the Mac's steps minus Accessibility (welcome with the Telex table, practice, hotkey + sound, emoji). Tray menu and About match the Mac (Hướng dẫn…, Gửi góp ý…, vikey.app · GitHub · Ghi nhận); Ghi nhận opens an Acknowledgements window (TweetNaCl and Inno Setup instead of Sparkle).
-- Windows open in the middle of the screen with the mouse. Settings rows are 34 px so the window, with the emoji rows, fits a 1366×768 screen.
-- No UI Automation polling while a Vikey window is in front: it stalled Vikey's UI thread for seconds.
-
-**Details:** `Windows/PLAN.md`.
-
----
 ## 43. Vikey for Android
 
 **Status:** Built 2026-10-29 on branch `android` (release build signed, live test 14/14 on the emulator). Publishing waits for a try on Tony's phone.
@@ -567,7 +416,7 @@ If every listed change is intended, accept them with `Tools/autoswitch/check.sh 
 
 **Details:** `Android/PLAN.md`.
 
----
+
 ## 42. Acronyms don't flip the word before them
 
 **Status:** Shipped 2026-10-29.
@@ -610,24 +459,6 @@ If every listed change is intended, accept them with `Tools/autoswitch/check.sh 
 
 **Result.** Locked test unchanged: 99.88%, caps group 1.75%. Rules: D39 (2 cases).
 
-## 38. Vikey for Linux
-
-**Status:** Shipped 2026-10-29 as part of 1.0.14 (branch `linux` → main), Phases 0–6 of `Linux/PLAN.md`.
-
-**User story.** As a Linux user, I want the same Vikey as on the Mac: same engine, same auto switch, same settings window.
-
-**Decided**
-
-- Vikey is an **IBus engine** (`ibus-engine-vikey`): the only way to type in every app on X11 and Wayland. No pre-edit; text is committed straight, as on Mac/Windows.
-- Same engine, same rule lock on Linux CI (x64 + ARM64). The platform core (`Linux/ibus/Core.cpp`) is the Windows/macOS state machine with an output sink.
-- `vikey-settings` (GTK4 + libadwaita) mirrors the Mac window row by row; the IBus panel menu mirrors the menu bar. Settings in `~/.config/vikey/settings.json`; the engine watches it. Language switches go through a one-shot command file.
-- Per-app memory from the X11 focus window (XWayland apps only under Wayland). Per-website memory is not available (would need a browser extension). Auto update is left to the package manager (apt/dnf repo later).
-- Packages: .deb (Ubuntu/Debian) and .rpm (Fedora) from CPack, x64 + ARM64, published with `release.sh --linux`.
-
-**Verified.** 14 live typing cases pass in an Ubuntu 24.04 VM (GNOME, Wayland session) from the installed .deb; per-app memory remembers the language per app.
-
----
-
 ## 37. Capitalised names mid-sentence: tried, not shipped
 
 **Asked by Tony.** "do #2 too" (Max/Mã, Los Angeles, Bar, Docs).
@@ -636,24 +467,6 @@ If every listed change is intended, accept them with `Tools/autoswitch/check.sh 
 
 **Decided.** Not shipped. Engine support stays, off unless counts are loaded (`vAutoSwitchSetCapitalised`, `SIM_CAP`).
 
-## 36. Vikey for Windows
-
-**Status:** Agreed 2026-10-29, built on branch `windows` (Phases 0–5 of `Windows/PLAN.md` done); ships after the code-signing certificate arrives.
-
-**User story.** As a Windows user, I want the same Vikey as on the Mac: same engine, same auto switch, same settings window, same words.
-
-**Decided**
-
-- Same engine, byte for byte: the Windows app feeds keys to `Engine/` and applies its output; the Windows CI runs the same rule lock (`check.ps1`) on x64 and ARM64.
-- UI 1:1 with the Mac app (window, tray menu, onboarding, About, typing log), native Win32 + GDI+, no framework. Hotkey default Alt+Z.
-- Per-site memory reads the address bar through UI Automation (Chrome, Edge, Brave, Vivaldi, Opera, Firefox).
-- Per-user install (no admin prompt), Inno Setup, plus a portable zip. Auto update through the Mac appcast with Windows items, signed with the same EdDSA key.
-- Code signing with a Certum Open Source Code Signing certificate in Tony's name (individuals only); unsigned builds are not published.
-- Versions follow `project.yml` MARKETING_VERSION, released with `Tools/release/release.sh --windows <ver>` after the Mac release.
-
-**Verified.** 14 live typing cases pass in a Windows 11 VM on ARM64 and on the x64 build under emulation; update from a local appcast installs and relaunches.
-
----
 ## 35. Look forward: the next word can flip a word put back to English
 
 **Asked by Tony.** "go" on fix #1 for the top tie errors (Vietnamese words right after English stayed English: "em í ạ", "office ít nhất", "lát nữa").
@@ -698,17 +511,6 @@ If every listed change is intended, accept them with `Tools/autoswitch/check.sh 
 - Not done (Tony: not useful): the reverse case, a Vietnamese word fixed to English, undone, then continued.
 
 **Status:** Built 2026-10-29, not in a release yet.
-
-## 31. Website in English; brand guideline
-
-**Asked by Tony.** English version of the website (Vietnamese stays the default, easy switch, flag); a brand guideline used everywhere.
-
-**Decided.**
-- English pages at /en/ (same file names in `site/pages_en/`), a VI/EN pill with the target language's flag that keeps the page, hreflang + sitemap. The release script needs both changelogs.
-- `design/BRAND.md`: name, wordmark ("Vi" ink + "key" indigo, bold), one accent color #4F46E5 (#8C87FF dark), system font, icon rules. `App/Model/Brand.swift` shared by Mac and iOS.
-- Footer without the OpenKey line (credited in the FAQ and Acknowledgements). Settings labels shortened to one line on iOS and Mac. Mac switch sound "sparkle" (rising into Vietnamese, falling into English).
-
-**Status:** Website live 2026-10-29; app parts not in a release yet.
 
 ## 30. Word pairs decide ties
 
@@ -900,29 +702,6 @@ Neighbors as the main signal made things worse (mixed text puts English nouns ne
 
 **Open with Tony:** how to resolve ties like mix/mĩ (end-of-word dictionary fix for doubled keys, and/or the previous English word as a hint).
 
-## 16. Auto update
-
-**Status:** Done 2026-10-28 (1.0.4).
-
-**Asked by Tony.** "Add auto update and check for update feature to the app."
-
-**Decided.**
-- Sparkle 2. Feed at vikey.app/appcast.xml, written by `release.sh`. Updates are EdDSA-signed; the private key is `~/.secrets/vikey_sparkle_ed25519`, the public key is in Info.plist.
-- On by default: checks daily, downloads in the background, installs when Vikey quits (or after the user confirms). The "Tự động cập nhật" toggle in the main window turns it off.
-- Menu: "Kiểm tra cập nhật…" checks now and shows Sparkle's window (in Vietnamese).
-- Tested end to end with a local 1.0.5 test build: automatic install on quit, and the manual check → install → relaunch.
-
-## 15. Per-site memory off by default, (?) on every option, debug menu hidden
-
-**Status:** Done 2026-10-28.
-
-**Asked by Tony.** "Disable 'nhớ riêng cho từng trang web' by default, upon enable, ask for the permission right away. Add (?) icon and tooltip to explain each option." Then: "hide the Nhật ký gõ menu, normal people aren't supposed to see that."
-
-**Decided.**
-- Per-site memory starts off. Turning it on reads the active tab of every running supported browser once, which shows macOS's Automation prompt right away. If the user refuses, the option turns back off and an alert links to System Settings › Automation.
-- Every setting in the main window has a (?) after its title: tooltip on hover, popover on click.
-- The Gỡ lỗi (typing log) menu is not in the menu bar icon's menu. It lives in the Vikey app menu (shown while a Vikey window is open), always visible there (Tony 2026-10-28).
-
 ## 14. Quotes and apostrophes end a word
 
 **Status:** Done 2026-10-28. Rule cases D14 in `rules.tsv`.
@@ -965,65 +744,6 @@ Neighbors as the main signal made things worse (mixed text puts English nouns ne
 
 **Known.** "pair" in Vietnamese mode stays "pải", because the subtitle word list contains the misspelling "pải" (of "phải") with a low score. The fix for later is cleaning typo-like rare syllables out of the Vietnamese list.
 
----
-
-## 12. Typing log is an opt-in debug feature; credits in the About window
-
-**Status:** Done 2026-10-28 and released as 1.0.1.
-
-**Asked by Tony.**
-- "Nhật ký gõ is only a debug feature. Make it opt-in from the app and remove mention of it on the website."
-- Move the credit line from the main window into the standard macOS About window.
-
-**Decisions**
-- **Typing log off by default.** With the log off, nothing is counted or recorded: every log entry point returns immediately, so the log costs nothing on the typing path.
-- **Where it lives now:** the menu bar submenu "Gỡ lỗi" → "Ghi nhật ký gõ" turns it on. "Xem nhật ký gõ…" opens the window and is disabled while logging is off. The main window no longer has a log row.
-- **Website:** every mention is removed (changelog, FAQ, privacy). The README documents it under "Debug typing log".
-- **Recording keys is off by default too (issue #15).** Turning the log on records counts and, for each switch, the time, app bundle ID, and site host. The keys of each word are recorded only after "Ghi lại phím gõ của từng từ" is switched on in the log window. An exclusion list cannot cover every app with a built-in terminal, so a `sudo` password typed in an IDE terminal would otherwise be logged.
-- **Credits:** the main window footer is gone. The standard About panel ("Giới thiệu Vikey" in the menu) shows Tony Dinh, the OpenKey/Tuyen Mai credit, GPL-3.0, and links to vikey.app and GitHub. The Info.plist copyright is "© 2026 Tony Dinh".
-- **Repo:** the GitHub repo's website is set to https://vikey.app.
-
----
-
-## 11. vikey.app, open-source release, compact window
-
-**Status:** Done 2026-10-28. Vikey 1.0.0 is public at https://vikey.app and on GitHub Releases.
-
-**Asked by Tony.**
-- Buy vikey.app and make a free, open-source website like clipaudit.app.
-- Add the author Tony Dinh, while still crediting OpenKey by Tuyen Mai.
-- Opening the app while it runs shows the main window.
-- Make the main window smaller and drop the sidebar.
-- Put the history in its own window.
-
-**Decisions**
-
-- **Domain.** vikey.app was registered on the Cloudflare dedicated account ($8.20; renews at $14.20).
-  - Hosting: Pages project "vikey".
-  - www redirects to the apex with a 301.
-  - Always-HTTPS is on.
-- **Website.** Vietnamese, ClipAudit's layout and style, indigo.
-  - **Home hero:** the typing demo is replayed from frames that the real engine produced key by key (`harness frames`), so the site shows exactly what Vikey does.
-  - **Screenshots:** 2x, taken on a BetterDisplay HiDPI virtual screen.
-  - **Pages:** download (DMG plus checksum), changelog, FAQ, privacy.
-  - **Copy review:** reviewed by a subagent (avoid-AI-writing and copywriting rules). That fixed two factual errors: keystroke logging is on by default, and Firefox has no per-site memory.
-  - **Phones:** the download button leads to /download, which explains that Vikey is for Mac.
-- **Release.** `Tools/release/release.sh <version>` runs:
-  1. bump the version;
-  2. the engine rule lock;
-  3. a universal build (arm64 + x86_64);
-  4. sign and notarize the app;
-  5. build the DMG (signed, notarized, stapled);
-  6. site/downloads and release.json;
-  7. the GitHub Release;
-  8. deploy.
-- **App.**
-  - **Window:** one compact window (460 points wide): a language switch on top, then hotkey, auto-switch, typing settings and launch at login, with an author/credit footer.
-  - **History:** the typing history opens in its own window.
-  - **Reopening:** reopening Vikey shows the main window, and opening it by hand also shows the window.
-- **Bug found while taking screenshots.** Letting the window track the SwiftUI content size live crashed AppKit's constraint pass on a HiDPI (Retina) screen. The window is now sized once from the content.
-
----
 
 ## 10. Vikey: new name, new app, fewer features
 
@@ -1091,7 +811,6 @@ He approved Otto's suggested cuts and added: "gõ tắt: remove".
 - The rule-lock suite was unchanged after every removal step: 51/51 rules, identical snapshots and metrics.
 - The new app passes the live typing suite.
 
----
 
 ## 9. Typos must not flip the language
 
@@ -1121,7 +840,6 @@ On typo-free text the guard costs a little (chat 0.95 → 1.04), but real typing
 
 **Also in this build.** The typing log records which shortcut ended a word (⌥⌫, ⌘A…) instead of just "shortcut".
 
----
 
 ## 8. Tuning with a mixed-text typing simulation
 
@@ -1157,45 +875,6 @@ With no manual switching at all, wrong words go 9.8% → 1.2% (chat) and 3.2% �
 - **Decided by Tony, 2026-10-28: keep both letters on a double key ("let's switch to 'err', I want to try it out").** Doubled-letter English words (issue, miss, sorry, pass, office, error, password, traffic) cause about a third of the remaining manual switches, because Telex drops one letter. Keeping both letters when the double key switches to English cuts chat manual switches from 1.51 to 0.95 per 100 words. This replaces rule 1's earlier "er" output: when the doubled tone key switches to English, it now outputs both letters (err, issue, sorry). Default on, controlled by `AS_DOUBLE_KEEP`.
 - **Bug fixed along the way.** Look-back history is now cleared when the language changes from the menu and on every app switch, so a rewrite can never use stale word lengths.
 
----
-
-## 7. Typing log to measure and tune auto-switch
-
-**Status:** Built 2026-10-28 and sent as OpenKey-2.0.4-log. Tony uses it and sends the log for tuning.
-
-**User story.** As the user, I want Vikey to record how often I switch language by hand versus how often it switches for me, plus what I typed, so the engine can be tuned. The goal is the fewest manual switches.
-
-**What is recorded.** The log is `~/Library/Application Support/Vikey/typing-log.jsonl`, one JSON object per line. The file is user-only (0600) and rotates at 20 MB, keeping one old file.
-
-| Event | When | Fields |
-|---|---|---|
-| word | each word | raw keys as typed (⌫ = Backspace), starting language, the key that ended it, app, website |
-| auto | automatic switch | rule: vi_word_to_en, en_word_to_vi or double_key |
-| manual | switch hotkey or menu | — |
-| undo | the switch hotkey pressed right after an automatic switch, with no other key in between | counted separately from manual |
-| context | smart switch changed the language for an app or website | — |
-
-- Words are logged as raw keys, not output. Replaying the keys through the test harness reproduces exactly what the engine did, so new rules can be evaluated on real typing.
-- Daily counters cover words (VN or EN), manual switches, each auto rule, undos and context switches.
-
-**Privacy.** Switch counts are always kept. Word keys are never recorded:
-- while macOS secure input is on (password fields);
-- in password managers: 1Password, Bitwarden, Apple Passwords, Keychain Access, LastPass, Dashlane, Enpass, KeePassXC, NordPass;
-- in terminals: Terminal, iTerm2, Warp, Ghostty, Alacritty, kitty, WezTerm, Hyper, Termius. sudo and ssh passwords there are typed without secure input.
-
-Word recording can be turned off in the log window. Nothing leaves the Mac; Tony sends the file himself.
-
-**Screen.** The status menu gets "Nhật ký gõ...". The window shows:
-- counts for today, 7 days and all time, including manual switches per 100 words;
-- the latest 300 events, with manual switches and undos in orange;
-- the word-recording checkbox;
-- Refresh, Open log file and Clear log buttons.
-
-**Performance.** Each key appends one character to an in-memory buffer. Each word creates one JSON line in memory. The file is written on a background queue every 10 s or every 8 KB.
-
-**Analysis.** `Tools/autoswitch/analyze_log.py` prints the counts and every manual switch or undo with the words around it. Those are the cases to fix.
-
----
 
 ## 6. Auto-switch must not touch programming words
 
@@ -1215,7 +894,6 @@ Word recording can be turned off in the log window. Nothing leaves the Mac; Tony
 
 **Result.** In English mode, 0 of the ~250 programming words are changed except "gif", which is deliberate. All regression cases and live cases pass.
 
----
 
 ## 5. Auto-switch language from correction behavior
 
@@ -1265,7 +943,6 @@ Word recording can be turned off in the log window. Nothing leaves the Mac; Tony
 - `Tools/autoswitch/test`: 28 regression cases on the real engine, plus a bulk accuracy test.
 - Live tests on the real app with synthetic keystrokes: 18 cases in a native text view and 8 in a Chrome textarea, all passing, including undo.
 
----
 
 ## 4. Learned (neural-network) switching
 
@@ -1275,59 +952,8 @@ Word recording can be turned off in the log window. Nothing leaves the Mac; Tony
 
 **Decision.** Tony decided it's overkill and dropped it. Nothing was built.
 
----
 
-## 3. Smart switch remembers the language per website
-
-**Status:** Shipped in build OpenKey-2.0.4-site, commit e68b851 (2026-10-27)
-
-**User story.** As a browser user, I want smart switch to remember my language per website, not just per browser. Then github.com stays English and facebook.com stays Vietnamese.
-
-**How it works**
-
-- Supported browsers: Chrome (stable, beta, canary), Brave, Edge, Arc, Vivaldi, Chromium, Opera, Safari and Safari Technology Preview.
-- The memory key becomes `bundle|host`. A leading "www." is dropped.
-- The tab URL is read with AppleScript, off the main thread.
-  - It is polled every second while a browser is frontmost.
-  - It is re-checked shortly after a click or a ⌘/⌃ key.
-- A new site keeps the current language until I switch there.
-- Non-web tabs (new tab, chrome://) use the browser's app-level memory.
-- The setting is `SmartSwitchPerSite` and defaults to on.
-- The first use of each browser asks for Automation permission.
-
-**Not supported.** Firefox has no AppleScript tab URL.
-
-**Related fix.** The restored language value is now masked to the language bit, so it works when "remember code table" is on.
-
----
-
-## 2. Take the good parts of upstream PR #333
-
-**Status:** Shipped, commit c126604 (2026-10-27)
-
-**User story.** As a user, I want the reliability fixes from upstream PR #333, but not its behavior changes.
-
-**Taken**
-
-- Input-source over-release and leak fix.
-- No longer tapping mouse-drag events.
-- Tagging the app's own synthesized events.
-
-**Skipped.** The forced-English app list. That is a behavior change Tony didn't ask for.
-
----
-
-## 1. The app stops typing until restarted
-
-**Status:** Shipped, commit d755b50. Tony is testing on his MacBook for a few weeks from 2026-10-27.
-
-**User story.** As a daily user, I want Vikey to keep working without quitting and reopening it.
-
-**Cause.** macOS disables the event tap when it times out or on user input (a slow Mac, secure input), and the app never turned it back on.
-
-**Fix.** Re-enable the tap when macOS reports it was disabled. A 2-second watchdog also re-enables it if needed.
-
-### Literal restoration after Telex transformations
+## Literal restoration after Telex transformations
 
 At a word boundary, restore the complete typed spelling when it is a
 recognized English word, including cases where the shortened spelling is

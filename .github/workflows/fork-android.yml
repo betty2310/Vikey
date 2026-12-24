@@ -1,21 +1,20 @@
 name: Android (fork)
-# The only CI this fork runs: upstream's workflows (android, linux, windows, Engine rules, PR report) are disabled in
-# the repository's Actions settings, so they stay off after a sync from tonyminibot/Vikey. Upstream has no file with
-# this name, so a sync never conflicts with it.
+# Never rename this file: GitHub counts github.run_number per workflow file. A new name starts again at 1, the version
+# code goes down, and the phone refuses every later update.
 # Every push to main that changes the app: the engine tests and the Android build run side by side, and when both
 # pass, the signed APK is published as the GitHub release v<versionName> that Obtainium on the phone tracks.
 on:
   push:
     branches: [main]
-    paths: ['Android/**', 'Engine/**', 'iOS/Keyboard/*.bin', 'iOS/Keyboard/NextWords.tsv', 'App/Resources/Emoji.json', 'project.yml', '.github/workflows/fork-android.yml']
+    paths: ['Android/**', 'Engine/**', LICENSE, NOTICES.txt, '.github/workflows/fork-android.yml']
   workflow_dispatch:
 
 # One run at a time, so the newest push is published last and stays the latest release.
 concurrency: { group: "fork-android-${{ github.ref }}", cancel-in-progress: false }
 
 jobs:
-  # The shared C++ engine the app compiles in: rule cases, golden snapshots, driver, touch model, auto-correct and the
-  # whole-sentence auto switch cases. Upstream runs the same script on a Mac in Engine rules.
+  # The C++ engine the app compiles in: rule cases, golden snapshots, driver, touch model, auto-correct and the
+  # whole-sentence auto switch cases.
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -58,8 +57,8 @@ jobs:
           echo "storeFile=$PWD/Android/release.jks" >> Android/keystore.properties
       # One Gradle run: the unit tests use the release classes, so the Kotlin code compiles once. The release lint
       # check is skipped: it took about a minute, and it
-      # stops a build only on fatal errors, which no release of this fork has had. The build number is the run number + 100: this
-      # workflow replaced android.yml, whose last release was v1.0.34.18, and the version code must keep growing.
+      # stops a build only on fatal errors, which no release of this app has had. The build number is the run number + 100: an
+      # earlier workflow published up to v1.0.34.18, and the version code must keep growing.
       - name: Unit tests and the signed release APK
         working-directory: Android
         run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease -x lintVitalRelease -PbuildNumber=$((${{ github.run_number }} + 100))

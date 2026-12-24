@@ -43,7 +43,7 @@ static std::u16string utf16(const std::string& s) {
     return o;
 }
 
-static const std::string DATA = "../../../Android/app/src/main/assets/AutoSwitch.bin", WORDS_VI = "../../../iOS/Keyboard/SuggestVI.bin", WORDS_EN = "../../../iOS/Keyboard/SuggestEN.bin";
+static const std::string DATA = "../../../Android/app/src/main/assets/AutoSwitch.bin", WORDS_VI = "../../../Android/app/src/main/assets/SuggestVI.bin", WORDS_EN = "../../../Android/app/src/main/assets/SuggestEN.bin";
 
 /** A file in memory, for good. */
 static std::pair<const void*, size_t> readFile(const std::string& name) {

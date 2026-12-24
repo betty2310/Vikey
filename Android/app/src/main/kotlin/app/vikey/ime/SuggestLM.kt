@@ -16,7 +16,7 @@ import kotlin.math.min
 /**
  * The words for the suggestion bar: ways to finish the word being typed, and next words, ranked by the words before
  * the cursor. Katz back-off over word triples, pairs and single words counted in FineWeb and Reddit (English) or in
- * Vietnamese text (syllables). Port of iOS/Keyboard/SuggestLM.swift: the same files (iOS/Keyboard/SuggestEN.bin,
+ * Vietnamese text (syllables). Port of iOS/Keyboard/SuggestLM.swift: the same files (assets/SuggestEN.bin,
  * SuggestVI.bin, built by Tools/suggest/pack_lm.py), the same math.
  * Memory-mapped: opening the keyboard reads nothing, a lookup touches a few pages.
  *

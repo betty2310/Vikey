@@ -14,7 +14,7 @@ often the user still has to switch language by hand.
 ```sh
 python3 prep.py corpus/chat_messages.txt > chat.units      # Telex keystrokes, varied tone positions
 E=../../../Engine
-clang++ -std=c++17 -O2 -w -DAS_TESTING -I$E -I$E/platforms -o sim sim.cpp $E/Engine.cpp $E/Vietnamese.cpp $E/Macro.cpp $E/SmartSwitchKey.cpp $E/ConvertTool.cpp
+clang++ -std=c++17 -O2 -w -DAS_TESTING -I$E -I$E/platforms -o sim sim.cpp $E/Engine.cpp $E/Vietnamese.cpp $E/SmartSwitchKey.cpp
 ./sim chat.units            # ideal user: switches by hand only when the next word would come out wrong
 ./sim chat.units --lazy     # never switches by hand: wrong words per message
 ./sim chat.units --off      # auto switch off (baseline)
@@ -43,4 +43,3 @@ check.sh types both: golden snapshots of the output, ideal-user metrics, and the
 `Tools/quality/scorecard.py [--compare REF]` puts the numbers that describe overall quality in one table, from
 public data only: accuracy and manual switches (chat, chat with typos, synthetic), text safety and slip recovery
 (realistic typing), auto-correct, speed, locked edge cases, and reported bugs fixed (`rules/reported.tsv`).
-CI prints it in the job summary of every push and PR, compared with the engine before the change.

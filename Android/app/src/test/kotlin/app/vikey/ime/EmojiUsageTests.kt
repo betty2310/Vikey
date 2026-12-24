@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Frequently Used (D68): Apple's rule, checked against Apple's own code (port of iOS/Tests/EmojiUsageTests.swift). The
- *  expected lists are what Apple's EmojiFoundation (iOS 26.5 simulator) gave for the same picks; Tools/emoji/apple_frequent.py
- *  prints them again. Apple spells ☕ and ⚽ with U+FE0F; that is left out here. */
+ *  expected lists are what Apple's EmojiFoundation (iOS 26.5 simulator) gave for the same picks, printed by the
+ *  original project's Tools/emoji/apple_frequent.py. Apple spells ☕ and ⚽ with U+FE0F; that is left out here. */
 class EmojiUsageTests {
     private class MapStore : UsageStore {
         val m = HashMap<String, String>()

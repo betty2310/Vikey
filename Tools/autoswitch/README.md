@@ -2,11 +2,11 @@
 
 The engine (`Engine/Engine.cpp`, "Auto switch language from typing behavior")
 decides when a word typed in one mode belongs to the other language. It uses
-`engine/AutoSwitchData.h`, generated here.
+`Engine/AutoSwitchData.h`, generated here.
 
-The Android app in this fork decides unclear words by the whole sentence instead. [docs/auto-switch.md](../../docs/auto-switch.md)
-explains how, and [scorer/](scorer/README.md) has its tools. The rules here still decide in the other apps, and on Android in web and
-email fields or when "Read the whole sentence" is off.
+The app decides unclear words by the whole sentence instead. [docs/auto-switch.md](../../docs/auto-switch.md)
+explains how, and [scorer/](scorer/README.md) has its tools. The rules here still decide in web and
+email fields and when "Read the whole sentence" is off.
 
 ## Rebuild the word lists
 
@@ -26,13 +26,13 @@ python3 build_dict.py
 ```sh
 cd Tools/autoswitch/test
 E=../../../Engine
-clang++ -std=c++17 -O2 -w -I$E -I$E/platforms -o harness harness.cpp $E/Engine.cpp $E/Vietnamese.cpp $E/Macro.cpp $E/SmartSwitchKey.cpp $E/ConvertTool.cpp
+clang++ -std=c++17 -O2 -w -I$E -I$E/platforms -o harness harness.cpp $E/Engine.cpp $E/Vietnamese.cpp $E/SmartSwitchKey.cpp
 python3 run_cases.py   # regression cases in cases.tsv
 python3 bulk.py        # accuracy over the 20k English / 3.4k Vietnamese word lists
 ./harness bench        # cost of one English-mode check
 ```
 
-`harness.cpp` drives the real engine and mirrors what `App/Core/VikeyCore.mm` does with its output.
+`harness.cpp` drives the real engine and mirrors what the original Mac app (`App/Core/VikeyCore.mm`) does with its output.
 
 ## Lock down behavior (run before and after any rule change)
 

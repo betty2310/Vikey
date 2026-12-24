@@ -3,7 +3,7 @@ package app.vikey.ime
 import android.content.Context
 import android.content.SharedPreferences
 
-/** Settings the app writes and the keyboard reads (same keys as the Mac and iOS apps). */
+/** Settings the app writes and the keyboard reads (the key names come from the original apps; keep them, or saved settings are lost). */
 object Settings {
     const val AUTO_SWITCH = "AutoSwitchByTyping"
     /** The whole sentence decides the unclear words; off: the engine's rules, word by word (Driver.readSentence). */
@@ -36,8 +36,6 @@ object Settings {
     const val LEARNED_WORDS = "AutoSwitchLearned"
     /** + an app's package name: the language last typed there (private too). */
     const val APP_LANGUAGE = "Language:"
-    /** The app's hidden menu: "review:<time>" shows the review nudge the next time the keyboard opens. */
-    const val DEBUG_NUDGE = "DebugNudge"
 
     val defaults = mapOf(
         AUTO_SWITCH to true, READ_SENTENCE to true, PAUSE_AFTER_MANUAL to true, MODERN_ORTHOGRAPHY to true, SPELLING to true,

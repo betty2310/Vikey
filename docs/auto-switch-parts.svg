@@ -47,7 +47,7 @@
   <text class="small" x="197" y="134">text before the cursor, or a pause</text>
 
   <rect class="group" x="0.5" y="160.5" width="479" height="215" rx="8"/>
-  <text class="small" x="466" y="179" text-anchor="end">Engine, shared with upstream</text>
+  <text class="small" x="466" y="179" text-anchor="end">Engine</text>
   <rect class="box" x="14.5" y="188.5" width="451" height="50" rx="6"/>
   <text x="26" y="209">Driver.cpp</text>
   <text class="small" x="26" y="226">asks for a score when a word ends, and makes the change</text>
