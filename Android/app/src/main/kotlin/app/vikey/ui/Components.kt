@@ -76,10 +76,13 @@ fun openLink(ctx: Context, url: String) { runCatching { ctx.startActivity(Intent
 /** What a page keeps clear of: the system bars, and the camera when the phone lies on its side. */
 val pageInsets: WindowInsets @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
+/** Too low for a large title and a floating button, as when the phone lies on its side. */
+val lowWindow: Boolean @Composable get() = LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 480.dp.roundToPx() }
+
 /** The widest a page's rows get. A wider window has them in its middle. */
 val pageWidth = 640.dp
 
-/** A screen: a large title that folds into the bar as the page scrolls, and groups of rows 16 dp apart. */
+/** A screen: a large title that folds into the bar as the page scrolls (a small one in a low window), and groups of rows 16 dp apart. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Page(
     title: String, back: (() -> Unit)?, subtitle: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
@@ -93,17 +96,18 @@ val pageWidth = 640.dp
     // the bar starts and ends where the rows do
     val room = LocalWindowInfo.current.containerSize.width - insets.getLeft(density, direction) - insets.getRight(density, direction)
     val side = with(density) { ((room - (pageWidth + 32.dp).roundToPx()) / 2).coerceAtLeast(0) }
+    val low = lowWindow
+    val barInsets = insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).add(WindowInsets(left = side, right = side))
+    val barColors = TopAppBarDefaults.topAppBarColors(containerColor = pageColor, scrolledContainerColor = pageColor)
+    val barTitle = @Composable { Text(title, maxLines = if (low) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
+    val barBack = @Composable { if (back != null) RoundButton(R.drawable.sym_arrow_back, stringResource(R.string.back), Modifier.padding(start = 8.dp, end = 4.dp), onClick = back) }
+    val barActions: @Composable RowScope.() -> Unit = { actions(); Spacer(Modifier.width(8.dp)) }
     Scaffold(
-        Modifier.nestedScroll(behavior.nestedScrollConnection), containerColor = pageColor, floatingActionButton = fab, bottomBar = bottomBar,
+        if (low) Modifier else Modifier.nestedScroll(behavior.nestedScrollConnection), containerColor = pageColor, floatingActionButton = fab, bottomBar = bottomBar,
         contentWindowInsets = insets,
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(title, overflow = TextOverflow.Ellipsis) }, subtitle = subtitle, scrollBehavior = behavior,
-                windowInsets = insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).add(WindowInsets(left = side, right = side)),
-                navigationIcon = { if (back != null) RoundButton(R.drawable.sym_arrow_back, stringResource(R.string.back), Modifier.padding(start = 8.dp, end = 4.dp), onClick = back) },
-                actions = { actions(); Spacer(Modifier.width(8.dp)) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = pageColor, scrolledContainerColor = pageColor),
-            )
+            if (low) TopAppBar(barTitle, subtitle ?: {}, navigationIcon = barBack, actions = barActions, windowInsets = barInsets, colors = barColors)
+            else LargeFlexibleTopAppBar(barTitle, subtitle = subtitle, navigationIcon = barBack, actions = barActions, windowInsets = barInsets, colors = barColors, scrollBehavior = behavior)
         },
     ) { inner ->
         Column(

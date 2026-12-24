@@ -1,10 +1,12 @@
 package app.vikey
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings as SysSettings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,10 +23,15 @@ object KeyboardStatus {
         return imm.enabledInputMethodList.any { it.packageName == c.packageName }
     }
     fun isSelected(c: Context) = SysSettings.Secure.getString(c.contentResolver, SysSettings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(c.packageName) == true
-    fun openSettings(c: Context) = c.startActivity(Intent(SysSettings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun openSettings(c: Context) = orSayMissing(c) { c.startActivity(Intent(SysSettings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     /** Settings › Apps › Vikey › Language (Android 13+). */
-    fun openAppLanguage(c: Context) = c.startActivity(Intent(SysSettings.ACTION_APP_LOCALE_SETTINGS, android.net.Uri.fromParts("package", c.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun openAppLanguage(c: Context) = orSayMissing(c) { c.startActivity(Intent(SysSettings.ACTION_APP_LOCALE_SETTINGS, android.net.Uri.fromParts("package", c.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     fun showPicker(c: Context) = (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+}
+
+/** Opens a page of another app, such as Settings or the file picker. A phone without that app gets a message, not a crash. */
+fun orSayMissing(c: Context, open: () -> Unit) {
+    try { open() } catch (_: ActivityNotFoundException) { Toast.makeText(c, R.string.app_missing, Toast.LENGTH_LONG).show() }
 }
 
 class MainActivity : ComponentActivity() {

@@ -1,6 +1,7 @@
 package app.vikey.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -33,6 +34,7 @@ import app.vikey.R
 import app.vikey.ime.Driver
 import app.vikey.ime.Phrase
 import app.vikey.ime.PhraseBook
+import app.vikey.orSayMissing
 
 /** Quick phrases: the list in the order the keyboard shows it (drag the handle to move one), export and import. */
 @Composable
@@ -51,20 +53,22 @@ fun PhrasesPage(back: () -> Unit, edit: (Int) -> Unit) {
     }
     fun move(from: Int, to: Int) { book.move(from, to); list = book.entries }
 
+    val low = lowWindow
+    val newLabel = @Composable { Symbol(R.drawable.sym_add); Spacer(Modifier.width(if (low) 8.dp else 12.dp)); Text(stringResource(R.string.phrase_new)) }
     Page(stringResource(R.string.quick_phrases), back, actions = {
+        // in a low window the floating button would cover the handles, so it goes in the bar
+        if (low) Button({ edit(-1) }, Modifier.padding(end = 8.dp), colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) { newLabel() }
         var menu by remember { mutableStateOf(false) }
         Box {
             RoundButton(R.drawable.sym_more_vert, stringResource(R.string.more)) { menu = true }
             DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
-                DropdownMenuItem({ Text(stringResource(R.string.phrase_import)) }, { menu = false; importer.launch(arrayOf("text/*")) }, leadingIcon = { Symbol(R.drawable.sym_download) })
-                DropdownMenuItem({ Text(stringResource(R.string.phrase_export)) }, { menu = false; exporter.launch("vikey-phrases.txt") }, leadingIcon = { Symbol(R.drawable.sym_upload) }, enabled = list.isNotEmpty())
+                DropdownMenuItem({ Text(stringResource(R.string.phrase_import)) }, { menu = false; orSayMissing(ctx) { importer.launch(arrayOf("text/*")) } }, leadingIcon = { Symbol(R.drawable.sym_download) })
+                DropdownMenuItem({ Text(stringResource(R.string.phrase_export)) }, { menu = false; orSayMissing(ctx) { exporter.launch("vikey-phrases.txt") } }, leadingIcon = { Symbol(R.drawable.sym_upload) }, enabled = list.isNotEmpty())
             }
         }
     }, fab = {
         // the overload with a text parameter hides that text from TalkBack
-        ExtendedFloatingActionButton({ edit(-1) }, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-            Symbol(R.drawable.sym_add); Spacer(Modifier.width(12.dp)); Text(stringResource(R.string.phrase_new))
-        }
+        if (!low) ExtendedFloatingActionButton({ edit(-1) }, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) { newLabel() }
     }) {
         var dragIndex by remember { mutableIntStateOf(-1) }
         var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -84,7 +88,7 @@ fun PhrasesPage(back: () -> Unit, edit: (Int) -> Unit) {
                     oneLine = true, padding = PaddingValues(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 10.dp), colors = rowColors(if (lifted) MaterialTheme.colorScheme.primaryContainer else rowColor),
                     end = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (p.shortcut.isNotEmpty()) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                            if (p.shortcut.isNotEmpty()) Surface(shape = MaterialTheme.shapes.small, color = if (lifted) rowColor else MaterialTheme.colorScheme.secondaryContainer, contentColor = if (lifted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer) {
                                 Text(p.shortcut, Modifier.widthIn(max = 96.dp).padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             // the row follows the finger and changes place with a neighbour past half its height
@@ -110,19 +114,23 @@ fun PhrasesPage(back: () -> Unit, edit: (Int) -> Unit) {
             }
         }
         Note(stringResource(if (list.isEmpty()) R.string.quick_phrases_empty else R.string.quick_phrases_footer))
-        Spacer(Modifier.height(72.dp))   // the last row and the note clear the button
+        if (!low) Spacer(Modifier.height(72.dp))   // the last row and the note clear the button
     }
 }
 
-/** One phrase: name, text with the placeholder buttons, and the shortcut with its warnings. `index` -1: a new one. */
+/** One phrase: name, text with the placeholder buttons, and the shortcut with its warnings. `index` -1: a new one.
+ *  `top`: it is the open screen, not one on its way out. */
 @Composable
-fun PhraseEditorPage(index: Int, back: () -> Unit) {
+fun PhraseEditorPage(index: Int, top: Boolean, back: () -> Unit) {
     val book = PhraseBook.get(LocalContext.current)
     val old = remember { book.entries.getOrNull(index) }
     var name by rememberSaveable { mutableStateOf(old?.name ?: "") }
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(old?.text ?: "")) }
     var shortcut by rememberSaveable { mutableStateOf(old?.shortcut ?: "") }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val ask = top && (name != (old?.name ?: "") || text.text != (old?.text ?: "") || shortcut != (old?.shortcut ?: ""))
+    BackHandler(ask) { leaving = true }
     val taken = book.owner(shortcut, index)
     val valid = shortcut.isEmpty() || PhraseBook.validShortcut(shortcut)
     // a word in either language (or shorthand the engine keeps): its chip would show each time it is typed
@@ -142,7 +150,7 @@ fun PhraseEditorPage(index: Int, back: () -> Unit) {
     var focused by rememberSaveable { mutableStateOf(old != null) }
     LaunchedEffect(Unit) { if (!focused) { focused = true; first.requestFocus() } }
 
-    Page(old?.name ?: stringResource(R.string.phrase_new), back, actions = {
+    Page(old?.name ?: stringResource(R.string.phrase_new), { if (ask) leaving = true else back() }, actions = {
         if (old != null) RoundButton(R.drawable.sym_delete, stringResource(R.string.phrase_delete), Modifier.padding(end = 4.dp)) { deleting = true }
         Button(::save, Modifier.padding(end = 4.dp), enabled = canSave) { Text(stringResource(R.string.phrase_save)) }
     }) {
@@ -170,4 +178,8 @@ fun PhraseEditorPage(index: Int, back: () -> Unit) {
         title = { Text(stringResource(R.string.phrase_delete_ask, old?.name ?: "")) },
         confirmButton = { TextButton({ book.remove(index); back() }) { Text(stringResource(R.string.clip_delete), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.cancel)) } })
+    if (leaving) AlertDialog({ leaving = false },
+        title = { Text(stringResource(R.string.phrase_discard_ask)) },
+        confirmButton = { TextButton({ leaving = false; back() }) { Text(stringResource(R.string.phrase_discard), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ leaving = false }) { Text(stringResource(R.string.phrase_keep_editing)) } })
 }

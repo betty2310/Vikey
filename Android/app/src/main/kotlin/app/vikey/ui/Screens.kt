@@ -52,7 +52,7 @@ fun Screens(stack: SnapshotStateList<String>, finishSetup: () -> Unit) {
                 Screen.SOURCES -> SourcesPage(leave)
                 Screen.LICENSE -> LegalPage(stringResource(R.string.license_gpl), "LICENSE", leave)
                 Screen.NOTICES -> LegalPage(stringResource(R.string.license_notices), "NOTICES.txt", leave)
-                else -> if (screen.startsWith(Screen.EDITOR)) PhraseEditorPage(screen.removePrefix(Screen.EDITOR).toInt(), leave) else MainScreen(go)
+                else -> if (screen.startsWith(Screen.EDITOR)) PhraseEditorPage(screen.removePrefix(Screen.EDITOR).toInt(), top, leave) else MainScreen(go)
             }
         }
     }

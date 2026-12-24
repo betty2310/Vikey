@@ -126,6 +126,7 @@
     <string name="back">Quay lại</string>
     <string name="more">Tuỳ chọn khác</string>
     <string name="cancel">Huỷ</string>
+    <string name="app_missing">Điện thoại không có ứng dụng nào mở được mục này.</string>
     <string name="state_on">Bật</string>
     <string name="state_off">Tắt</string>
     <string name="current_keyboard">Bàn phím đang dùng</string>
@@ -157,6 +158,9 @@
     <string name="setup_done">Xong</string>
     <string name="quick_phrases_empty">Lưu chữ bạn hay gõ, như địa chỉ hay số tài khoản. Sau đó chạm vào dấu trang phía trên bàn phím để gõ.</string>
     <string name="phrase_delete_ask">Xoá “%1$s”?</string>
+    <string name="phrase_discard_ask">Bỏ các thay đổi?</string>
+    <string name="phrase_discard">Bỏ</string>
+    <string name="phrase_keep_editing">Sửa tiếp</string>
     <string name="phrase_up">Chuyển lên</string>
     <string name="phrase_down">Chuyển xuống</string>
     <string name="credit_android">Bản Android này</string>
