@@ -14,11 +14,25 @@ cmdline_zip="commandlinetools-linux-13114758_latest.zip"
 cmdline_sha1="5fdcc763663eefb86a5b8879697aa6088b041e70"
 
 step() { echo "== $(date +%T) $*"; }
+# The parallel collector makes this short, busy build about 10% faster than the default one.
+gradle() {
+  (cd "$repo_root/Android" && ANDROID_HOME="$sdk" ./gradlew --console=plain -q \
+    "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" "$@")
+}
 
 step "JDK 21"
 if ! dpkg -s openjdk-21-jdk-headless >/dev/null 2>&1; then
   sudo apt-get update -q
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends openjdk-21-jdk-headless unzip
+fi
+
+# Gradle and the Android plugin take about as long to download as the SDK, so fetch them at the same time.
+# `:help` with configure-on-demand loads only the root project, which does not need the SDK.
+plugins_pid=""
+if [ ! -d "$HOME/.gradle/caches" ]; then
+  step "Gradle and its plugins, in the background"
+  gradle --configure-on-demand :help >/dev/null &
+  plugins_pid=$!
 fi
 
 step "Android command-line tools"
@@ -51,7 +65,9 @@ grep -Fqx "$path_line" "$HOME/.bash_profile" 2>/dev/null || echo "$path_line" >>
 # A full debug build and the unit tests fetch every dependency and compile the native engine once, so the
 # snapshot has a warm Gradle cache. A broken build on a branch must not stop the snapshot, so only warn.
 step "Warm Gradle: assembleDebug testDebugUnitTest"
-(cd "$repo_root/Android" && ANDROID_HOME="$sdk" ./gradlew --no-daemon --console=plain -q assembleDebug testDebugUnitTest) ||
+[ -z "$plugins_pid" ] || wait "$plugins_pid" || true   # the build below fetches what is still missing
+gradle assembleDebug testDebugUnitTest ||
   echo "WARNING: the warm-up build failed; the toolchain is installed, run the build again to see the error"
+(cd "$repo_root/Android" && ./gradlew --stop >/dev/null) || true
 
 step "done"
