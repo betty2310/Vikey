@@ -18,8 +18,12 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import app.vikey.R
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
 
 /** What a key does. */
 sealed class KeyKind {
@@ -85,7 +89,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var returnIsDone = false
         set(v) { if (field != v) { field = v; invalidate() } }
     private val languageChange = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 260
+        duration = 300
+        interpolator = android.view.animation.OvershootInterpolator(1.3f)   // the strokes swing a little past and settle
         addUpdateListener { invalidate() }
     }
     var languageShort = "VI"
@@ -213,6 +218,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val tmp = RectF()
     private val inkBounds = android.graphics.Rect()
+    private val languagePath = Path()
+    private val clearMode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+    private val cutMode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    private val languagePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val icons = HashMap<Int, Drawable>()
     private var lastX = 0f; private var lastY = 0f
@@ -458,7 +467,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Return -> if (returnIsDone) null to R.drawable.ic_check else if (returnTitle == null) null to R.drawable.ic_return else returnTitle to null
         KeyKind.Globe -> null to R.drawable.ic_globe
         KeyKind.Emoji -> null to R.drawable.ic_emoji
-        KeyKind.Language -> null to (if (languageShort == "VI") R.drawable.ic_language_vi else R.drawable.ic_language_en)
+        KeyKind.Language -> null to null   // drawLanguage draws it
         KeyKind.Clipboard -> null to R.drawable.ic_clipboard
         KeyKind.Phrases -> null to R.drawable.ic_phrases
         KeyKind.Tools -> null to R.drawable.ic_grid
@@ -466,29 +475,68 @@ class KeyboardView(ctx: Context) : View(ctx) {
         is KeyKind.Layer -> (when (kind.l) { Layer.LETTERS -> "ABC"; Layer.NUMBERS, Layer.NUMPAD -> "123"; Layer.SYMBOLS -> "#+=" }) to null
     }
 
+    /** The language key: Vietnamese is a solid disc with a V and its tone mark cut out, English a ring around an E.
+     *  [m0] runs from 0 (Vietnamese) to 1 (English). The disc opens into the ring first; then the V's arms swing into
+     *  the E's spine and foot, the tone mark lies down as the top bar, and the middle bar grows out of the spine.
+     *  Drawn in a 32 × 32 box that is 27 dp wide on the key. */
+    private fun drawLanguage(c: Canvas, cx: Float, cy: Float, m0: Float, color: Int) {
+        fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+        val m = max(0f, (m0 - 0.12f) / 0.88f)
+        val closed = 1 - (m0 / 0.3f).coerceIn(0f, 1f)
+        val hole = 12f * (1 - closed * closed)
+        val px = mix(16f, 12.2f, m); val py = mix(24f, 22.6f, m)   // where the two arms meet
+        val a = Math.toRadians(mix(-116.3f, -90f, m).toDouble()); val al = mix(11.7f, 13.1f, m)
+        val b = Math.toRadians(mix(-63.7f, 0f, m).toDouble()); val bl = mix(11.7f, 8.4f, m)
+        val ax = px + al * cos(a).toFloat(); val ay = py + al * sin(a).toFloat()
+        val half = 13.5f * d
+        val layer = c.saveLayer(cx - half, cy - half, cx + half, cy + half, null)
+        c.translate(cx - half, cy - half); c.scale(half / 16, half / 16)
+        val p = languagePaint
+        p.color = color
+        c.drawCircle(16f, 16f, 14f, p)
+        if (hole > 0) { p.xfermode = clearMode; c.drawCircle(16f, 16f, hole, p) }
+        // Each stroke is a rounded bar, like the keys: a stroked path comes out jagged where the renderer has no
+        // smoothing for paths (the emulator's software GL).
+        fun bar(x1: Float, y1: Float, x2: Float, y2: Float) {
+            c.save(); c.rotate(Math.toDegrees(atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat(), x1, y1)
+            c.drawRoundRect(x1 - 1.3f, y1 - 1.3f, x1 + hypot(x2 - x1, y2 - y1) + 1.3f, y1 + 1.3f, 1.3f, 1.3f, p)
+            c.restore()
+        }
+        fun strokes() {
+            bar(px, py, ax, ay); bar(px, py, px + bl * cos(b).toFloat(), py + bl * sin(b).toFloat())
+            bar((px + ax) / 2, (py + ay) / 2, (px + ax) / 2 + mix(0f, 6.8f, m), (py + ay) / 2)
+            bar(mix(14.9f, 12.2f, m), mix(10.4f, 9.5f, m), mix(17.3f, 20.6f, m), mix(7.4f, 9.5f, m))
+        }
+        if (closed > 0) { p.xfermode = cutMode; strokes() }   // cut out of what is left of the disc
+        p.xfermode = null
+        if (hole > 0) {   // and drawn inside the hole
+            if (closed > 0) c.clipPath(languagePath.apply { rewind(); addCircle(16f, 16f, hole, Path.Direction.CW) })
+            strokes()
+        }
+        c.restoreToCount(layer)
+    }
+
     private fun drawLabel(c: Canvas, k: Key, tint: Int) {
+        if (k.kind == KeyKind.Language) {
+            val to = if (languageShort == "VI") 0f else 1f
+            if (!languageChange.isRunning) return drawLanguage(c, k.frame.centerX(), k.frame.centerY(), to, tint)
+            val time = (languageChange.currentPlayTime.toFloat() / languageChange.duration).coerceIn(0f, 1f)
+            val glow = sin(Math.PI * time.pow(0.4f)).toFloat()   // the accent, strongest early, while the strokes swing
+            return drawLanguage(c, k.frame.centerX(), k.frame.centerY(), 1 - to + (2 * to - 1) * languageChange.animatedFraction,
+                androidx.core.graphics.ColorUtils.blendARGB(tint, colors.accent, glow))
+        }
         var (t, ic) = label(k.kind)
         if (cursorMode && k.kind is KeyKind.Char) t = ""   // the system keyboard blanks the keys in cursor mode
         if (ic != null) {
             val dr = icon(ic)
             val sz = when {
-                k.kind == KeyKind.Language -> dr.intrinsicWidth
                 isTool(k.kind) || k.kind == KeyKind.Tools -> (19 * d * 1.1f).toInt()
                 else -> (19 * d * 1.25f).toInt()
             }
             val cx = k.frame.centerX().toInt(); val cy = k.frame.centerY().toInt()
             dr.setBounds(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2)
-            if (k.kind == KeyKind.Language && languageChange.isRunning) {
-                val progress = languageChange.animatedFraction
-                dr.setTint(androidx.core.graphics.ColorUtils.blendARGB(colors.accent, tint, progress))
-                c.save()
-                c.translate(0f, (if (languageShort == "VI") -6 else 6) * d * (1 - progress))
-                dr.draw(c)
-                c.restore()
-            } else {
-                dr.setTint(tint)
-                dr.draw(c)
-            }
+            dr.setTint(tint)
+            dr.draw(c)
             return
         }
         if (t.isNullOrEmpty()) return
