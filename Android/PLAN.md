@@ -40,7 +40,7 @@ The original keyboard has none of this. It is for people who expect Gboard's too
 
 | Area | Android |
 |---|---|
-| Top bar | always there, one row: VI/EN in the corner, then the words while typing, else the tools (a chip with the newest copy for 2 minutes, clipboard, emoji, globe). The grid at the end of the words brings the tools back until the next key |
+| Top bar | always there, one row: VI/EN in the corner, then the words while typing, else the tools (a chip with the newest copy for 2 minutes, clipboard, emoji, globe). The grid at the end of the words brings the tools back until the next key. The tools are plain icons (betty2310): no shape at rest, a highlight like a key while pressed, and the whole width between them takes the tap. The chips, the panels' tabs and the emoji search field have the keys' corners |
 | Bottom row | 123 `,` space `.` return; email fields `@` instead of `,`, web fields `/`. Hold `.` for `? ! …`, hold `,` for `; :`. VI/EN goes back to the bottom row only under the emoji search |
 | Clipboard history | `ClipboardHistory.kt` + `ClipboardView.kt`: every text copied while Vikey is the keyboard, newest first, no time limit; over 10 MB (UTF-8) the oldest unpinned copies go first. Kept in `filesDir/clipboard-history.bin` (written through a temp file on its own thread); copies Android marks sensitive are skipped. Tap pastes, long press pins or deletes. No new permission |
 | Theme | `KeyboardColors.kt` has every colour (debug hook: `--ei theme 0…3`). The input window draws edge to edge with the same colour under the navigation bar, so the bar below the keys matches |

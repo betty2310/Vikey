@@ -468,7 +468,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             .setSubtitleStyle(androidx.autofill.inline.common.TextViewStyle.Builder().setTextColor(colors.chipSecondary ?: colors.secondary).setTextSize(12f).build())
             .build()
         val styles = androidx.autofill.inline.UiVersions.newStylesBuilder().addStyle(style).build()
-        val h = (KeyboardView.PILL_H * d).toInt()
+        val h = (KeyboardView.ITEM_H * d).toInt()
         val spec = android.widget.inline.InlinePresentationSpec.Builder(android.util.Size((40 * d).toInt(), h), android.util.Size((280 * d).toInt(), h))
             .setStyle(styles).build()
         return android.view.inputmethod.InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(6).build()
@@ -501,7 +501,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val chips = autofillChips ?: return
         chips.removeAllViews()
         // keep the width Android measured for the chip: it is a surface, so WRAP_CONTENT here would make it 0 wide
-        for (v in views) chips.addView(v, android.widget.LinearLayout.LayoutParams(v.layoutParams?.width ?: android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (KeyboardView.PILL_H * d).toInt()).apply { marginEnd = (6 * d).toInt() })
+        for (v in views) chips.addView(v, android.widget.LinearLayout.LayoutParams(v.layoutParams?.width ?: android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (KeyboardView.ITEM_H * d).toInt()).apply { marginEnd = (6 * d).toInt() })
         keyboard.autofillShown = views.isNotEmpty()
         syncAutofill()
     }
@@ -514,7 +514,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val shown = a != null && keyboard.autofillShown && keyboard.visibility == View.VISIBLE
         row.visibility = if (shown) View.VISIBLE else View.GONE
         if (a == null || !shown) return
-        val h = (KeyboardView.PILL_H * resources.displayMetrics.density).toInt()
+        val h = (KeyboardView.ITEM_H * resources.displayMetrics.density).toInt()
         row.layoutParams = android.widget.FrameLayout.LayoutParams(a.width().toInt(), h).apply { leftMargin = a.left.toInt(); topMargin = (a.centerY() - h / 2f).toInt() }
         row.bringToFront()
     }
@@ -1587,21 +1587,18 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 }
 
 /** The keyboard window's background: the rim to the screen's edges (under the navigation bar too), and the rounded
- *  panel the keys sit on, above the navigation bar. Its bottom corners are concentric with the keys, its top ones
- *  with the top bar's pills. */
+ *  panel the keys sit on, above the navigation bar. Its corners are concentric with the keys. */
 internal class KeyboardSurface(private val keyboard: KeyboardView) : android.graphics.drawable.Drawable() {
     var rim = 0; var panel = 0; var bottomInset = 0
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val path = android.graphics.Path()
     private val r = android.graphics.RectF()
 
     override fun draw(c: android.graphics.Canvas) {
         val d = keyboard.resources.displayMetrics.density; val p = KeyboardView.panelInset * d; val b = bounds
         paint.color = rim; c.drawRect(b, paint)
         r.set(b.left + p, b.top + p, b.right - p, b.bottom - bottomInset - p)
-        val top = keyboard.panelTopRadius * d; val bottom = (KeyboardView.KEY_R + KeyboardView.keyMargin - KeyboardView.panelInset) * d
-        path.reset(); path.addRoundRect(r, floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom), android.graphics.Path.Direction.CW)
-        paint.color = panel; c.drawPath(path, paint)
+        val radius = (KeyboardView.KEY_R + KeyboardView.keyMargin - KeyboardView.panelInset) * d
+        paint.color = panel; c.drawRoundRect(r, radius, radius, paint)
     }
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(filter: android.graphics.ColorFilter?) {}

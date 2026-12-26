@@ -164,9 +164,12 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
         // measured at 402 and 440 dp; in between, interpolated; wider windows (landscape, tablets) keep the 440 numbers
         val Wl = W.coerceIn(402f, 440f)
         fun lerp(at402: Float, at440: Float) = at402 + (Wl - 402) * (at440 - at402) / 38
-        val fieldH = 40f; val backW = 44f; val inner = 12f
-        backRect.set(2 * d, 9.33f * d, (2 + backW) * d, (9.33f + fieldH) * d)                       // ‹ in the corner, the field after it
-        fieldRect.set((backW + 2) * d, 9.33f * d, (W - 10) * d, (9.33f + fieldH) * d)               // 10 from the right, 9.33 from the top
+        val inner = 12f
+        // ‹ and the field take the top bar's place. The search covers the whole window, the grid only the panel (VikeyIME.insidePanel)
+        val inset = if (searching) 0f else KeyboardView.panelInset
+        val side = KeyboardView.keyMargin - inset; val top = KeyboardView.itemTop - inset
+        backRect.set(side * d, top * d, (side + KeyboardView.TOOL_W) * d, (top + KeyboardView.ITEM_H) * d)
+        fieldRect.set(backRect.right + 6 * d, backRect.top, (W - side) * d, backRect.bottom)
         val alignX = fieldRect.left + inner * d                                                     // the magnifier's left edge
         cells.clear(); titles.clear(); catRects.clear()
         if (searching) {
@@ -239,11 +242,12 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val W = width.toFloat()
-        // ‹ and the search field: soft glass, not a grey box; concentric with the keyboard's corner
-        drawIcon(c, R.drawable.ic_chevron_left, backRect.centerX(), backRect.centerY(), 26f,
-            if (pressedButton == 1) secondary else colors.emojiBack ?: fg)
+        // ‹ like the top bar's icons, and the search field: soft glass, not a grey box
+        val radius = KeyboardView.KEY_R * d
+        if (pressedButton == 1) { fill.color = colors.pressedTool; c.drawRoundRect(backRect, radius, radius, fill) }
+        drawIcon(c, R.drawable.ic_chevron_left, backRect.centerX(), backRect.centerY(), 22f, colors.onTool)
         fill.color = colors.field
-        c.drawRoundRect(fieldRect, 16.67f * d, 16.67f * d, fill)
+        c.drawRoundRect(fieldRect, radius, radius, fill)
         drawIcon(c, R.drawable.ic_search, fieldRect.left + 12 * d + 9 * d, fieldRect.centerY(), 18f, secondary)
         text.typeface = Typeface.DEFAULT; text.textSize = 17 * d; text.textAlign = Paint.Align.LEFT
         val empty = queryShown.isEmpty()
@@ -330,7 +334,8 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     private fun buttonAt(x: Float, y: Float): Int {
         tmp.set(backRect); tmp.inset(0f, -4 * d)
         if (tmp.contains(x, y)) return 1
-        if (fieldRect.contains(x, y)) return 2
+        tmp.set(fieldRect); tmp.inset(0f, -4 * d)
+        if (tmp.contains(x, y)) return 2
         // the system's grid (measured) lets the last row's cells reach a few dp into the bar's box, above its icons: the
         // bar takes touches from its icons' top (or the grid's end, if higher), the grid above that
         if (searching || !barRect.contains(x, y) || y < gridSplit) return 0

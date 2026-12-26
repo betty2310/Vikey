@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -42,6 +43,7 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
     companion object {
         /** Cards drawn at most: the history can hold many thousand small copies. */
         const val SHOWN = 200
+        private const val HEADER_H = 48f
         /** Thumbnails, decoded off the main thread and kept for the next opening (about 12 MB at most). */
         private val thumbs = object : android.util.LruCache<String, android.graphics.Bitmap>(12 * 1024 * 1024) {
             override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
@@ -83,25 +85,30 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
 
     init {
         orientation = VERTICAL
-        val header = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding((6 * d).toInt(), 0, (12 * d).toInt(), 0) }
+        val header = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // the header takes the top bar's place: the padding centres its row where the bar's icons are
+        val side = KeyboardView.keyMargin - KeyboardView.panelInset; val itemH = Math.round(KeyboardView.ITEM_H * d)
+        val top = 2 * (KeyboardView.itemTop - KeyboardView.panelInset + KeyboardView.ITEM_H / 2) - HEADER_H
+        header.setPadding(Math.round(side * d), Math.round(maxOf(0f, top) * d), Math.round((side + 4) * d), 0)
         back.setImageResource(R.drawable.ic_chevron_left)
-        back.setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
+        back.setPadding(0, (7 * d).toInt(), 0, (7 * d).toInt())
         back.setOnClickListener { listener?.clipClose() }
         for ((t, which) in listOf(phrasesTab to Tab.PHRASES, clipTab to Tab.CLIPBOARD)) {
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); t.gravity = Gravity.CENTER
-            t.setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
+            t.setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
             t.setOnClickListener { tab = which }
         }
-        usage.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); usage.gravity = Gravity.END; usage.maxLines = 2   // text, then images
+        usage.gravity = Gravity.END or Gravity.CENTER_VERTICAL; usage.maxLines = 2   // text, then images: smaller where they would not fit beside the tabs
+        val most = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics).toInt()
+        usage.setAutoSizeTextTypeUniformWithConfiguration((8 * d).toInt(), most, 1, TypedValue.COMPLEX_UNIT_PX)
         newPhrase.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); newPhrase.typeface = Typeface.DEFAULT_BOLD
         newPhrase.setPadding((8 * d).toInt(), (8 * d).toInt(), 0, (8 * d).toInt()); newPhrase.setOnClickListener { listener?.phraseNew() }
-        header.addView(back, LayoutParams((40 * d).toInt(), (40 * d).toInt()))
-        header.addView(phrasesTab)
-        header.addView(clipTab, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = (2 * d).toInt() })
-        header.addView(View(ctx), LayoutParams(0, 1, 1f))
-        header.addView(usage)
+        header.addView(back, LayoutParams((KeyboardView.TOOL_W * d).toInt(), itemH))
+        header.addView(phrasesTab, LayoutParams(LayoutParams.WRAP_CONTENT, itemH).apply { marginStart = (6 * d).toInt() })
+        header.addView(clipTab, LayoutParams(LayoutParams.WRAP_CONTENT, itemH).apply { marginStart = (2 * d).toInt() })
+        header.addView(usage, LayoutParams(0, itemH, 1f).apply { marginStart = (6 * d).toInt() })
         header.addView(newPhrase)
-        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, (48 * d).toInt()))
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, (HEADER_H * d).toInt()))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         list.setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (6 * d).toInt())
     }
@@ -130,14 +137,15 @@ class ClipboardView(ctx: Context, private val str: (Int) -> String) : LinearLayo
             val on = tab == which
             t.text = str(if (which == Tab.PHRASES) R.string.phrases_title else R.string.clip_title)
             t.setTextColor(if (on) colors.onSelected else secondary); t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            t.background = if (on) rounded(colors.selected, 16f) else null
+            t.background = if (on) rounded(colors.selected, KeyboardView.KEY_R) else null
         }
         usage.setTextColor(secondary)
         newPhrase.setTextColor(brand); newPhrase.text = str(R.string.phrases_new_short)
         newPhrase.visibility = if (tab == Tab.PHRASES) View.VISIBLE else View.GONE
         usage.text = if (tab != Tab.CLIPBOARD) "" else str(R.string.clip_usage).format(shown.size, size(bytes), "%.0f MB".format(ClipboardHistory.MAX_BYTES / 1048576.0)) +
             (if (images.isEmpty()) "" else "\n" + str(if (images.size == 1) R.string.clip_image_usage_one else R.string.clip_image_usage).format(images.size, size(images.sumOf { it.bytes }), "%.0f MB".format(ClipboardImages.MAX_BYTES / 1048576.0)))
-        back.setColorFilter(fg)
+        back.setColorFilter(colors.onTool)
+        back.background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_pressed), rounded(colors.pressedTool, KeyboardView.KEY_R)) }
         list.removeAllViews(); imageCardViews.clear()
         if (tab == Tab.PHRASES) {
             if (phrases.isEmpty()) { empty(R.string.phrases_empty); return }

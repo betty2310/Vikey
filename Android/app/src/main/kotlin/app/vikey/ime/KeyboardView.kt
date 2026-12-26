@@ -130,7 +130,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     companion object {
         const val BAR_H = 44f
-        const val PILL_H = 38f
+        /** What sits in the top bar (dp): chips, the highlight behind a pressed icon, and the panels' headers, which take the
+         *  bar's place. They have the keys' corners; the icons have no shape of their own (betty2310). */
+        const val ITEM_H = 36f
+        val itemTop get() = keyMargin + 1
+        /** The highlight behind a pressed icon, about as wide as Shift (dp). */
+        const val TOOL_W = 44f
         /** Experimental (Settings.FLOATING_PANEL, off by default): the keys sit on a rounded panel 8 dp inside the
          *  window's edges, with a darker rim around it, like Raycast's keyboard (betty2310). VikeyIME draws both
          *  (KeyboardSurface) under the keys and the panels. */
@@ -267,7 +272,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         touchKey = null; popupKey = null; alternatesFor = null
         layoutKeys()
         invalidate()
-        (parent as? View)?.invalidate()   // the window's panel rounds its top corners after the top bar (none on the number pad)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys() }
@@ -338,13 +342,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
         // The paste chip gets two shares. The grid only appears with suggestions.
         val tops = topKinds()
         if (tops.isNotEmpty()) {
-            val y = dh + side
+            val y = dh + itemTop
             val shares = tops.sumOf { k -> if (k == KeyKind.Paste) 2.0 else if (isTool(k)) 1.0 else 0.0 }.toFloat()
             val unit = (W - 2 * side - (tops.count { isTool(it) } - 1) * gap) / shares
             var x = side
             for (k in tops) when {
-                k == KeyKind.Tools -> frames.add(RectF(W - side - GRID_W, y, W - side, y + PILL_H))
-                else -> { val w = unit * (if (k == KeyKind.Paste) 2 else 1); frames.add(RectF(x, y, x + w, y + PILL_H)); x += w + gap }
+                k == KeyKind.Tools -> frames.add(RectF(W - side - GRID_W, y, W - side, y + ITEM_H))
+                else -> { val w = unit * (if (k == KeyKind.Paste) 2 else 1); frames.add(RectF(x, y, x + w, y + ITEM_H)); x += w + gap }
             }
         }
         letterKeys.clear()
@@ -369,7 +373,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** Full strip except for the grid while words show (px). */
     private fun barRect(): RectF {
         val dh = diagH(compact); val side = keyMargin
-        val barY = dh + side + PILL_H / 2 - (BAR_H - 4) / 2
+        val barY = dh + itemTop + ITEM_H / 2 - (BAR_H - 4) / 2
         val right = side + (if (gridShown) GRID_W + 4 else 0f)
         return RectF(side * d, barY * d, width - right * d, (barY + BAR_H - 4) * d)
     }
@@ -393,10 +397,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** What the keys sit on: the panel, or the darker rim around the floating panel. The same colour is drawn
      *  under the system navigation bar (VikeyIME draws edge to edge), so the keyboard and the bar below it are one surface. */
     val background get() = if (panelOn) colors.rim else panel
-    /** One colour, darker than every key and pill on it. */
+    /** One colour, darker than every key on it. */
     val panel get() = colors.panel
-    /** The panel's top corners: concentric with the top bar's pills, or with the keys when there is no top bar (dp). */
-    val panelTopRadius get() = (if (barVisible) PILL_H / 2 else KEY_R) + keyMargin - panelInset
     /** The background is see-through over a blur of the app behind (VikeyIME turns it on where Android blurs behind
      *  windows: Android 12 and later, not in power saving), like Raycast's keyboard (betty2310). */
     var frosted = false
@@ -418,22 +420,25 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val r = KEY_R * d
         for (k in keys) {
             if (hidden(k)) continue
-            val top = isTool(k.kind) || k.kind == KeyKind.Tools
+            if (k.kind != KeyKind.Paste && (isTool(k.kind) || k.kind == KeyKind.Tools)) {   // only an icon: the whole key takes the tap
+                if (k.pressed) {
+                    tmp.set(k.frame); tmp.inset(max(0f, (tmp.width() - TOOL_W * d) / 2), 0f)
+                    fill.color = colors.pressedTool; c.drawRoundRect(tmp, r, r, fill)
+                }
+                drawLabel(c, k, colors.onTool)
+                continue
+            }
             var (bg, tint) = when {
-                k.kind == KeyKind.Tools -> Color.TRANSPARENT to fg
-                k.kind == KeyKind.Paste -> colors.key to fg
-                top -> colors.tool to colors.onTool
                 k.kind == KeyKind.Return && returnIsDone -> colors.done to colors.onFill
                 k.kind == KeyKind.Return && returnIsBlue -> colors.fill to colors.onFill
                 k.kind == KeyKind.Return -> colors.enter to colors.onEnter
                 isFunction(k) -> colors.function to colors.onFunction
                 else -> colors.key to fg
             }
-            if (cursorMode && !top) bg = colors.cursorKey
-            if (k.pressed) bg = colors.pressed(if (bg == Color.TRANSPARENT) panel else bg, tint)
+            if (cursorMode && k.kind != KeyKind.Paste) bg = colors.cursorKey
+            if (k.pressed) bg = colors.pressed(bg, tint)
             if (k.kind == KeyKind.Language) tint = colors.language
-            val rr = if (top) k.frame.height() / 2 else r   // the top bar's tools are pills
-            if (bg != Color.TRANSPARENT) drawKeyFill(c, k.frame, rr, bg)
+            drawKeyFill(c, k.frame, r, bg)
             drawLabel(c, k, tint)
         }
         popupKey?.let { drawPopup(c, it) }
@@ -442,20 +447,20 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     /** The keys around the letters: shift, delete, 123, the language, and the comma or point beside the space bar. */
     private fun isFunction(k: Key) = when (k.kind) {
-        KeyKind.Space -> false
+        KeyKind.Space, KeyKind.Paste -> false
         is KeyKind.Char -> layer != Layer.NUMPAD && besideSpace(k)
         else -> true
     }
     private fun besideSpace(k: Key) = k.frame.top >= (keys.firstOrNull { it.kind == KeyKind.Space }?.frame?.top ?: Float.MAX_VALUE)
 
-    /** A key or pill: its fill over a soft shadow, and in dark mode a hairline of light along the top edge, so it
+    /** A key or chip: its fill over a soft shadow, and in dark mode a hairline of light along the top edge, so it
      *  stands a little off the panel without blur (the reference). */
     private fun drawKeyFill(c: Canvas, frame: RectF, rr: Float, bg: Int) {
         fill.color = bg
         fill.setShadowLayer(1.5f * d, 0f, d, if (dark) Color.argb(85, 0, 0, 0) else Color.argb(52, 0, 0, 0))
         c.drawRoundRect(frame, rr, rr, fill); fill.clearShadowLayer()
         if (!dark) return
-        fill.color = Color.argb(20, 255, 255, 255); tmp.set(frame); tmp.offset(0f, -0.5f * d); c.drawRoundRect(tmp, rr, rr, fill)
+        fill.color = Color.argb(20, 255, 255, 255); c.drawRoundRect(frame.left, frame.top - 0.5f * d, frame.right, frame.bottom - 0.5f * d, rr, rr, fill)
         fill.color = bg; c.drawRoundRect(frame, rr, rr, fill)
     }
 
@@ -530,7 +535,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (ic != null) {
             val dr = icon(ic)
             val sz = when {
-                isTool(k.kind) || k.kind == KeyKind.Tools -> (19 * d * 1.1f).toInt()
+                isTool(k.kind) || k.kind == KeyKind.Tools -> (19 * d * 1.2f).toInt()
                 else -> (19 * d * 1.25f).toInt()
             }
             val cx = k.frame.centerX().toInt(); val cy = k.frame.centerY().toInt()
@@ -570,9 +575,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val items = suggestions
         for (i in 0 until n) {
             val it = items.getOrNull(i) ?: continue
-            tmp.set(cellX(i) + 2 * d, b.top + 2 * d, cellX(i + 1) - 2 * d, b.bottom - 2 * d)
+            // the outer cells end where the keys do
+            tmp.set(cellX(i) + (if (i == 0) 0f else 3 * d), b.top + 2 * d, cellX(i + 1) - (if (i == n - 1) 0f else 3 * d), b.bottom - 2 * d)
             if (it.kind == Suggestion.Kind.PHRASE || it.answer != null) { drawChip(c, it); continue }
-            if (it.highlighted) { fill.color = colors.key; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
+            if (it.highlighted) drawKeyFill(c, tmp, KEY_R * d, colors.key)
             text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
             var s = if (it.quoted) "“${it.text}”" else it.text
             while (text.measureText(s) > tmp.width() - 8 * d && s.length > 3) s = s.substring(0, s.length / 2 - 1) + "…" + s.substring(s.length / 2 + 1)
@@ -588,8 +594,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     /** Outlined chips need a tap, unlike the highlighted correction accepted with Space. */
     private fun drawChip(c: Canvas, item: Suggestion) {
-        tmp.inset(0f, 1 * d)
-        val r = tmp.height() / 2
+        tmp.inset(0.75f * d, 0.75f * d)   // half the outline
+        val r = (KEY_R - 0.75f) * d
         fill.color = colors.raised; c.drawRoundRect(tmp, r, r, fill)
         fill.style = Paint.Style.STROKE; fill.strokeWidth = 1.5f * d; fill.color = colors.accent
         c.drawRoundRect(tmp, r, r, fill); fill.style = Paint.Style.FILL
