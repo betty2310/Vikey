@@ -25,15 +25,18 @@ def layout(bar_on=True, globe=True):
     rows["\x10shift"] = pt(side + fn / 2, 2); rows["\b"] = pt(Wd - side - fn / 2, 2)
     x0 = side + (key + gap) * 1.5
     for i, c in enumerate("zxcvbnm"): rows[c] = pt(x0 + i * (key + gap) + key / 2, 2)
-    # 123, VI/EN, comma, space, Return. A literal dot uses the 123 layer.
-    rows["\x10layer"] = pt(side + fn / 2, 3)
-    rows["\x01"] = pt(side + fn + gap + fn / 2, 3)
-    rows[","] = pt(side + 2 * (fn + gap) + key / 2, 3)
-    rows[" "] = pt((Wd + key + gap) / 2, 3)
-    rows["\n"] = pt(Wd - side - fn - gap / 2, 3)
+    # 123, comma, space, point, Return: 123 and Return are as wide, so the space bar is centred
+    wide = 1.5 * (key + gap)
+    rows["\x10layer"] = pt(side + wide / 2, 3)
+    rows[","] = pt(side + wide + gap + key / 2, 3)
+    rows[" "] = pt(Wd / 2, 3)
+    rows["."] = pt(Wd - side - wide - gap - key / 2, 3)
+    rows["\n"] = pt(Wd - side - wide / 2, 3)
     tools = ["\x10clipboard", "\x10phrases", "\x10emoji"] + (["\x10globe"] if globe else [])
-    tx = side; n = len(tools); tw = (Wd - side - tx - (n - 1) * gap) / n
-    for i, name in enumerate(tools): rows[name] = ((tx + i * (tw + gap) + tw / 2) * d, (side + 19) * d)
+    # the top bar: VI/EN in the left corner, then the tools at even steps up to the right corner (44 wide each)
+    first = side + 22; step = (Wd - 2 * first) / len(tools)
+    rows["\x01"] = (first * d, (side + 19) * d)
+    for i, name in enumerate(tools): rows[name] = ((first + (i + 1) * step) * d, (side + 19) * d)
     # number layer: row0 digits, row2 .,?!' five wide keys between the function keys
     for i, c in enumerate("1234567890"): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("-/:;()$&@\""): rows["#" + c] = pt(side + i * (key + gap) + key / 2, 1)
@@ -42,7 +45,7 @@ def layout(bar_on=True, globe=True):
     rows["\x10sym"] = pt(side + fn / 2, 2)   # #+= on the numbers layer (123 on the symbols layer)
     for i, c in enumerate("[]{}#%^*+="): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("_\\|~<>€£¥•"): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 1)
-    bx = side; bw = (Wd - side - 44 - bx) / 3; by = side + 19   # the grid (40 + 4) sits right of the words
+    bx = side + 48; bw = (Wd - 2 * bx) / 3; by = side + 19   # the words, between VI/EN and the grid (44 + 4 each)
     for i in range(3): rows["\x10cell%d" % i] = ((bx + bw * (i + 0.5)) * d, by * d)
     return rows
 # long-press alternates (KeyboardView.alternateTable): accented letter -> (base key, index)

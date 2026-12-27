@@ -44,8 +44,9 @@ CASES = [  # name, language (0 EN / 1 VI), autocap, steps (text to type, or a ta
     ("lets_lower",      0, False, ["she lets "], "she lets "),
     ("wont",            0, False, ["wont "], "won't "),
     ("cap_after_quote", 0, True,  ['go." then '], 'Go." Then '),
-    ("cap_after_dot_123", 0, True, ["ok. build "], "Ok. Build "),            # the . from the 123 page, then space on 123: ABC with the capital
-    ("cap_after_dot_123_vi", 1, True, ["ok. build "], "Ok. Build "),
+    ("cap_after_mark_123", 0, True, ["ok? build "], "Ok? Build "),           # the ? from the 123 page, then space on 123: ABC with the capital
+    ("cap_after_mark_123_vi", 1, True, ["ok? build "], "Ok? Build "),
+    ("cap_after_dot",   0, True,  ["ok. build "], "Ok. Build "),              # the . beside Return
     ("return_123_capital", 0, True, ["hi1\nnext"], "Hi1\nNext"),              # Return on 123: a new line on ABC, with its capital
     ("shortcut",        0, False, ["omw "], "On my way! "),
     ("shortcut_undo",   0, False, ["omw \b"], "omw"),

@@ -779,23 +779,23 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         clipView?.colors = keyboard.colors
         emojiView?.setBackgroundColor(android.graphics.Color.TRANSPARENT)   // the window draws the surface under the panels
         keyboard.languageShort = if (driver.sentenceLanguage == 1) "VI" else "EN"
-        val (title, blue) = returnTitle()
-        keyboard.returnTitle = title; keyboard.returnIsBlue = blue
+        val (icon, blue) = returnAction()
+        keyboard.returnIcon = icon; keyboard.returnIsBlue = blue
         emojiView?.colors = keyboard.colors
         if (emojiView?.searching == true) updateEmojiQuery()   // VI/EN changes how the query reads
     }
 
     private val hasEnterAction get() = imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0
             && (imeOptions and EditorInfo.IME_MASK_ACTION).let { it != EditorInfo.IME_ACTION_NONE && it != EditorInfo.IME_ACTION_UNSPECIFIED }
-    private fun returnTitle(): Pair<String?, Boolean> {
-        if (!hasEnterAction) return null to false
+    private fun returnAction(): Pair<Int, Boolean> {
+        if (!hasEnterAction) return R.drawable.ic_return to false
         return when (imeOptions and EditorInfo.IME_MASK_ACTION) {
-            EditorInfo.IME_ACTION_GO -> str(R.string.ret_go) to true
-            EditorInfo.IME_ACTION_SEARCH -> str(R.string.ret_search) to true
-            EditorInfo.IME_ACTION_SEND -> str(R.string.ret_send) to true
-            EditorInfo.IME_ACTION_DONE -> str(R.string.ret_done) to true
-            EditorInfo.IME_ACTION_NEXT -> str(R.string.ret_next) to false
-            else -> null to false
+            EditorInfo.IME_ACTION_GO -> R.drawable.ic_go to true
+            EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search to true
+            EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send to true
+            EditorInfo.IME_ACTION_DONE -> R.drawable.ic_check to true
+            EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_next to false
+            else -> R.drawable.ic_return to false
         }
     }
 

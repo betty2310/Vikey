@@ -4,11 +4,6 @@
     <string name="ime_name">Vikey</string>
     <string name="subtype_vi">Vietnamese (Vikey)</string>
     <string name="diag_hint">Type to see diagnostics</string>
-    <string name="ret_go">go</string>
-    <string name="ret_search">search</string>
-    <string name="ret_send">send</string>
-    <string name="ret_done">done</string>
-    <string name="ret_next">next</string>
     <string name="clip_title">Clipboard</string>
     <string name="clip_usage">%1$d · %2$s of %3$s</string>
     <string name="clip_empty">Text and images you copy show here. Text stays until it passes 10 MB, images until they pass 30 MB.</string>

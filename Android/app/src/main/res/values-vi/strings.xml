@@ -2,11 +2,6 @@
     <string name="lang_code">vi</string>
     <string name="subtype_vi">Tiếng Việt (Vikey)</string>
     <string name="diag_hint">Gõ để xem thông số</string>
-    <string name="ret_go">Đi</string>
-    <string name="ret_search">Tìm</string>
-    <string name="ret_send">Gửi</string>
-    <string name="ret_done">Xong</string>
-    <string name="ret_next">Tiếp</string>
     <string name="clip_title">Bộ nhớ tạm</string>
     <string name="clip_usage">%1$d · %2$s / %3$s</string>
     <string name="clip_empty">Chữ và ảnh bạn sao chép sẽ hiện ở đây. Chữ được giữ đến khi vượt 10 MB, ảnh đến khi vượt 30 MB.</string>
