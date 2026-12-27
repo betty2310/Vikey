@@ -496,12 +496,18 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             r.isHorizontalScrollBarEnabled = false
             val chips = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
             r.addView(chips); autofillChips = chips
+            // Each chip is a surface of its own over the window, so the row does not clip it: a swiped chip covered VI/EN
+            // and took its taps. The chip clips its surface itself.
+            fun clip() { for (i in 0 until chips.childCount) chips.getChildAt(i).let { c -> val left = r.scrollX - c.left; c.clipBounds = android.graphics.Rect(left, 0, left + r.width, c.height) } }
+            r.setOnScrollChangeListener { _, _, _, _, _ -> clip() }
+            r.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clip() }
             root.addView(r); autofillRow = r
         }
         val chips = autofillChips ?: return
         chips.removeAllViews()
         // keep the width Android measured for the chip: it is a surface, so WRAP_CONTENT here would make it 0 wide
         for (v in views) chips.addView(v, android.widget.LinearLayout.LayoutParams(v.layoutParams?.width ?: android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (KeyboardView.ITEM_H * d).toInt()).apply { marginEnd = (6 * d).toInt() })
+        row.scrollTo(0, 0)   // another form's chips start at the first one
         keyboard.autofillShown = views.isNotEmpty()
         syncAutofill()
     }
