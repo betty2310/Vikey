@@ -498,7 +498,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
         val m = max(0f, (m0 - 0.12f) / 0.88f)
         val closed = 1 - (m0 / 0.3f).coerceIn(0f, 1f)
-        val hole = 7.4f * (1 - closed * closed)
+        val hole = if (closed == 1f) 0f else 7.4f - 1.6f * closed * closed   // never smaller than the letter: it would cut through its strokes
         val px = mix(12f, 9.3f, m); val py = 16.2f   // where the two arms meet
         val a = Math.toRadians(mix(-115.5f, -90f, m).toDouble()); val al = mix(9.3f, 8.4f, m)
         val b = Math.toRadians(mix(-64.5f, 0f, m).toDouble()); val bl = mix(9.3f, 5.6f, m)
@@ -841,6 +841,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val k = current.kind
         if (k == KeyKind.Backspace || k == KeyKind.Shift) return
         if (!slideFromLayer && hypot(x - touchStartX, y - touchStartY) <= 14 * d) return   // a tap wobbles
+        if (inBar(k)) {   // a swipe off a top bar icon does nothing, like one off a word
+            tmp.set(current.frame); tmp.inset(-8 * d, -8 * d)
+            if (!tmp.contains(x, y)) { release(current); reset() }
+            return
+        }
         val c = capAt(x, y) ?: return
         if (c === current) return
         tmp.set(c.frame); tmp.inset(2 * d, 2 * d)
