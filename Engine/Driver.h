@@ -64,6 +64,8 @@ public:
     static constexpr size_t FOLLOWS = 200;
     /** The typing stopped for a moment: decides the word being typed as if a space had come (a message's last word gets none). */
     VKEdit pause();
+    /** Delete is held: it only deletes, and doesn't put back the word that auto switch has just changed. */
+    void dropUndo() { undoActive = false; }
     /** The language of the sentence. A single word may be typed in the other one (language()). */
     int sentenceLanguage() const { return home < 0 ? vLanguage : home; }
     /** The language to go on in after this text (a word that wasn't typed was added). */

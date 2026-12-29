@@ -1,19 +1,20 @@
 // Backspace-undo then typing on (D32): the word put back is the current word again.
 // Also: a switch or a click starts fresh, Backspace doesn't reopen a word typed before it.
-// usage: undo_test   (exit 1 on a failure)   keys: '<' Backspace, '|' VI/EN switch, '!' click (Mac, Windows, Linux), '\n' Enter
+// usage: undo_test   (exit 1 on a failure)   keys: '<' Backspace, '^' Backspace held (it only deletes), '|' VI/EN switch, '!' click (Mac, Windows, Linux), '\n' Enter
 #include "Driver.h"
 #include <cstdio>
 #include <string>
 int vLanguage = 1, vSwitchKeyStatus = 0, vCheckSpelling = 1, vUseModernOrthography = 1, vRestoreIfWrongSpelling = 1,
     vFixRecommendBrowser = 1, vUseSmartSwitchKey = 1, vOtherLanguage = 1, vAutoSwitchByTyping = 1;
 static Uint16 K(char c) { static const Uint16 L[26] = {KEY_A,KEY_B,KEY_C,KEY_D,KEY_E,KEY_F,KEY_G,KEY_H,KEY_I,KEY_J,KEY_K,KEY_L,KEY_M,KEY_N,KEY_O,KEY_P,KEY_Q,KEY_R,KEY_S,KEY_T,KEY_U,KEY_V,KEY_W,KEY_X,KEY_Y,KEY_Z};
-    return c == ' ' ? KEY_SPACE : c == '\n' ? KEY_RETURN : c == '<' ? KEY_DELETE : c == ',' ? KEY_COMMA : c == '.' ? KEY_DOT : L[c - 'a']; }
+    return c == ' ' ? KEY_SPACE : c == '\n' ? KEY_RETURN : c == '<' || c == '^' ? KEY_DELETE : c == ',' ? KEY_COMMA : c == '.' ? KEY_DOT : L[c - 'a']; }
 static std::string type(const char* keys, bool scoreEachKey) {
     VikeyDriver d; vLanguage = 1; d.resetContext(); std::u16string t;
     std::string prefix;
     for (const char* p = keys; *p; p++) {
         if (*p == '|') { d.manualSwitch(0); continue; }
         if (*p == '!') { vKeyHandleEvent(vKeyEvent::Mouse, vKeyEventState::MouseDown, 0); continue; }   //what the desktop apps send on a click
+        if (*p == '^') d.dropUndo();
         const bool shift = *p >= 'A' && *p <= 'Z';
         const char letter = shift ? char(*p + ('a' - 'A')) : *p;
         VKEdit e = d.press(K(letter), shift, 0); for (int i = 0; i < e.deleteCount && !t.empty(); i++) t.pop_back(); t += e.text;
@@ -54,6 +55,7 @@ int main() {
         {"booj source vaay <j ", "bộ source vậy ", "typing on after the space went: the Vietnamese word takes the tone"},
         {"booj source vaay <<", "bộ source vaay", "second Backspace puts the keys back"},
         {"booj source vaay <<j ", "bộ source vậy ", "typing on: the whole word is checked again (Tony 2026-10-29)"},
+        {"booj source vaay <^", "bộ source vâ", "Backspace held after a fix: it deletes the fixed word and doesn't put the keys back first"},
         {"booj source vaay << ", "bộ source vaay ", "the same word again stays as typed"},
         {"booj source vaay <<<", "bộ source vaa", "third Backspace deletes a letter of the typed keys"},
         {"booj source vaay < ", "bộ source vây ", "space again: the fix stays"},

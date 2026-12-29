@@ -29,6 +29,7 @@ object VikeyDriver {
     @JvmStatic external fun setTelexStyle(style: Int)
     @JvmStatic external fun typeChar(h: Long, c: Char, now: Double): String
     @JvmStatic external fun backspace(h: Long, now: Double): String
+    @JvmStatic external fun dropUndo(h: Long)
     @JvmStatic external fun manualSwitch(h: Long, now: Double)
     @JvmStatic external fun resetContext(h: Long)
     @JvmStatic external fun useScorer(h: Long, vi: ByteBuffer?, en: ByteBuffer?, data: ByteBuffer?): Boolean
@@ -75,6 +76,8 @@ class Driver {
         return edit(VikeyDriver.typeChar(h, s[0], now))
     }
     fun backspace(now: Double) = edit(VikeyDriver.backspace(h, now))
+    /** Delete is held: it only deletes, and doesn't put back the word that auto switch has just changed. */
+    fun dropUndo() = VikeyDriver.dropUndo(h)
     fun manualSwitch(now: Double) = VikeyDriver.manualSwitch(h, now)
     fun resetContext() = VikeyDriver.resetContext(h)
 

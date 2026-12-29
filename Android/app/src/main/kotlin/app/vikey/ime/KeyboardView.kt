@@ -23,6 +23,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -40,7 +41,7 @@ sealed class KeyKind {
 
 /** One cell of the suggestion strip: a word for the one being typed, or a next word after a space. */
 data class Suggestion(val text: String, val quoted: Boolean = false, val highlighted: Boolean = false, val kind: Kind = Kind.WORD, val answer: MathAnswer? = null) {
-    enum class Kind { WORD, NEXT, EMAIL, PHRASE }   // EMAIL: a saved address (EmailBook), held to forget it; PHRASE: a quick phrase whose shortcut was typed
+    enum class Kind { WORD, NEXT, EMAIL, PHRASE, UNDO }   // EMAIL: a saved address (EmailBook), held to forget it; PHRASE: a quick phrase whose shortcut was typed; UNDO: what a held Delete took
 }
 
 /**
@@ -58,7 +59,18 @@ class KeyboardView(ctx: Context) : View(ctx) {
     interface Listener {
         fun keyboardDidTap(kind: KeyKind)
         fun keyboardInsertAlternate(text: String)
-        fun keyboardBackspaceRepeat(count: Int)
+        // Delete held (HeldDelete): the press itself came as a tap
+        /** Takes one more letter or word. False when nothing is left. */
+        fun keyboardDeleteRepeat(word: Boolean): Boolean
+        /** Whether whole words can go here (not in a password). */
+        fun keyboardDeletesWords(): Boolean
+        fun keyboardAtLineStart(): Boolean
+        /** The finger slides from here on: how many words it can pick to the left, and bring back to the right. null: no slide here. */
+        fun keyboardDeleteSlideBegan(): Pair<Int, Int>?
+        /** Highlights this many words, or, below 0, brings words back. */
+        fun keyboardDeleteSlide(words: Int)
+        /** The finger lifted: the highlighted words go. Not lifted (the touch was cancelled): they stay. */
+        fun keyboardDeleteEnded(lifted: Boolean)
         /** Whether the cursor moved (it stops at the text's start and end). */
         fun keyboardMoveCursor(by: Int): Boolean
         fun keyboardMoveCursorLine(by: Int): Boolean   // by < 0: up
@@ -214,7 +226,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var slideFromLayer = false
     private val handler = Handler(Looper.getMainLooper())
     private var hold: Runnable? = null
-    private var repeatCount = 0
+    private var deleting = false               // Delete is down
+    private var deleteDown = 0L; private var lettersRepeated = 0; private var wordsRepeated = 0
+    private var linePaused = false             // the hold waits at the start of a line
+    private var wordSlide: WordSlide? = null; private var slideRefused = false
+    private var edgeWay = 0; private var edgeX = 0f   // the edge the finger is at (1 left, -1 right), and how far into it it got
     private var cursorMode = false
     private var cursorAnchorX = 0f; private var cursorAnchorY = 0f
     private var cursorDirX = 0f; private var cursorDirY = 0f   // the finger's recent direction
@@ -587,7 +603,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val it = items.getOrNull(i) ?: continue
             // the outer cells end where the keys do
             tmp.set(cellX(i) + (if (i == 0) 0f else 3 * d), b.top + 2 * d, cellX(i + 1) - (if (i == n - 1) 0f else 3 * d), b.bottom - 2 * d)
-            if (it.kind == Suggestion.Kind.PHRASE || it.answer != null) { drawChip(c, it); continue }
+            if (it.kind == Suggestion.Kind.PHRASE || it.kind == Suggestion.Kind.UNDO || it.answer != null) { drawChip(c, it); continue }
             if (it.highlighted) drawKeyFill(c, tmp, KEY_R * d, colors.key)
             text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
             var s = if (it.quoted) "“${it.text}”" else it.text
@@ -613,8 +629,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         c.drawRoundRect(tmp, r, r, fill); fill.style = Paint.Style.FILL
         val sz = (16 * d).toInt(); val x = (tmp.left + 10 * d).toInt(); val cy = tmp.centerY().toInt()
         val answer = item.answer
-        icon(if (answer == null) R.drawable.ic_phrases else R.drawable.ic_calculate).apply { setTint(colors.accent); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
-        val left = x + sz + 6 * d; val right = tmp.right - 10 * d
+        icon(if (answer != null) R.drawable.ic_calculate else if (item.kind == Suggestion.Kind.UNDO) R.drawable.ic_undo else R.drawable.ic_phrases).apply { setTint(colors.accent); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
+        var left = x + sz + 6 * d; val right = tmp.right - 10 * d
         var maxW = right - left
         if (answer != null && answer.detail.isNotEmpty()) {
             text.color = colors.accent; text.typeface = Typeface.DEFAULT; text.textSize = 13 * d; text.textAlign = Paint.Align.RIGHT
@@ -622,6 +638,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
             maxW -= text.measureText(answer.detail) + 8 * d
         }
         text.color = fg; text.textAlign = Paint.Align.LEFT
+        if (item.kind == Suggestion.Kind.UNDO) {   // "Undo", then what comes back
+            text.typeface = Typeface.DEFAULT_BOLD; text.textSize = 15 * d
+            val undo = context.getString(R.string.undo)
+            c.drawText(undo, left, tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
+            val w = text.measureText(undo) + 8 * d
+            left += w; maxW -= w; text.color = colors.secondary
+        }
         val s = if (answer != null) {
             // Never ellipsize a price: the last digits and the currency matter.
             text.typeface = Typeface.DEFAULT_BOLD; text.textSize = 17 * d
@@ -629,7 +652,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             answer.text
         } else {
             text.typeface = Typeface.DEFAULT; text.textSize = 15 * d
-            var s = PhraseBook.fill(item.text).first.replace(Regex("\\s+"), " ").trim()
+            var s = (if (item.kind == Suggestion.Kind.UNDO) item.text.take(200) else PhraseBook.fill(item.text).first).replace(Regex("\\s+"), " ").trim()
             text.textSize *= (maxW / text.measureText(s)).coerceIn(13f / 15, 1f)   // like a long word
             if (text.measureText(s) > maxW) { while (s.isNotEmpty() && text.measureText("$s…") > maxW) s = s.dropLast(1); s = s.trimEnd() + "…" }
             s
@@ -753,7 +776,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = e.actionIndex
                 if (e.getPointerId(i) == barPointer) barUp(e.getX(i), e.getY(i))
-                else if (e.getPointerId(i) == pointerId) touchKey?.let { finish(it) } ?: run { pointerId = -1 }
+                else if (e.getPointerId(i) == pointerId) touchKey?.let { finish(it) } ?: reset()
             }
             MotionEvent.ACTION_CANCEL -> { touchKey?.let { release(it) }; cancelBar(); reset() }
         }
@@ -789,7 +812,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 if (compactWidth && layer != Layer.NUMPAD) popupKey = k
                 startHold(450) { showAlternates(k) }
             }
-            KeyKind.Backspace -> { listener?.keyboardDidTap(KeyKind.Backspace); repeatCount = 0; startHold(450) { startRepeat() } }
+            KeyKind.Backspace -> {
+                listener?.keyboardDidTap(KeyKind.Backspace)
+                deleting = true; deleteDown = SystemClock.uptimeMillis(); lettersRepeated = 0; wordsRepeated = 0
+                linePaused = false; slideRefused = false; edgeWay = 0
+                startHold(HeldDelete.REPEATS_AFTER) { repeatDelete() }
+            }
             KeyKind.Space -> startHold(400) { enterCursorMode() }
             KeyKind.Shift -> listener?.keyboardDidTap(KeyKind.Shift)
             KeyKind.Globe -> startHold(500) { listener?.keyboardGlobeHold(); touchKey?.let { release(it) }; reset() }
@@ -806,7 +834,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var barPointer = -1; private var barTarget = -1   // the cell touched, or -1
     /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
     private val columns get() = when {
-        suggestions.firstOrNull()?.answer != null -> 1
+        suggestions.firstOrNull()?.let { it.answer != null || it.kind == Suggestion.Kind.UNDO } == true -> 1
         suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
         suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> suggestions.size.coerceIn(1, 2)
         else -> 3
@@ -833,6 +861,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         lastX = x; lastY = y
         val current = touchKey ?: return
         if (cursorMode) { moveCursor(x, y, dx, dy); return }
+        if (deleting) { slideDelete(x, y); return }
         if (alternatesFor != null) {
             val i = (((x - alternatesRect.left - 4 * d) / (34 * d)).toInt()).coerceIn(0, alternates.size - 1)
             if (i != alternateIndex) { alternateIndex = i; feedback.play(KeyHaptics.Feel.SELECT) }
@@ -873,7 +902,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
             alternates.getOrNull(alternateIndex)?.let { listener?.keyboardInsertAlternate(it) }
             alternatesFor = null
         } else when (val kind = k.kind) {
-            KeyKind.Backspace, KeyKind.Shift, is KeyKind.Layer -> {}   // handled on touch-down
+            KeyKind.Backspace -> endDelete(lifted = true)
+            KeyKind.Shift, is KeyKind.Layer -> {}   // handled on touch-down
             KeyKind.Tools -> { toolsForced = true; settleBar(); invalidate() }
             else -> {
                 toolsForced = false
@@ -898,14 +928,55 @@ class KeyboardView(ctx: Context) : View(ctx) {
         pointerId = -1; touchKey = null; slideFromLayer = false
         popupKey = null; alternatesFor = null
         if (cursorMode) { cursorMode = false; listener?.keyboardCursorModeEnded() }
+        endDelete(lifted = false)
     }
 
     private fun startHold(ms: Long, f: () -> Unit) { cancelHold(); val r = Runnable { hold = null; f(); invalidate() }; hold = r; handler.postDelayed(r, ms) }
     private fun cancelHold() { hold?.let { handler.removeCallbacks(it) }; hold = null }
 
-    private fun startRepeat() {
-        val r = object : Runnable { override fun run() { repeatCount++; listener?.keyboardBackspaceRepeat(repeatCount); feedback.play(KeyHaptics.Feel.REPEAT); handler.postDelayed(this, 90) } }
-        hold = r; handler.postDelayed(r, 90)
+    /** Delete held: takes a letter or a word and sets the wait for the next one. */
+    private fun repeatDelete() {
+        val l = listener ?: return
+        if (!linePaused && l.keyboardAtLineStart()) { linePaused = true; startHold(HeldDelete.LINE_PAUSE) { repeatDelete() }; return }
+        linePaused = false
+        val word = SystemClock.uptimeMillis() - deleteDown >= HeldDelete.WORDS_AFTER && l.keyboardDeletesWords()
+        // the first word is felt: from here on a tick is a word
+        if (l.keyboardDeleteRepeat(word)) feedback.play(if (word && wordsRepeated == 0) KeyHaptics.Feel.LONG_PRESS else KeyHaptics.Feel.REPEAT)
+        startHold(if (word) HeldDelete.wordGap(wordsRepeated++) else HeldDelete.letterGap(lettersRepeated++)) { repeatDelete() }
+    }
+
+    /** Delete held and the finger slides: it takes over from the timer and picks words, as it moves the cursor from the
+     *  space bar. To the left they are highlighted, back to the right they are let go, and further right the words that
+     *  the hold took come back. The lift deletes what is highlighted. */
+    private fun slideDelete(x: Float, y: Float) {
+        val s = wordSlide ?: run {
+            val left = touchStartX - x
+            val slop = (if (left > 0) 16 else 12) * d   // a tap wobbles 14 dp; from Delete to the right edge is only about 30
+            if (slideRefused || abs(left) < slop || abs(left) < abs(touchStartY - y) || (left < 0 && lettersRepeated + wordsRepeated == 0)) return
+            val (words, back) = listener?.keyboardDeleteSlideBegan() ?: run { slideRefused = true; return }
+            cancelHold()
+            // the first word comes with the slide itself, the next ones a step apart
+            val step = 24 * width / 402f
+            WordSlide(words, back, if (left > 0) touchStartX - slop + step else touchStartX + slop - step, step).also { wordSlide = it }
+        }
+        if (s.move(x)) slid(s)
+        // at an edge the words go on, until the finger turns back
+        val edge = if (x < 24 * d) 1 else if (x > width - 15 * d && s.n < 0) -1 else 0
+        if (edge != edgeWay) { edgeWay = edge; edgeX = x; cancelHold() }
+        edgeX = if (edge > 0) min(edgeX, x) else max(edgeX, x)
+        if (edge == 0 || abs(x - edgeX) >= 5 * d) cancelHold() else if (hold == null) restAtEdge(s, edge)
+    }
+    private fun restAtEdge(s: WordSlide, way: Int) {
+        startHold(if (way > 0) HeldDelete.EDGE_GAP else HeldDelete.BACK_GAP) { if (s.further(way)) { slid(s); restAtEdge(s, way) } }
+    }
+    private fun slid(s: WordSlide) { listener?.keyboardDeleteSlide(s.n); feedback.play(KeyHaptics.Feel.CURSOR_LINE) }
+
+    private fun endDelete(lifted: Boolean) {
+        if (!deleting) return
+        deleting = false
+        if (wordSlide != null || wordsRepeated > 0) toolsForced = false   // the bar offers to undo it
+        wordSlide = null
+        listener?.keyboardDeleteEnded(lifted)
     }
 
     private fun enterCursorMode() {

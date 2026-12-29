@@ -17,7 +17,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import app.vikey.BuildConfig
 import app.vikey.R
-import java.text.BreakIterator
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
@@ -432,6 +431,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (!restarting) deleteHold = null   // the next line ends it: not in another field
         keyboard.resetTouches()   // a touch cut off when the keyboard last went away must not hold on to a key
         if (!shown) keyboard.animatesLanguage = false
         emojiView?.let { if (it.visibility == View.VISIBLE) emojiClose() }
@@ -710,6 +710,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         selLength = if (known) abs(info.initialSelEnd - info.initialSelStart) else 0   // start > end when selected backwards
         recentPositions.clear()   // the last field's positions mean nothing here
         emailsLearned = false
+        deleteHold = null; deleteUndo = null; highlightEnd = -1
         lastCorrection = null; keepWord = null   // nor its auto-correct: Backspace here deletes, it doesn't undo an old fix
         clearWord()
         updateAutoShift(lastContext ?: "")
@@ -804,12 +805,17 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candStart: Int, candEnd: Int) {
         super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candStart, candEnd)
         if (!::keyboard.isInitialized) return
+        val sliding = deleteHold?.slides == true
+        if (newStart != newEnd && (sliding || maxOf(newStart, newEnd) == highlightEnd)) return   // our own highlight
+        if (!sliding && newStart == cursorPos) highlightEnd = -1
         selLength = abs(newEnd - newStart)   // start > end when selected backwards
         // the app may lag a few of our edits behind: a position we produced recently is not a move. It reports them
         // in order, so the ones before it are done with: a tap back onto one of them later is a move ("tô|i" + s → "tôsi")
         val i = if (newStart == newEnd) recentPositions.indexOf(newStart) else -1
         if (i >= 0) { recentPositions.subList(0, i + 1).clear(); return }
         if (newStart == newEnd && newStart == cursorPos) return   // the app caught up with our edit
+        if (sliding) return   // the lift checks what is highlighted
+        deleteUndo = null
         if (Diag.on) KBLog.add("reset: text changed outside the keyboard (cursor moved, or the app changed it)")
         driver.resetContext()
         clearWord()
@@ -874,11 +880,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
                     driver.resetContext(); learnEmails(); ic?.performEditorAction(imeOptions and EditorInfo.IME_MASK_ACTION)
                 } else type("\n")
             }
-            KeyKind.Backspace -> {
-                if (deleteSelection()) return
-                if (undoCorrection()) return
-                backspace()
-            }
+            KeyKind.Backspace -> pressDelete()
             KeyKind.Shift -> {
                 val t = now
                 keyboard.shift = if (keyboard.shift == KeyboardView.Shift.LOCKED) KeyboardView.Shift.OFF
@@ -903,22 +905,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     }
 
     override fun keyboardGlobeHold() { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
-
-    override fun keyboardBackspaceRepeat(count: Int) {
-        // like the system keyboard: characters first, whole words after ~2 seconds of holding
-        if (deleteSelection()) return
-        if (count <= 20) { backspace(); return }
-        val before = lastContext ?: ""
-        if (before.isEmpty()) return
-        var end = before.length; var k = 0
-        while (end > 0 && before[end - 1] == ' ') { end--; k++ }
-        while (end > 0 && before[end - 1] != ' ' && before[end - 1] != '\n') { end--; k++ }
-        k = maxOf(k, 1)
-        ic?.deleteSurroundingText(k, 0)
-        driver.resetContext()
-        clearWord()
-        afterEdit(k, "")
-    }
 
     override fun keyboardInsertAlternate(text: String) {
         clearWord()
@@ -988,7 +974,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (cursorPos < 0) ic?.let { cursorPos = appCursor(it) ?: -1 }   // after arrow keys, if the app's report hasn't come
         driver.resetContext()
         clearWord()
-        lastCorrection = null; keepWord = null
+        lastCorrection = null; keepWord = null; deleteUndo = null
         readContext()
         updateAutoShift(lastContext ?: "")
     }
@@ -1030,6 +1016,99 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val e = driver.pause()
         if (!e.isEmpty) apply(e)
     }
+    /** One press of Delete until the finger lifts. `full`: the text before the cursor that the slide and Undo bring back.
+     *  `onlyLetter`: nothing went yet but the letter that the press took. */
+    private class DeleteHold(var full: String, var onlyLetter: Boolean) {
+        var tookWords = false
+        // the slide: the cursor and the text before it when it began, and where each step lands in that text and in `full`
+        var slides = false; var cursor = 0; var base = ""; var left = emptyList<Int>(); var right = emptyList<Int>(); var words = 0
+    }
+    private var deleteHold: DeleteHold? = null
+    /** What the last held Delete took, while the text is still as it left it: before, after. */
+    private var deleteUndo: Pair<String, String>? = null
+    /** Where our own highlight ended: the app reports it after the slide too, and it is no selection of the user's. */
+    private var highlightEnd = -1
+
+    private fun pressDelete() {
+        deleteHold = null
+        val before = lastContext ?: ""
+        if (selLength != 0) {
+            val selected = if (selLength <= 20_000) ic?.getSelectedText(0)?.toString() ?: "" else ""   // more may not fit through Android's binder
+            deleteSelection()
+            deleteHold = DeleteHold(before + selected, onlyLetter = false)
+            return
+        }
+        if (!undoCorrection()) backspace()
+        val after = lastContext ?: ""
+        // the press may have undone a fix instead: the text it put back is what the hold starts from
+        deleteHold = if (before.startsWith(after)) DeleteHold(before, onlyLetter = true) else DeleteHold(after, onlyLetter = false)
+    }
+
+    override fun keyboardDeleteRepeat(word: Boolean): Boolean {
+        if (emojiView?.searching == true) { val had = emojiQuery.isNotEmpty(); emojiSearchKey(KeyKind.Backspace); return had }
+        if (deleteSelection()) return true
+        val h = deleteHold
+        if (lastContext.isNullOrEmpty()) { readContext(); h?.full = (lastContext ?: "") + (h?.full ?: "") }   // a long text: we knew its end only
+        h?.onlyLetter = false
+        val before = lastContext ?: ""
+        if (!word) { driver.dropUndo(); backspace() }
+        else if (before.isNotEmpty()) { putBefore(before.dropLast(HeldDelete.lastWord(before, isWebField))); h?.tookWords = true }
+        return before.isNotEmpty() || inputType == InputType.TYPE_NULL   // a terminal doesn't tell its text
+    }
+    override fun keyboardDeletesWords() = !isPasswordField && emojiView?.searching != true && !lastContext.isNullOrEmpty()
+    override fun keyboardAtLineStart() = emojiView?.searching != true && lastContext?.endsWith('\n') == true
+
+    override fun keyboardDeleteSlideBegan(): Pair<Int, Int>? {
+        val h = deleteHold ?: return null
+        val c = ic ?: return null
+        if (isPasswordField || emojiView?.searching == true || h.full.isEmpty()) return null
+        if (cursorPos < 0) cursorPos = appCursor(c) ?: return null
+        if (h.onlyLetter) putBefore(h.full)   // whole words go from here on: back at the start, nothing is gone
+        h.slides = true; h.cursor = cursorPos; h.base = lastContext ?: ""
+        h.left = HeldDelete.stops(h.base, isWebField)
+        h.right = (HeldDelete.stops(h.full, isWebField) + h.full.length).filter { it > h.base.length }.sorted()
+        return h.left.size to h.right.size
+    }
+
+    override fun keyboardDeleteSlide(words: Int) {
+        val h = deleteHold ?: return
+        val c = ic ?: return
+        if (h.words > 0 && words <= 0) { c.setSelection(h.cursor, h.cursor); recentPositions.add(h.cursor) }
+        if (words < 0 || h.words < 0) putBefore(if (words < 0) h.full.take(h.right[-words - 1]) else h.base)
+        if (words > 0) { highlightEnd = h.cursor; c.setSelection(h.cursor - (h.base.length - h.left[words - 1]), h.cursor) }
+        h.words = words
+    }
+
+    override fun keyboardDeleteEnded(lifted: Boolean) {
+        val h = deleteHold ?: return
+        deleteHold = null
+        if (h.words > 0) ic?.let { c ->
+            val marked = h.base.substring(h.left[h.words - 1])
+            cursorPos = h.cursor; lastContext = h.base; selLength = 0
+            if (lifted && c.getSelectedText(0)?.toString() == marked) {
+                c.commitText("", 1); driver.resetContext(); clearWord(); afterEdit(marked.length, "")
+            } else {
+                c.setSelection(h.cursor, h.cursor)
+                // an app that can't highlight: still only the words we meant
+                if (lifted && c.getTextBeforeCursor(marked.length, 0)?.toString() == marked) putBefore(h.base.dropLast(marked.length))
+            }
+        }
+        val left = lastContext ?: ""
+        if ((h.slides || h.tookWords) && left.length < h.full.length) { deleteUndo = h.full to left; scheduleSuggestions() }
+    }
+
+    /** Makes this the text before the cursor, sending the app only what changes. */
+    private fun putBefore(text: String) {
+        val now = lastContext ?: ""
+        val same = now.commonPrefixWith(text).length
+        val c = ic
+        c?.beginBatchEdit()
+        if (same < now.length) c?.deleteSurroundingText(now.length - same, 0)
+        if (same < text.length) c?.commitText(text.substring(same), 1)
+        c?.endBatchEdit()
+        driver.resetContext(); clearWord(); afterEdit(now.length - same, text.substring(same))
+    }
+
     /** Delete with text selected removes the selection, like the system keyboard (deleteSurroundingText skips it). */
     private fun deleteSelection(): Boolean {
         if (selLength == 0) return false
@@ -1040,7 +1119,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         handler.removeCallbacks(typingStopped)
         val before = lastContext ?: ""
         if (before.isNotEmpty() && wordPrefix.isEmpty() && !before.last().isLetterOrDigit()) {   // emoji, symbols: delete one grapheme, not one code unit
-            val n = lastGraphemeLength(before)
+            val n = HeldDelete.lastGrapheme(before)
             if (n > 1) { ic?.deleteSurroundingText(n, 0); driver.resetContext(); afterEdit(n, ""); return }
         }
         if (!isPasswordField) driver.follow(before)
@@ -1050,12 +1129,6 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             wordCaps = minOf(wordCaps, wordPrefix.length)
         }
         apply(e)
-    }
-    private fun lastGraphemeLength(s: String): Int {
-        val tail = s.takeLast(40)
-        val it = BreakIterator.getCharacterInstance(); it.setText(tail)
-        val end = tail.length; val start = it.preceding(end)
-        return if (start == BreakIterator.DONE) 1 else end - start
     }
 
     private fun apply(e: Edit) {
@@ -1202,6 +1275,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
      *  pendingFix), for a word ended before its strip came: the strip itself is about to give way to next words. */
     private fun updateSuggestions(correctionOnly: Boolean = false) {
         suggestionsDirty = false
+        deleteUndo?.let { (full, left) ->
+            if (lastContext != left) deleteUndo = null
+            else if (!correctionOnly) {
+                candidates = emptyList(); willCorrect = false; pendingFix = null
+                keyboard.suggestions = listOf(Suggestion(full.substring(full.commonPrefixWith(left).length), kind = Suggestion.Kind.UNDO))
+                return
+            }
+        }
         if (!correctionOnly) emailSuggestions()?.let { candidates = emptyList(); willCorrect = false; pendingFix = null; keyboard.suggestions = it; return }
         val stripOn = suggestionsOn || autoCorrectOn
         val match = if (correctionOnly) null else phraseMatch()
@@ -1410,6 +1491,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val cells = keyboard.suggestions
         val cell = cells.getOrNull(index) ?: return
         cell.answer?.let { acceptAnswer(it); return }
+        if (cell.kind == Suggestion.Kind.UNDO) { deleteUndo?.let { (full, left) -> deleteUndo = null; if (lastContext == left) putBefore(full) }; return }
         if (cell.kind == Suggestion.Kind.NEXT) { insertNextWord(cell.text); return }
         if (cell.kind == Suggestion.Kind.EMAIL) { insertEmail(cell.text); return }
         if (cell.kind == Suggestion.Kind.PHRASE) { phraseMatch()?.let { insertPhrase(it.phrase, typed = (lastContext ?: "").takeLast(it.replace), undo = true) }; return }
@@ -1558,7 +1640,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun emojiDelete() {
         if (deleteSelection()) return
         val before = lastContext ?: ""
-        val n = if (before.isEmpty()) 1 else lastGraphemeLength(before)
+        val n = if (before.isEmpty()) 1 else HeldDelete.lastGrapheme(before)
         ic?.deleteSurroundingText(n, 0)
         driver.resetContext()
         clearWord()

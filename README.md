@@ -22,6 +22,8 @@ and Tony Dinh doesn't support it. For Vikey on macOS, Windows, Linux, iPhone or 
   slang that wrongly became Vietnamese fell from 1,245 to 799. [docs/auto-switch.md](docs/auto-switch.md) explains how it works.
 - **Suggestions, auto-correct and next words** in both languages, and an emoji keyboard with search.
 - **A top bar** with clipboard history for text and images, quick phrases, saved email addresses and password manager logins.
+- **Hold Delete** for letters, then whole words. Slide left while holding to highlight words, and lift to delete them. Slide back right to
+  keep them. Undo in the top bar brings back what the hold took.
 - **Quick math** offers answers for `1+1`, `350k*3`, `1tr5` and `350k-10%`. Tap the answer to replace the calculation.
   Type `=` before tapping to keep both, or to ask for a calculation that looks like a date or range (`12/5=`, `10-12=`).
   Press Backspace immediately to undo.

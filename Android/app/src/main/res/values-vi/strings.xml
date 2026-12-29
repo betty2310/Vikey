@@ -12,6 +12,7 @@
     <string name="clip_pin">Ghim</string>
     <string name="clip_unpin">Bỏ ghim</string>
     <string name="clip_delete">Xoá</string>
+    <string name="undo">Hoàn tác</string>
     <string name="phrases_title">Câu mẫu</string>
     <string name="phrases_empty">Lưu chữ bạn hay gõ, như địa chỉ hay số tài khoản, trong ứng dụng Vikey ở mục Câu mẫu. Chúng hiện ở đây, chạm một lần để gõ.</string>
 

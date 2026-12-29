@@ -71,6 +71,7 @@ JNIEXPORT jstring JNICALL Java_app_vikey_ime_VikeyDriver_typeChar(JNIEnv* env, j
     return packEdit(env, D(h)->press(key, shift, now));
 }
 JNIEXPORT jstring JNICALL Java_app_vikey_ime_VikeyDriver_backspace(JNIEnv* env, jclass, jlong h, jdouble now) { return packEdit(env, D(h)->press(KEY_DELETE, false, now)); }
+JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_dropUndo(JNIEnv*, jclass, jlong h) { D(h)->dropUndo(); }
 JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_manualSwitch(JNIEnv*, jclass, jlong h, jdouble now) { D(h)->manualSwitch(now); }
 JNIEXPORT void JNICALL Java_app_vikey_ime_VikeyDriver_resetContext(JNIEnv*, jclass, jlong h) { D(h)->resetContext(); }
 
