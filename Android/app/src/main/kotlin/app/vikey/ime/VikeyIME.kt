@@ -1279,7 +1279,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             if (lastContext != left) deleteUndo = null
             else if (!correctionOnly) {
                 candidates = emptyList(); willCorrect = false; pendingFix = null
-                keyboard.suggestions = listOf(Suggestion(full.substring(full.commonPrefixWith(left).length), kind = Suggestion.Kind.UNDO))
+                keyboard.suggestions = listOf(Suggestion(full.substring(full.commonPrefixWith(left).length), kind = Suggestion.Kind.UNDO), Suggestion("×", kind = Suggestion.Kind.CLOSE))
                 return
             }
         }
@@ -1492,6 +1492,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val cell = cells.getOrNull(index) ?: return
         cell.answer?.let { acceptAnswer(it); return }
         if (cell.kind == Suggestion.Kind.UNDO) { deleteUndo?.let { (full, left) -> deleteUndo = null; if (lastContext == left) putBefore(full) }; return }
+        if (cell.kind == Suggestion.Kind.CLOSE) { deleteUndo = null; scheduleSuggestions(); return }
         if (cell.kind == Suggestion.Kind.NEXT) { insertNextWord(cell.text); return }
         if (cell.kind == Suggestion.Kind.EMAIL) { insertEmail(cell.text); return }
         if (cell.kind == Suggestion.Kind.PHRASE) { phraseMatch()?.let { insertPhrase(it.phrase, typed = (lastContext ?: "").takeLast(it.replace), undo = true) }; return }

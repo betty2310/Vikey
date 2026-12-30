@@ -41,7 +41,7 @@ sealed class KeyKind {
 
 /** One cell of the suggestion strip: a word for the one being typed, or a next word after a space. */
 data class Suggestion(val text: String, val quoted: Boolean = false, val highlighted: Boolean = false, val kind: Kind = Kind.WORD, val answer: MathAnswer? = null) {
-    enum class Kind { WORD, NEXT, EMAIL, PHRASE, UNDO }   // EMAIL: a saved address (EmailBook), held to forget it; PHRASE: a quick phrase whose shortcut was typed; UNDO: what a held Delete took
+    enum class Kind { WORD, NEXT, EMAIL, PHRASE, UNDO, CLOSE }   // EMAIL: a saved address (EmailBook), held to forget it; PHRASE: a quick phrase whose shortcut was typed; UNDO: what a held Delete took; CLOSE: the x at that chip's end
 }
 
 /**
@@ -141,8 +141,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; rebuild() } }
     /** The grid at the end of the suggestions was tapped: the top bar shows the tools until the next key. */
     private var toolsForced = false
-    /** Until when (uptime) the top bar's keys take no touch: the grid or a panel's back button just put them under the
-     *  finger, and the second tap of a double tap must not switch the language or the keyboard. */
+    /** Until when (uptime) the top bar takes no touch: the grid, a panel's back button or the x just put something else
+     *  under the finger, and the second tap of a double tap must not switch the language or the keyboard, or type a word. */
     private var barSettles = 0L
     private fun settleBar() { barSettles = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout() }
     override fun setVisibility(v: Int) { if (v == VISIBLE && visibility != VISIBLE) settleBar(); super.setVisibility(v) }
@@ -155,6 +155,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val itemTop get() = keyMargin + 1
         /** An icon's key and the highlight behind it when pressed, about as wide as Shift (dp). */
         const val TOOL_W = 44f
+        /** The x that closes the Undo chip: a full touch target, the rest of the chip is Undo. */
+        const val CLOSE_W = 48f
         /** Experimental (Settings.FLOATING_PANEL, off by default): the keys sit on a rounded panel 8 dp inside the
          *  window's edges, with a darker rim around it, like Raycast's keyboard (betty2310). VikeyIME draws both
          *  (KeyboardSurface) under the keys and the panels. */
@@ -603,6 +605,12 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val it = items.getOrNull(i) ?: continue
             // the outer cells end where the keys do
             tmp.set(cellX(i) + (if (i == 0) 0f else 3 * d), b.top + 2 * d, cellX(i + 1) - (if (i == n - 1) 0f else 3 * d), b.bottom - 2 * d)
+            if (it.kind == Suggestion.Kind.UNDO) tmp.right = cellX(n)   // the x is inside the chip
+            if (it.kind == Suggestion.Kind.CLOSE) {
+                val sz = (16 * d).toInt(); val x = ((cellX(i) + cellX(i + 1)) / 2).toInt() - sz / 2; val y = tmp.centerY().toInt() - sz / 2
+                icon(R.drawable.ic_close).apply { setTint(colors.onTool); setBounds(x, y, x + sz, y + sz); draw(c) }
+                continue
+            }
             if (it.kind == Suggestion.Kind.PHRASE || it.kind == Suggestion.Kind.UNDO || it.answer != null) { drawChip(c, it); continue }
             if (it.highlighted) drawKeyFill(c, tmp, KEY_R * d, colors.key)
             text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = (if (it.kind == Suggestion.Kind.EMAIL) 15f else 17f) * d
@@ -630,7 +638,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val sz = (16 * d).toInt(); val x = (tmp.left + 10 * d).toInt(); val cy = tmp.centerY().toInt()
         val answer = item.answer
         icon(if (answer != null) R.drawable.ic_calculate else if (item.kind == Suggestion.Kind.UNDO) R.drawable.ic_undo else R.drawable.ic_phrases).apply { setTint(colors.accent); setBounds(x, cy - sz / 2, x + sz, cy + sz / 2); draw(c) }
-        var left = x + sz + 6 * d; val right = tmp.right - 10 * d
+        var left = x + sz + 6 * d; val right = (if (item.kind == Suggestion.Kind.UNDO) cellX(1) else tmp.right) - 10 * d
         var maxW = right - left
         if (answer != null && answer.detail.isNotEmpty()) {
             text.color = colors.accent; text.typeface = Typeface.DEFAULT; text.textSize = 13 * d; text.textAlign = Paint.Align.RIGHT
@@ -789,6 +797,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         Diag.touchStart = SystemClock.uptimeMillis()
         Diag.delayMs = max(Diag.delayMs, (Diag.touchStart - eventTime).toDouble())
         if (barVisible && !toolsShown && !autofillShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
+            if (eventTime < barSettles) return
             val i = barCell(x)
             if (i < suggestions.size) {
                 barPointer = id; barTarget = i
@@ -834,7 +843,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var barPointer = -1; private var barTarget = -1   // the cell touched, or -1
     /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
     private val columns get() = when {
-        suggestions.firstOrNull()?.let { it.answer != null || it.kind == Suggestion.Kind.UNDO } == true -> 1
+        suggestions.firstOrNull()?.answer != null -> 1
+        suggestions.firstOrNull()?.kind == Suggestion.Kind.UNDO -> 2
         suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
         suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> suggestions.size.coerceIn(1, 2)
         else -> 3
@@ -843,6 +853,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
      *  gets 2/7: it is short, and the phrase (an address, a phone number) needs the width to be read. */
     private fun cellX(i: Int): Float {
         val b = barRect(); val n = columns
+        if (i == 1 && suggestions.firstOrNull()?.kind == Suggestion.Kind.UNDO) return b.right - CLOSE_W * d
         val f = if (n == 2 && suggestions.getOrNull(1)?.kind == Suggestion.Kind.PHRASE) (if (i <= 0) 0f else if (i == 1) 2f / 7 else 1f) else i.toFloat() / n
         return b.left + b.width() * f
     }
@@ -853,7 +864,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun barUp(x: Float, y: Float) {
         val i = barTarget; cancelBar()
         val b = barRect(); b.inset(0f, -8 * d)
-        if (i >= 0 && b.contains(x, y) && barCell(x) == i && i < suggestions.size) listener?.keyboardPickSuggestion(i)
+        if (i >= 0 && b.contains(x, y) && barCell(x) == i && i < suggestions.size) {
+            if (suggestions[i].kind == Suggestion.Kind.CLOSE) settleBar()   // what comes up under the finger is not for a second tap
+            listener?.keyboardPickSuggestion(i)
+        }
     }
 
     private fun moved(x: Float, y: Float) {

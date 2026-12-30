@@ -23,9 +23,10 @@ def finger(*moves):
 def strip():
     debug("--ez report true"); return re.findall(r"strip=(.*?) ready=", sh("logcat -d -s VikeyTest:I"))[-1]
 
-def tap_first_cell():
-    debug("--ez keys true"); x, y = re.findall(r"cell0=(\d+),(\d+)", sh("logcat -d -s VikeyTest:I"))[-1]
-    sh("input tap %s %s" % (x, y)); time.sleep(0.5)
+def tap_cell(i, taps=1):
+    debug("--ez keys true"); x, y = re.findall(r"cell%d=(\d+),(\d+)" % i, sh("logcat -d -s VikeyTest:I"))[-1]
+    sh("; sleep 0.1; ".join(["input tap %s %s" % (x, y)] * taps)); time.sleep(0.8)      # a double tap as fast as a person's
+def tap_first_cell(): tap_cell(0)
 
 def main():
     fx, fy = find_field(); sh("input tap %d %d" % (fx, fy)); time.sleep(1)
@@ -42,15 +43,20 @@ def main():
         if text: check("typed", text)
 
     start(); finger(0.9); check("held under 1.2 s: letters", lambda t: TEXT.startswith(t) and 3 <= len(TEXT) - len(t) <= 13)
-    check("  no Undo for letters", lambda s: s != TEXT[len(field_text()):], strip())
+    check("  no Undo for letters", lambda s: "×" not in s, strip())
     start(); finger(1.9); check("held longer: whole words", lambda t: t in STOPS and len(TEXT) - len(t) > 13)
     tap_first_cell(); check("  Undo", TEXT)
     start(); finger((words(3),)); check("slide: 3 words", "xin chào bạn nhé tối ")
-    check("  the bar offers what went", "nay đi chơi", strip())
+    check("  the bar offers what went, and an x", "nay đi chơi|×", strip())
     type_text("hocj baif", top); time.sleep(0.8); check("  Telex goes on after it", "xin chào bạn nhé tối học bài")
     check("  and Undo is gone", lambda s: "nay đi chơi" not in s, strip())
-    start(); finger((words(3),)); check("slide again: Undo is there", "nay đi chơi", strip())
+    start(); finger((words(3),)); check("slide again: Undo is there", "nay đi chơi|×", strip())
     sh("input keyevent 21"); time.sleep(0.8); check("  the cursor moves: Undo is gone", lambda s: "nay đi chơi" not in s, strip())
+    start(); finger((words(3),)); tap_cell(1); check("the x: the words stay deleted", "xin chào bạn nhé tối ")
+    check("  next words in the bar", lambda s: s != "" and "×" not in s, strip())
+    type_text("hocj baif", top); time.sleep(0.8); check("  type on", "xin chào bạn nhé tối học bài")
+    start(); finger((words(3),)); tap_cell(1, taps=2); check("the x tapped twice: no word is typed", "xin chào bạn nhé tối ")
+    start(); finger((-340,), 2.5); tap_cell(1); check("the x with nothing left: an empty bar", "", strip()); check("  and an empty field", "")
     start(); finger((words(3),)); tap_first_cell(); type_text(" nhes", top); time.sleep(0.8); check("slide, Undo, type on", TEXT + " nhé")
     start(); finger((words(4),), (words(1),)); check("slide, back to 1 word", "xin chào bạn nhé tối nay đi ")
     start(); finger((words(3),), (0,)); check("slide, all the way back: nothing goes", TEXT)
