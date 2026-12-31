@@ -1,6 +1,6 @@
 // Backspace-undo then typing on (D32): the word put back is the current word again.
 // Also: a switch or a click starts fresh, Backspace doesn't reopen a word typed before it.
-// usage: undo_test   (exit 1 on a failure)   keys: '<' Backspace, '^' Backspace held (it only deletes), '|' VI/EN switch, '!' click (Mac, Windows, Linux), '\n' Enter
+// usage: undo_test   (exit 1 on a failure)   keys: '<' Backspace, '^' Backspace held (it only deletes), '|' VI/EN switch, '_' 5 seconds without a key, '!' click (Mac, Windows, Linux), '\n' Enter
 #include "Driver.h"
 #include <cstdio>
 #include <string>
@@ -10,14 +10,15 @@ static Uint16 K(char c) { static const Uint16 L[26] = {KEY_A,KEY_B,KEY_C,KEY_D,K
     return c == ' ' ? KEY_SPACE : c == '\n' ? KEY_RETURN : c == '<' || c == '^' ? KEY_DELETE : c == ',' ? KEY_COMMA : c == '.' ? KEY_DOT : L[c - 'a']; }
 static std::string type(const char* keys, bool scoreEachKey) {
     VikeyDriver d; vLanguage = 1; d.resetContext(); std::u16string t;
-    std::string prefix;
+    std::string prefix; double now = 0;
     for (const char* p = keys; *p; p++) {
-        if (*p == '|') { d.manualSwitch(0); continue; }
+        if (*p == '|') { d.manualSwitch(now); continue; }
+        if (*p == '_') { now += 5; continue; }
         if (*p == '!') { vKeyHandleEvent(vKeyEvent::Mouse, vKeyEventState::MouseDown, 0); continue; }   //what the desktop apps send on a click
         if (*p == '^') d.dropUndo();
         const bool shift = *p >= 'A' && *p <= 'Z';
         const char letter = shift ? char(*p + ('a' - 'A')) : *p;
-        VKEdit e = d.press(K(letter), shift, 0); for (int i = 0; i < e.deleteCount && !t.empty(); i++) t.pop_back(); t += e.text;
+        VKEdit e = d.press(K(letter), shift, now); for (int i = 0; i < e.deleteCount && !t.empty(); i++) t.pop_back(); t += e.text;
         if (scoreEachKey && letter >= 'a' && letter <= 'z') {
             prefix += letter;
             vAutoSwitchWordScore(1, prefix.c_str(), nullptr, nullptr);
@@ -60,6 +61,10 @@ int main() {
         {"booj source vaay <<<", "bộ source vaa", "third Backspace deletes a letter of the typed keys"},
         {"booj source vaay < ", "bộ source vây ", "space again: the fix stays"},
         {"xin |hello|<s", "xin hells", "after a switch Backspace doesn't reopen xin (was xin heín)"},
+        {"hoom nay |_cos hocj ", "hôm nay có học ", "a Vietnamese word after a switch to English and its pause (was cos)"},
+        {"gias |_max laf ", "giá max là ", "an English one stays, also when the next word is Vietnamese"},
+        {"|ho_om nay ", "hoom nay ", "a word that began during the pause stays as typed (D21)"},
+        {"th|_oongs baos ", "thoongs báo ", "so does the rest of a word that the switch came into"},
         {"heelo!vieejt", "hêloviệt", "a click on a word put back to its keys: the next word gets Telex (was vieejt)"},
         {"his his ", "hí hí ", "a word typed twice is Vietnamese when real text doubles it (D69)"},
         {"his his his ", "hí hí hí ", "and again (D69)"},

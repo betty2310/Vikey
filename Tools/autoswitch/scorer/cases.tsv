@@ -25,4 +25,6 @@
 1	issue nayf 	issue này 	1	the doubled letter comes back
 1	xong rooif@ test ddi 	xong rồi test đi 	1	after a cursor move the text before it still counts
 1	mai #last chance 	mai last chance 	0	the VI/EN key says English
+1	#mowr max volume leen nhes 	mở max volume lên nhé 	1	a Vietnamese word right after it, once its 5 seconds are over
+1	gias #max laf bao nhieeu 	giá max là bao nhiêu 	1	an English word right after it stays English
 1	gias max <<<maxx gias max 	giá max giá max 	1	a word corrected by hand is remembered

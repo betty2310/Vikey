@@ -80,6 +80,10 @@ private:
     Uint32 undoKeys[MAX_BUFF]; int undoKeyCount = 0;   // keys of the original word (English can go on typing it)
     Uint32 undoneKeys[MAX_BUFF]; int undoneCount = 0;  // the word Backspace put back: finished unchanged, it stays
     double pauseUntil = 0; bool paused = false;
+    bool tapped = false;         // VI/EN went to English in this field, and no word has ended since
+    /** The word that VI/EN was tapped for: an English one stays, also once the pause is over (D21). Not when its Vietnamese
+     *  form scores 15 points more, so it is 30 times as common: "cos" becomes "có", "max" stays. */
+    bool keepsEnglish(const AutoSwitchWord& w) const { return tapped && w.en != -1000 && w.vn - w.en < 15; }
     void engineOutput(VKEdit& e, Uint16 key, bool shift);
     void rememberFix(int corrected, Uint16 key, bool shift);
     void switchTo(int lang);

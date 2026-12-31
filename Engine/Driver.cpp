@@ -13,7 +13,10 @@ static Uint16 letterKeys[26] = {KEY_A,KEY_B,KEY_C,KEY_D,KEY_E,KEY_F,KEY_G,KEY_H,
 static bool isLetterKey(Uint16 key) { for (Uint16 k : letterKeys) if (k == key) return true; return false; }
 static bool isMark(Uint16 key) { return key == KEY_S || key == KEY_F || key == KEY_R || key == KEY_X || key == KEY_J || key == KEY_W; }
 static bool isWhitespace(Uint16 key) { return key == KEY_SPACE || key == KEY_RETURN || key == KEY_ENTER || key == KEY_TAB; }
-static bool isWordStart(Uint16 key, bool shift) { return isWhitespace(key) || (key == KEY_9 && shift) || key == KEY_LEFT_BRACKET || key == KEY_QUOTE; }
+static bool isWordStart(Uint16 key, bool shift) {
+    return isWhitespace(key) || (key == KEY_9 && shift) || key == KEY_LEFT_BRACKET || key == KEY_QUOTE ||
+           (vAutoSwitchScorer && (key == KEY_SLASH || key == KEY_MINUS));   // the scorer: ăn/uống
+}
 static char16_t charOf(Uint32 d) { return (d & CHAR_CODE_MASK) ? (char16_t)(d & 0xFFFF) : (char16_t)keyCodeToCharacter(d); }
 static char16_t typedChar(Uint16 key, bool shift) {
     if (key == KEY_RETURN || key == KEY_ENTER) return u'\n';
@@ -56,21 +59,23 @@ void VikeyDriver::updatePause(double now) {
     if (paused && now >= pauseUntil) {
         paused = false;
         vAutoSwitchByTyping = autoSwitch ? 1 : 0;
-        enCount = 0; enValid = false;      //the word being typed now wasn't followed from its start
+        if (enCount > 0) { enCount = 0; enValid = false; }   //a word that began during the pause stays as typed
     }
     if (!paused) vAutoSwitchByTyping = autoSwitch ? 1 : 0;
 }
 
 void VikeyDriver::manualSwitch(double now) {
     undoActive = false; undoneCount = 0;
-    enCount = 0; enValid = true; prevN = 0; enAfterDouble = false; vAutoSwitchForget();
     vLanguage = sentenceLanguage() ? 0 : 1; home = -1; last.on = contextOk = putBack = held = false;
-    chosen = vLanguage; chosenAt = AutoSwitchScorer::wordStart(line);
+    chosen = vLanguage; chosenAt = AutoSwitchScorer::wordStart(line); tapped = vLanguage == 0;
+    enValid = scorer ? chosenAt == line.size() : enValid && enCount == 0;   //in the middle of a word: the rest of it stays as typed
+    enCount = 0; prevN = 0; enAfterDouble = false; vAutoSwitchForget();
     startNewSession();
     if (pauseAfterManual > 0) { paused = true; pauseUntil = now + pauseAfterManual; vAutoSwitchByTyping = 0; }
 }
 
 void VikeyDriver::setLanguage(int language) {
+    tapped = false;
     if (sentenceLanguage() == language) return;
     vLanguage = language; home = -1;
     resetContext();
@@ -116,6 +121,8 @@ VKEdit VikeyDriver::pressRules(Uint16 key, bool shift, double now) {
     }
     undoActive = keepUndo;
     if (vLanguage == 1) {
+        enValid = isWordStart(key, shift);   //for a switch by hand after this key
+        if (!isLetterKey(key) && key != KEY_DELETE) tapped = false;
         vAutoSwitchRequest = -1;
         vKeyHandleEvent(vKeyEvent::Keyboard, vKeyEventState::KeyDown, key, shift ? 1 : 0, false);
         if (H->code == vDoNothing) {
@@ -153,6 +160,9 @@ VKEdit VikeyDriver::pressRules(Uint16 key, bool shift, double now) {
         e.deleteCount = 1;
         return e;
     }
+    AutoSwitchWord word;
+    const bool stays = tapped && vAutoSwitchReading(enKeys, enCount, word) && keepsEnglish(word);
+    if (enCount > 0) tapped = false;
     bool digit = false;
     for (Uint16 d : {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9}) if (key == d) digit = true;
     if (digit && !shift) {   // digits after a space start a word of their own ("5trawm" -> "5trăm", D33); glued to letters, a code
@@ -165,7 +175,7 @@ VKEdit VikeyDriver::pressRules(Uint16 key, bool shift, double now) {
                    (vAutoSwitchVerdict == 0 && (key == KEY_SLASH || key == KEY_MINUS || (shift && key == KEY_9)));   // the scorer: ăn/uống
     // Enter sends what's on screen (D62): it ends the word but never fixes it; a word to fix gets a space or . first
     bool fixAt = wordEnd && key != KEY_RETURN && key != KEY_ENTER;
-    int count = enCount; bool valid = enValid;
+    int count = enCount; bool valid = enValid && !stays;
     bool afterDouble = enAfterDouble; enAfterDouble = false;
     if (afterDouble && fixAt && vAutoSwitchFixDoubledKey(enKeys, count)) {
         enCount = 0; enValid = isWhitespace(key); prevN = 0;
@@ -174,7 +184,7 @@ VKEdit VikeyDriver::pressRules(Uint16 key, bool shift, double now) {
         rememberFix(corrected, key, shift);
         return e;
     }
-    enCount = 0; enValid = isWordStart(key, shift) || (vAutoSwitchScorer && (key == KEY_SLASH || key == KEY_MINUS));
+    enCount = 0; enValid = isWordStart(key, shift);
     const Uint32* prev[2] = {prevKeys[0], prevKeys[1]};
     vAutoSwitchPrevRestored = prevRestored && prevN >= 1;
     bool same = undoneCount > 0 && count == undoneCount && !memcmp(enKeys, undoneKeys, count * sizeof(Uint32));
@@ -334,6 +344,7 @@ void VikeyDriver::letterDeleted(size_t at, int sentence) {
 void VikeyDriver::scoreWord(Choice& w, size_t at) {
     //letters that Telex dropped and no marks: an English word without them ("semed"), or the way to type "teen" in Telex ("teeen")
     if (isPlain(w.tel)) { w.score = vLanguage == 1 && !scorer->knows(w.raw) ? 1 : -1; return; }
+    if (keepsEnglish(w)) { w.score = -1; return; }
     w.on = true;
     w.twice = last.on && last.raw == w.raw && last.at + last.text.size() + 1 == at;
     if (w.twice) { w.score = last.score + scorer->twice(w); return; }

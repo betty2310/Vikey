@@ -161,6 +161,9 @@ The next word starts in English when the sentence is at least 99% likely to be E
 to English 4,583 times, compared with 13,076 times with the older rules.
 
 The VI/EN key counts as evidence of 3 for the language it shows, and auto switch still pauses for 5 seconds after it.
+When you move the key to English, the next word stays as typed if it is an English word, also after the 5 seconds. The
+keyboard checks any other word once the pause is over, so `mowr` becomes "mở". It also checks an English word whose
+Vietnamese form is about 30 times as common, so `cos` becomes "có" and `max` stays "max".
 
 ### A word is decided at up to four moments
 
@@ -249,6 +252,6 @@ The test messages have no typing slips, so everyday typing can give other number
   [`cases.tsv`](../Tools/autoswitch/scorer/cases.tsv). `Android/Tests/sentencetest.py` types the same sentences in the app.
 - [`Tools/autoswitch/scorer`](../Tools/autoswitch/scorer/README.md) has the programs that type messages, count wrong words
   and build `AutoSwitch.bin` again.
-- The scorer is a new file, and it needs 356 added lines in `Driver.cpp` and `Driver.h` and 104 in `Engine.cpp` and `Engine.h`.
+- The scorer is a new file, and it needs 376 added lines in `Driver.cpp` and `Driver.h` and 104 in `Engine.cpp` and `Engine.h`.
   The original project decided against learned switching (decision 4), so an engine change copied from there can touch the same
   lines. Run `check.sh` after each one.
