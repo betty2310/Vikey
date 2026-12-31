@@ -19,6 +19,9 @@ cd Android
 ./gradlew testDebugUnitTest    # JVM unit tests (app/src/test)
 ```
 
+Do not pass `-Dorg.gradle.jvmargs`: a small orb lets commands use only 3 GB, and `.agents/setup` sets limits that fit in
+`~/.gradle/gradle.properties`. They apply to every build on the orb, also `assembleRelease`, and not to CI.
+
 Do not start a Mac satellite. The Android build does not need a Mac, and the emulator on a Mac satellite has no
 acceleration and freezes. If you change `.agents/setup`, run it two times and make sure the second run is fast.
 

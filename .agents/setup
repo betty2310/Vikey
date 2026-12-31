@@ -14,11 +14,18 @@ cmdline_zip="commandlinetools-linux-13114758_latest.zip"
 cmdline_sha1="5fdcc763663eefb86a5b8879697aa6088b041e70"
 
 step() { echo "== $(date +%T) $*"; }
-# The parallel collector makes this short, busy build about 10% faster than the default one.
-gradle() {
-  (cd "$repo_root/Android" && ANDROID_HOME="$sdk" ./gradlew --console=plain -q \
-    "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" "$@")
-}
+gradle() { (cd "$repo_root/Android" && ANDROID_HOME="$sdk" ./gradlew --console=plain -q "$@"); }
+
+# Limits for every Gradle build on the orb, not only the one below: this file overrides Android/gradle.properties, which
+# CI uses. An a1.small orb has 4 GB, but Amp lets commands use only 3 GB and kills the whole command above that. With the
+# project's -Xmx3g, Gradle and the separate Kotlin compiler process passed 3 GB together. One process with half the heap
+# peaks at about 2.5 GB. The parallel collector is a little faster than the serial one here.
+step "Gradle memory limits"
+mkdir -p "$HOME/.gradle"
+cat > "$HOME/.gradle/gradle.properties" <<'EOF'
+org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8 -XX:+UseParallelGC
+kotlin.compiler.execution.strategy=in-process
+EOF
 
 step "JDK 21"
 if ! dpkg -s openjdk-21-jdk-headless >/dev/null 2>&1; then
