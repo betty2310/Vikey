@@ -196,8 +196,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         driver.resetContext(); clearWord(); afterEdit(0, text)
     }
 
+    /** A panel opens. The word being typed goes on after it, unless the panel put something in. */
     private fun showClipboard(tab: ClipboardView.Tab) {
-        clearWord(); driver.resetContext()
+        handler.removeCallbacks(typingStopped)
         val v = clipView ?: ClipboardView(this) { str(it) }.also { v ->
             v.listener = this
             v.imageFile = { images.file(it) }
@@ -433,7 +434,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         super.onStartInputView(info, restarting)
         if (!restarting) deleteHold = null   // the next line ends it: not in another field
         keyboard.resetTouches()   // a touch cut off when the keyboard last went away must not hold on to a key
-        if (!shown) keyboard.animatesLanguage = false
+        if (!shown) keyboard.animates = false
         emojiView?.let { if (it.visibility == View.VISIBLE) emojiClose() }
         clipView?.let { if (it.visibility == View.VISIBLE) clipClose() }
         if (KeyboardView.searchTop != null && emojiView?.searching != true) { KeyboardView.searchTop = null; applyHeight() }
@@ -512,12 +513,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         syncAutofill()
     }
 
-    /** The chips show only over the letters' top bar: not over the clipboard or emoji panels, the number pad or the
-     *  emoji search. */
+    override fun keyboardLoginsChanged() = syncAutofill()
+
+    /** The chips show only over the letters' top bar: not over its tools, the clipboard or emoji panels, the number pad or
+     *  the emoji search. */
     private fun syncAutofill() {
         val row = autofillRow ?: return
         val a = keyboard.autofillArea()
-        val shown = a != null && keyboard.autofillShown && keyboard.visibility == View.VISIBLE
+        val shown = a != null && keyboard.loginsShown && keyboard.visibility == View.VISIBLE
         row.visibility = if (shown) View.VISIBLE else View.GONE
         if (a == null || !shown) return
         val h = (KeyboardView.ITEM_H * resources.displayMetrics.density).toInt()
@@ -575,7 +578,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         super.onWindowShown()
         shown = true
         if (!::keyboard.isInitialized) return
-        keyboard.animatesLanguage = true
+        keyboard.animates = true
         SuggestLM.warmUp(vietnameseFirst = driver.language == 1) {
             scheduleSuggestions()
             if (updateReading() && wordPrefix.isEmpty()) matchText()
@@ -1570,8 +1573,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun emojiHeightPx() = ((KeyboardView.keyboardHeight(compact) + EmojiKeyboardView.extraHeight(resources)) * resources.displayMetrics.density).toInt()
 
     private fun showEmoji() {
-        clearWord()
-        driver.resetContext()
+        handler.removeCallbacks(typingStopped)   // the word goes on after the panel, as in showClipboard
         val ev = emojiView ?: EmojiKeyboardView(this).also { v ->
             v.listener = this
             root.addView(v, insidePanel(heightPx()))
@@ -1602,7 +1604,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.visibility = View.VISIBLE
         keyboard.layer = KeyboardView.Layer.LETTERS
         updateAutoShift(lastContext ?: "")
-        keyboard.suggestions = emptyList(); scheduleSuggestions()   // the strip as it was
+        scheduleSuggestions()   // the strip as it was
         syncAutofill()
     }
 
@@ -1611,6 +1613,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     override fun emojiStartSearch() {
         val ev = emojiView ?: return
+        clearWord(); driver.resetContext()   // the keys spell the search now
         KeyboardView.searchTop = EmojiKeyboardView.SEARCH_HEIGHT
         keyboard.fieldType = KeyboardView.Field.DEFAULT   // the search uses plain letters, whatever the app's field is (no @ or / key, not a number pad)
         keyboard.returnIsDone = true                       // Return is a checkmark: done searching

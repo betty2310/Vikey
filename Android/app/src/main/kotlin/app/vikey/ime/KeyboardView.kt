@@ -35,7 +35,7 @@ sealed class KeyKind {
     object Clipboard : KeyKind()   // opens the clipboard history
     object Phrases : KeyKind()     // opens the quick phrases (the same panel, its other tab)
     object Paste : KeyKind()       // the chip with the newest copy
-    object Tools : KeyKind()       // the grid at the end of the suggestions: the tools come back
+    object Tools : KeyKind()       // the button at the bar's right end: the tools in place of the words, and back
     data class Layer(val l: KeyboardView.Layer) : KeyKind()
 }
 
@@ -78,6 +78,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun keyboardPickSuggestion(index: Int)
         fun keyboardGlobeHold()
         fun keyboardHoldSuggestion(index: Int)
+        /** The tools came in place of the login chips, or went away again. */
+        fun keyboardLoginsChanged()
     }
 
     var listener: Listener? = null
@@ -110,11 +112,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) {
             if (field == v) return
             field = v
-            if (animatesLanguage) languageChange.start() else languageChange.cancel()
+            if (animates) languageChange.start() else languageChange.cancel()
             invalidate()
         }
-    /** Off while the keyboard comes up (the saved language is set, not switched to), on once it's shown. */
-    var animatesLanguage = false
+    /** Off while the keyboard comes up (the saved language and the first words are set, not switched to), on once it's shown. */
+    var animates = false
     /** What Return does in this field: a new line, or its action (search, send…). An icon, as the key is too narrow for a word. */
     var returnIcon = R.drawable.ic_return
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -123,7 +125,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
     var diagnostics: String? = null
         set(v) { field = v; invalidate() }
     var suggestions: List<Suggestion> = emptyList()
-        set(v) { if (field != v) { cancelBar(); field = v; invalidate() } }
+        set(v) { if (field != v) { cancelBar(); field = v; if (v.isNotEmpty()) strip = v; layoutBar(); invalidate() } }
+    /** The last words there were: they are still drawn while they fade out. */
+    private var strip: List<Suggestion> = emptyList()
     /** The letters typed so far in the current word and the mode, for the fat-finger model. */
     var wordContext: (() -> Pair<String, Boolean>?)? = null   // null: no fat-finger guessing (password fields)
     /** A word under way: the chances of the next letter (a…z, then the word ending here), from the sentence
@@ -139,13 +143,18 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** The newest copy while it is fresh: a chip in the top bar pastes it, as on Gboard. */
     var recentClip: String? = null
         set(v) { if (field != v) { field = v; rebuild() } }
-    /** The grid at the end of the suggestions was tapped: the top bar shows the tools until the next key. */
+    /** The button at the bar's right end was tapped: the tools show in place of the words, until the next tap on it or
+     *  the next key. */
     private var toolsForced = false
-    /** Until when (uptime) the top bar takes no touch: the grid, a panel's back button or the x just put something else
-     *  under the finger, and the second tap of a double tap must not switch the language or the keyboard, or type a word. */
+        set(v) { if (field != v) { field = v; if (autofillShown) listener?.keyboardLoginsChanged() } }
+    /** Until when (uptime) the top bar takes no touch: its button, a panel's back button or the x just put something else
+     *  there, and the second tap of a double tap must not switch the language or the keyboard, or type a word. */
     private var barSettles = 0L
     private fun settleBar() { barSettles = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout() }
-    override fun setVisibility(v: Int) { if (v == VISIBLE && visibility != VISIBLE) settleBar(); super.setVisibility(v) }
+    override fun setVisibility(v: Int) {
+        if (v == VISIBLE && visibility != VISIBLE) { settleBar(); barJumps = true }   // back from a panel: the words are there at once
+        super.setVisibility(v)
+    }
 
     companion object {
         const val BAR_H = 44f
@@ -203,7 +212,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
         )
     }
 
-    private class Key(val kind: KeyKind) { val frame = RectF(); var pressed = false }
+    /** A value on its way from where it was when the bar last changed to where it belongs. What [fades] goes in the first
+     *  half and comes a little later, so that words and tools hardly show over each other. */
+    private class Glide(val fades: Boolean = false) {
+        var from = 0f; var to = 0f
+        fun at(t: Float) = from + (to - from) * (if (!fades) t else if (to < from) min(1f, 2 * t) else max(0f, (t - 0.2f) / 0.8f))
+    }
+    private class Key(val kind: KeyKind) {
+        val frame = RectF(); var pressed = false
+        val x = Glide(); val alpha = Glide(fades = true)   // in the top bar: where it is drawn (its centre, px) and how solid
+    }
     private var keys: List<Key> = emptyList()
     private val letterKeys = HashMap<Char, Key>()
     private val d = resources.displayMetrics.density
@@ -216,10 +234,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
     /** A password manager's logins (Android's inline autofill) fill the top bar: VikeyIME lays their
      *  chips over it, so the bar draws nothing there and takes no touches. */
     var autofillShown = false
-        set(v) { if (field != v) { field = v; invalidate() } }
-    private val toolsShown get() = barVisible && !autofillShown && (suggestions.isEmpty() || toolsForced)
-    private val gridShown get() = barVisible && !autofillShown && suggestions.isNotEmpty() && !toolsForced
-    private fun hidden(k: Key) = (isTool(k.kind) && !toolsShown) || (k.kind == KeyKind.Tools && !gridShown)
+        set(v) { if (field != v) { field = v; layoutBar(); invalidate() } }
+    /** Whether the login chips are in the bar now, not the tools. */
+    val loginsShown get() = autofillShown && !toolsForced
+    /** The button: there are words or logins to switch to and from. */
+    private val switchShown get() = barVisible && (autofillShown || suggestions.isNotEmpty())
+    private val toolsShown get() = barVisible && (!switchShown || toolsForced)
+    private val wordsShown get() = switchShown && !toolsForced && !autofillShown
+    private fun hidden(k: Key) = (isTool(k.kind) && !toolsShown) || (k.kind == KeyKind.Tools && !switchShown)
 
     // touches
     private var pointerId = -1                 // the touch that owns the current key
@@ -249,7 +271,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val inkBounds = android.graphics.Rect()
     private val clearMode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
     private val cutMode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
-    private val languagePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val icons = HashMap<Int, Drawable>()
     private val toolIcon = (19 * d * 1.2f).toInt()   // the top bar icons' box (px)
@@ -285,7 +307,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     /** The top bar's keys: the language, always in the left corner; the tools (a chip with the newest copy, clipboard,
-     *  phrases, emoji, globe); and the grid that brings the tools back while words show. */
+     *  phrases, emoji, globe); and, while there are words, the button that switches between them and the tools. */
     private fun topKinds(): List<KeyKind> = if (!barVisible) emptyList() else
         listOfNotNull(KeyKind.Language, if (recentClip != null) KeyKind.Paste else null, KeyKind.Clipboard, KeyKind.Phrases, KeyKind.Emoji,
             if (showsGlobe) KeyKind.Globe else null, KeyKind.Tools)
@@ -364,24 +386,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 }
             }
         }
-        // The first and last icon sit at the letters' edges and the others at even steps between them. The paste chip
-        // is two steps wide. The grid only appears with suggestions.
-        val tops = topKinds()
-        if (tops.isNotEmpty()) {
-            val y = dh + itemTop
-            fun icon(center: Float) = RectF(center - TOOL_W / 2, y, center + TOOL_W / 2, y + ITEM_H)
-            val first = side + TOOL_W / 2; val last = W - first
-            val chip = side + TOOL_W + gap
-            val icons = tops.count { isTool(it) && it != KeyKind.Paste }
-            val step = if (recentClip == null) (last - first) / icons else (W - side - TOOL_W - gap - chip) / (icons + 1)
-            var x = last - (icons - 1) * step
-            for (k in tops) when (k) {
-                KeyKind.Language -> frames.add(icon(first))
-                KeyKind.Tools -> frames.add(icon(last))
-                KeyKind.Paste -> frames.add(RectF(chip, y, chip + 2 * step, y + ITEM_H))
-                else -> { frames.add(icon(x)); x += step }
-            }
-        }
+        layoutBar()
+        barJumps = true   // new keys or a new width: nothing to move from
         letterKeys.clear()
         val letters = ArrayList<Byte>(); val rects = ArrayList<Float>()
         for ((i, k) in keys.withIndex()) {
@@ -400,13 +406,60 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
     private var tapKeys: List<Pair<KeyKind, RectF>> = emptyList()
 
+    /** The top bar: the first and last icon sit at the letters' edges and the others at even steps between them. The paste
+     *  chip is two steps wide. With words to go back to, the button that does it is the last icon. */
+    private fun layoutBar() {
+        if (width <= 0 || !barVisible) return
+        val W = width / d; val side = keyMargin; val gap = 6f; val y = diagH(compact) + itemTop
+        fun Key.place(left: Float, right: Float) = frame.set(left * d, y * d, right * d, (y + ITEM_H) * d)
+        val first = side + TOOL_W / 2; val last = W - first
+        val chip = side + TOOL_W + gap
+        val icons = keys.count { isTool(it.kind) && it.kind != KeyKind.Paste } + (if (switchShown) 1 else 0)
+        val step = if (recentClip == null) (last - first) / icons else (W - side - TOOL_W - gap - chip) / (icons + 1)
+        var x = last - (icons - 1) * step
+        for (k in keys) when {
+            k.kind == KeyKind.Language -> k.place(first - TOOL_W / 2, first + TOOL_W / 2)
+            k.kind == KeyKind.Tools -> k.place(last - TOOL_W / 2, last + TOOL_W / 2)
+            k.kind == KeyKind.Paste -> k.place(chip, chip + 2 * step)
+            isTool(k.kind) -> { k.place(x - TOOL_W / 2, x + TOOL_W / 2); x += step }
+        }
+    }
+
+    // The switch between words and tools. The tools come out of the button and go back into it, while its arrow turns
+    // over. A change in the middle goes on from what is on the screen.
+    private val barChange = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 240
+        interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        addUpdateListener { barTime = it.animatedValue as Float; invalidate() }
+    }
+    private var barTime = 1f
+    private var barJumps = true
+    private val wordsAlpha = Glide(fades = true); private val switchOpen = Glide()
+
+    /** Starts the change when what the bar shows is no longer what it was last drawn with. */
+    private fun followBar() {
+        if (!barVisible) return
+        val button = keys.first { it.kind == KeyKind.Tools }.frame.centerX()
+        val now = ArrayList<Pair<Glide, Float>>()
+        for (k in keys) if (inBar(k.kind)) {
+            val gone = hidden(k)
+            now.add(k.x to if (gone) button else k.frame.centerX()); now.add(k.alpha to if (gone) 0f else 1f)
+        }
+        now.add(wordsAlpha to if (wordsShown) 1f else 0f)
+        now.add(switchOpen to if (switchShown && toolsForced) 1f else 0f)
+        if (!barJumps && now.all { (g, to) -> g.to == to }) return
+        val jump = barJumps || !animates || !ValueAnimator.areAnimatorsEnabled()
+        val t = barTime
+        for ((g, to) in now) { g.from = if (jump) to else g.at(t); g.to = to }
+        barJumps = false
+        if (jump) { barChange.cancel(); barTime = 1f } else { barTime = 0f; barChange.start() }
+    }
+
     val sideInset get() = keyMargin * d
-    /** The strip between the language and, while words show, the grid (px). */
+    /** The strip between the language and the button, for words or login chips (px). */
     private fun barRect(): RectF {
-        val dh = diagH(compact); val side = keyMargin
-        val barY = dh + itemTop + ITEM_H / 2 - (BAR_H - 4) / 2
-        val right = side + (if (gridShown) TOOL_W + 4 else 0f)
-        return RectF((side + TOOL_W + 4) * d, barY * d, width - right * d, (barY + BAR_H - 4) * d)
+        val barY = diagH(compact) + itemTop + ITEM_H / 2 - (BAR_H - 4) / 2; val end = (keyMargin + TOOL_W + 4) * d
+        return RectF(end, barY * d, width - end, (barY + BAR_H - 4) * d)
     }
 
     /** Where the autofill chips go: the top bar (px, in this view); null when the bar is not shown
@@ -419,7 +472,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         return keys.filterNot { hidden(it) }.joinToString(";") { k ->
             val name = when (val kind = k.kind) { is KeyKind.Char -> kind.c; is KeyKind.Layer -> "layer"; else -> kind.javaClass.simpleName.lowercase() }
             "$name=${(at[0] + k.frame.centerX()).toInt()},${(at[1] + k.frame.centerY()).toInt()}"
-        } + (if (!gridShown) "" else { val b = barRect()
+        } + (if (!wordsShown) "" else { val b = barRect()
             (0 until minOf(columns, suggestions.size)).joinToString("") { ";cell$it=${(at[0] + (cellX(it) + cellX(it + 1)) / 2).toInt()},${(at[1] + b.centerY()).toInt()}" } })
     }
 
@@ -442,6 +495,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val W = width.toFloat()
+        followBar()
         if (barVisible) drawBar(c)
         diagnostics?.let { if (searchTop == null) {
             text.color = colors.secondary; text.typeface = Typeface.MONOSPACE; text.textSize = 11 * d
@@ -450,12 +504,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         } }
         val r = KEY_R * d
         for (k in keys) {
-            if (hidden(k)) continue
-            if (k.kind != KeyKind.Paste && inBar(k.kind)) {   // only an icon
-                if (k.pressed) { fill.color = colors.pressedTool; c.drawRoundRect(k.frame, r, r, fill) }
-                drawLabel(c, k, colors.onTool)
-                continue
-            }
+            if (inBar(k.kind)) { drawTool(c, k); continue }
             var (bg, tint) = when {
                 k.kind == KeyKind.Return && returnIsDone -> colors.done to colors.onFill
                 k.kind == KeyKind.Return && returnIsBlue -> colors.fill to colors.onFill
@@ -463,7 +512,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 isFunction(k) -> colors.function to colors.onFunction
                 else -> colors.key to fg
             }
-            if (cursorMode && k.kind != KeyKind.Paste) bg = colors.cursorKey
+            if (cursorMode) bg = colors.cursorKey
             if (k.pressed) bg = colors.pressed(bg, tint)
             drawKeyFill(c, k.frame, r, bg)
             drawLabel(c, k, tint)
@@ -472,9 +521,29 @@ class KeyboardView(ctx: Context) : View(ctx) {
         alternatesFor?.let { drawAlternates(c) }
     }
 
+    /** One of the top bar's keys, on its way in or out: only an icon, but the newest copy is a chip. */
+    private fun drawTool(c: Canvas, k: Key) {
+        val a = k.alpha.at(barTime)
+        if (a <= 0.01f) return
+        val r = KEY_R * d; val save = c.save()
+        c.translate(k.x.at(barTime) - k.frame.centerX(), 0f)
+        if (a < 1) {
+            val s = 0.6f + 0.4f * a; c.scale(s, s, k.frame.centerX(), k.frame.centerY())
+            c.saveLayerAlpha(k.frame.left - 2 * d, k.frame.top - 2 * d, k.frame.right + 2 * d, k.frame.bottom + 3 * d, (255 * a).toInt())   // with the chip's shadow
+        }
+        if (k.kind == KeyKind.Paste) {
+            drawKeyFill(c, k.frame, r, if (k.pressed) colors.pressed(colors.key, fg) else colors.key)
+            drawLabel(c, k, fg)
+        } else {
+            if (k.pressed) { fill.color = colors.pressedTool; c.drawRoundRect(k.frame, r, r, fill) }
+            drawLabel(c, k, colors.onTool)
+        }
+        c.restoreToCount(save)
+    }
+
     /** The keys around the letters: shift, delete, 123, the language, and the comma or point beside the space bar. */
     private fun isFunction(k: Key) = when (k.kind) {
-        KeyKind.Space, KeyKind.Paste -> false
+        KeyKind.Space -> false
         is KeyKind.Char -> layer != Layer.NUMPAD && besideSpace(k)
         else -> true
     }
@@ -502,9 +571,17 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Language -> null to null   // drawLanguage draws it
         KeyKind.Clipboard -> null to R.drawable.ic_clipboard
         KeyKind.Phrases -> null to R.drawable.ic_phrases
-        KeyKind.Tools -> null to R.drawable.ic_grid
+        KeyKind.Tools -> null to null      // and drawSwitch this
         KeyKind.Paste -> (recentClip ?: "") to null
         is KeyKind.Layer -> (when (kind.l) { Layer.LETTERS -> "ABC"; Layer.NUMBERS, Layer.NUMPAD -> "123"; Layer.SYMBOLS -> "#+=" }) to null
+    }
+
+    /** A stroke of the two icons that move, [w] thick on each side of its line: a rounded bar, like the keys. A stroked
+     *  path comes out jagged where the renderer has no smoothing for paths (the emulator's software GL). */
+    private fun bar(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, w: Float) {
+        c.save(); c.rotate(Math.toDegrees(atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat(), x1, y1)
+        c.drawRoundRect(x1 - w, y1 - w, x1 + hypot(x2 - x1, y2 - y1) + w, y1 + w, w, w, iconPaint)
+        c.restore()
     }
 
     /** The language key, a letter on a rounded tile like Material's font_download: solid with the V cut out for
@@ -525,21 +602,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val size = toolIcon; val left = cx.toInt() - size / 2f; val top = cy.toInt() - size / 2f   // on whole pixels, like the other icons
         val layer = c.saveLayer(left, top, left + size, top + size, null)
         c.translate(left, top); c.scale(size / 24f, size / 24f)
-        val p = languagePaint
+        val p = iconPaint
         p.color = color
         c.drawRoundRect(3f, 3f, 21f, 21f, 3.2f, 3.2f, p)
         if (hole > 0) { p.xfermode = clearMode; c.drawRoundRect(12 - hole, 12 - hole, 12 + hole, 12 + hole, 1.6f, 1.6f, p) }
-        // Each stroke is a rounded bar, like the keys: a stroked path comes out jagged where the renderer has no
-        // smoothing for paths (the emulator's software GL).
-        fun bar(x1: Float, y1: Float, x2: Float, y2: Float) {
-            c.save(); c.rotate(Math.toDegrees(atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())).toFloat(), x1, y1)
-            c.drawRoundRect(x1 - w, y1 - w, x1 + hypot(x2 - x1, y2 - y1) + w, y1 + w, w, w, p)
-            c.restore()
-        }
         fun strokes() {
-            bar(px, py, ax, ay); bar(px, py, px + bl * cos(b).toFloat(), py + bl * sin(b).toFloat())
-            bar(ax, ay, ax + 5.6f * m, ay)
-            bar((px + ax) / 2, (py + ay) / 2, (px + ax) / 2 + 4.6f * m, (py + ay) / 2)
+            bar(c, px, py, ax, ay, w); bar(c, px, py, px + bl * cos(b).toFloat(), py + bl * sin(b).toFloat(), w)
+            bar(c, ax, ay, ax + 5.6f * m, ay, w)
+            bar(c, (px + ax) / 2, (py + ay) / 2, (px + ax) / 2 + 4.6f * m, (py + ay) / 2, w)
         }
         if (closed > 0) { p.xfermode = cutMode; strokes() }   // cut out of what is left of the solid tile
         p.xfermode = null
@@ -550,7 +620,19 @@ class KeyboardView(ctx: Context) : View(ctx) {
         c.restoreToCount(layer)
     }
 
+    /** The button between words and tools: an arrow the way the tools come out of it, ‹, that turns over to › as [m] goes
+     *  from 0 to 1, the way they go back. */
+    private fun drawSwitch(c: Canvas, cx: Float, cy: Float, m: Float, color: Int) {
+        val size = toolIcon
+        c.save(); c.translate(cx.toInt() - size / 2f, cy.toInt() - size / 2f); c.scale(size / 24f, size / 24f)
+        iconPaint.color = color
+        val tip = 8.6f + 6.8f * m; val end = 24 - tip
+        bar(c, tip, 12f, end, 5.2f, 0.95f); bar(c, tip, 12f, end, 18.8f, 0.95f)
+        c.restore()
+    }
+
     private fun drawLabel(c: Canvas, k: Key, tint: Int) {
+        if (k.kind == KeyKind.Tools) return drawSwitch(c, k.frame.centerX(), k.frame.centerY(), switchOpen.at(barTime), tint)
         if (k.kind == KeyKind.Language) {
             val to = if (languageShort == "VI") 0f else 1f
             if (!languageChange.isRunning) return drawLanguage(c, k.frame.centerX(), k.frame.centerY(), to, tint)
@@ -564,7 +646,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (ic != null) {
             val dr = icon(ic)
             val sz = when {
-                isTool(k.kind) || k.kind == KeyKind.Tools -> toolIcon
+                isTool(k.kind) -> toolIcon
                 else -> (19 * d * 1.25f).toInt()
             }
             val cx = k.frame.centerX().toInt(); val cy = k.frame.centerY().toInt()
@@ -596,11 +678,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun drawBar(c: Canvas) {
+        val a = wordsAlpha.at(barTime)   // the tools are keys: drawn with the others
+        if (a <= 0.01f) return
         val b = barRect()
-        if (autofillShown) return
-        if (toolsShown) return   // the tools are keys: drawn with the others
+        val save = c.save()
+        if (a < 1) { c.saveLayerAlpha(b.left - 16 * d, b.top, b.right, b.bottom, (255 * a).toInt()); c.translate(-12 * d * (1 - a), 0f) }
         val n = columns
-        val items = suggestions
+        val items = strip
         for (i in 0 until n) {
             val it = items.getOrNull(i) ?: continue
             // the outer cells end where the keys do
@@ -626,6 +710,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val hidden = items.size < 2 || boxed(items.getOrNull(i)) || boxed(items.getOrNull(i + 1))
             if (!hidden) c.drawRect(cellX(i + 1) - 0.5f * d, b.top + b.height() * 0.28f, cellX(i + 1) + 0.5f * d, b.top + b.height() * 0.72f, fill)
         }
+        c.restoreToCount(save)
     }
 
     /** Outlined chips need a tap, unlike the highlighted correction accepted with Space. */
@@ -729,7 +814,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         // the strip is not a key: a tap on it must never type the letter below. Between the icons, the nearest one takes it
         val b = barRect()
         if (barVisible && y < b.bottom) {
-            if (!toolsShown && x >= b.left && !(gridShown && x > b.right)) return null
+            if (!toolsShown && x in b.left..b.right) return null
             return keys.filter { inBar(it.kind) && !hidden(it) }.minByOrNull { max(it.frame.left - x, x - it.frame.right) }
         }
         var best: Key? = null; var bestD = Float.MAX_VALUE
@@ -796,8 +881,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         Diag.touches++
         Diag.touchStart = SystemClock.uptimeMillis()
         Diag.delayMs = max(Diag.delayMs, (Diag.touchStart - eventTime).toDouble())
-        if (barVisible && !toolsShown && !autofillShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
-            if (eventTime < barSettles) return
+        if (wordsShown && barRect().contains(x, y) && touchKey == null) {   // the strip: picks on lift, like a UIButton
+            if (eventTime < barSettles || wordsAlpha.at(barTime) < 0.5f) return   // a tap is for what can be seen
             val i = barCell(x)
             if (i < suggestions.size) {
                 barPointer = id; barTarget = i
@@ -813,7 +898,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         touchKey?.let { finish(it) }
         val k = keyAt(x, y) ?: return
         val kind = k.kind
-        if (inBar(kind) && eventTime < barSettles) return
+        if (inBar(kind) && (eventTime < barSettles || k.alpha.at(barTime) < 0.5f)) return
         pointerId = id; touchKey = k; touchStartX = x; touchStartY = y; lastX = x; lastY = y; slideFromLayer = false
         press(k, late = SystemClock.uptimeMillis() - eventTime > 50)
         when (kind) {
@@ -843,18 +928,18 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var barPointer = -1; private var barTarget = -1   // the cell touched, or -1
     /** Three cells for words; addresses and quick phrases are long, so they get one or two wide cells. */
     private val columns get() = when {
-        suggestions.firstOrNull()?.answer != null -> 1
-        suggestions.firstOrNull()?.kind == Suggestion.Kind.UNDO -> 2
-        suggestions.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> suggestions.size.coerceIn(1, 2)
-        suggestions.any { it.kind == Suggestion.Kind.PHRASE } -> suggestions.size.coerceIn(1, 2)
+        strip.firstOrNull()?.answer != null -> 1
+        strip.firstOrNull()?.kind == Suggestion.Kind.UNDO -> 2
+        strip.firstOrNull()?.kind == Suggestion.Kind.EMAIL -> strip.size.coerceIn(1, 2)
+        strip.any { it.kind == Suggestion.Kind.PHRASE } -> strip.size.coerceIn(1, 2)
         else -> 3
     }
     /** Where cell i starts (px; i = columns is the strip's end). Equal cells, but next to a quick phrase the typed word
      *  gets 2/7: it is short, and the phrase (an address, a phone number) needs the width to be read. */
     private fun cellX(i: Int): Float {
         val b = barRect(); val n = columns
-        if (i == 1 && suggestions.firstOrNull()?.kind == Suggestion.Kind.UNDO) return b.right - CLOSE_W * d
-        val f = if (n == 2 && suggestions.getOrNull(1)?.kind == Suggestion.Kind.PHRASE) (if (i <= 0) 0f else if (i == 1) 2f / 7 else 1f) else i.toFloat() / n
+        if (i == 1 && strip.firstOrNull()?.kind == Suggestion.Kind.UNDO) return b.right - CLOSE_W * d
+        val f = if (n == 2 && strip.getOrNull(1)?.kind == Suggestion.Kind.PHRASE) (if (i <= 0) 0f else if (i == 1) 2f / 7 else 1f) else i.toFloat() / n
         return b.left + b.width() * f
     }
     private fun barCell(x: Float): Int = (0 until columns).firstOrNull { x < cellX(it + 1) } ?: (columns - 1)
@@ -918,7 +1003,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         } else when (val kind = k.kind) {
             KeyKind.Backspace -> endDelete(lifted = true)
             KeyKind.Shift, is KeyKind.Layer -> {}   // handled on touch-down
-            KeyKind.Tools -> { toolsForced = true; settleBar(); invalidate() }
+            KeyKind.Tools -> { toolsForced = !toolsForced; settleBar() }
             else -> {
                 toolsForced = false
                 lastTapPoint = touchStartX / d to touchStartY / d
@@ -929,8 +1014,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
         reset()
     }
 
-    /** A fresh start when the keyboard appears: no key held (a touch cut off when it last went away must not hold on). */
+    /** A fresh start when the keyboard appears: no key held (a touch cut off when it last went away must not hold on), and
+     *  words where there are any. */
     fun resetTouches() {
+        toolsForced = false
         touchKey?.let { release(it) }
         cancelBar()
         reset()

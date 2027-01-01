@@ -45,7 +45,7 @@ def layout(bar_on=True, globe=True):
     rows["\x10sym"] = pt(side + fn / 2, 2)   # #+= on the numbers layer (123 on the symbols layer)
     for i, c in enumerate("[]{}#%^*+="): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 0)
     for i, c in enumerate("_\\|~<>€£¥•"): rows["@" + c] = pt(side + i * (key + gap) + key / 2, 1)
-    bx = side + 48; bw = (Wd - 2 * bx) / 3; by = side + 19   # the words, between VI/EN and the grid (44 + 4 each)
+    bx = side + 48; bw = (Wd - 2 * bx) / 3; by = side + 19   # the words, between VI/EN and the arrow (44 + 4 each)
     for i in range(3): rows["\x10cell%d" % i] = ((bx + bw * (i + 0.5)) * d, by * d)
     return rows
 # long-press alternates (KeyboardView.alternateTable): accented letter -> (base key, index)
