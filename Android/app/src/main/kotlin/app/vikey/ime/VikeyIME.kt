@@ -789,7 +789,9 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (emojiView?.searching == true) updateEmojiQuery()   // VI/EN changes how the query reads
     }
 
-    private val hasEnterAction get() = imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0
+    /** Enter runs the field's action unless the app says no: Android sets NO_ENTER_ACTION on its multi-line fields (chats,
+     *  notes). TYPE_TEXT_FLAG_MULTI_LINE alone is no "no": search boxes that can wrap set it, and got a new line here. */
+    private val hasEnterAction get() = imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0
             && (imeOptions and EditorInfo.IME_MASK_ACTION).let { it != EditorInfo.IME_ACTION_NONE && it != EditorInfo.IME_ACTION_UNSPECIFIED }
     private fun returnAction(): Pair<Int, Boolean> {
         if (!hasEnterAction) return R.drawable.ic_return to false
